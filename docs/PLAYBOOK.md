@@ -206,3 +206,89 @@ The derived minimum stop is **2.067% of price on the taker path** and **0.533%
 on the maker path**. Every rule family above produces a stop near **0.05%**.
 See [COST_REALITY.md](./COST_REALITY.md). No entry, target or win-rate
 improvement can rescue a rule whose cost exceeds its risk.
+
+## 13. Position sizing and margin — implemented
+
+Source: "BTC Margin Calculation" (VT Markets / MT5 worked examples). Module:
+[sizing.py](../src/bybit_ai_exec/sizing.py).
+
+**The one idea that matters: leverage does not change risk.** Leverage changes
+how much equity is locked as margin, and therefore how far price can move
+before a stop-out. It does not change the loss on a stopped-out trade, which is
+set by position size and stop distance alone.
+
+| Quantity | Formula |
+|---|---|
+| Notional | `qty x contract_size x price` |
+| Required margin | `notional / leverage` |
+| Risk-based qty | `equity x risk_pct / (stop_distance x contract_size)` |
+| Stop-out distance | `(equity - maintenance_margin) / (qty x contract_size)` |
+
+**A property worth knowing:** with risk-based sizing, the stop-out distance is
+`stop_distance / risk_pct`, which always exceeds the stop distance for any
+`risk_pct < 1`. So a risk-derived size can never be liquidated before its stop.
+The stop-out guard therefore only fires on a hand-proposed size, which is
+exactly the case it exists for.
+
+**The spread fact that matters more than the margin math:** the source states
+crypto CFD spreads on MT5 are "often $15 to $40+". At BTC $80,000 that is
+**0.019% to 0.050% of price** — the same order of magnitude as the entire stop
+distance every rule family produces (0.05%). On a CFD account the spread alone
+consumes the whole risk budget before any fee is charged. This is a second,
+independent reason the current rule families cannot work, and it is recorded in
+[COST_REALITY.md](./COST_REALITY.md).
+
+## 14. Bybit order-type selection — implemented
+
+Source: "Bybit BTC Scalping Guide". Module:
+[execution.py](../src/bybit_ai_exec/execution.py).
+
+The guide's central claim: a scalper's profit is decided before the entry by
+two choices — whether each leg pays maker or taker, and whether the stop
+triggers on Mark Price or Last Price.
+
+### Entry
+
+| Condition | Order type | Maker? |
+|---|---|---|
+| Drift <= 0.035% (the entry-side maker saving) | Static PostOnly | yes |
+| Drift > saving, entry precision defines the stop | Conditional (stop entry) | no |
+| Drift > saving, precision secondary | Chase Limit, capped ticks | yes |
+
+A static PostOnly order either fills at the exact price or does not fill at
+all, so it is strictly better than chasing whenever the expected drift is below
+the fee saved.
+
+### Exit
+
+| Leg | Order type | Trigger |
+|---|---|---|
+| Hard stop | Market | **MarkPrice** |
+| Take-profit | Reduce-only limit | LastPrice |
+| Stalled trade | Chase Limit (maker) | LastPrice |
+| Violent move | Market | LastPrice |
+
+**Why the stop must be MarkPrice:** Bybit defaults `slTriggerBy` to LastPrice,
+which stops out on a single-exchange wick. The existing `workflow.py` payload
+omitted the field entirely, so it was silently using the default. It now sends
+`slTriggerBy=MarkPrice` and `tpTriggerBy=LastPrice` explicitly.
+
+**Why a violent exit must be a taker:** a Chase Limit exit is PostOnly, and
+Bybit cancels the whole strategy after **5 PostOnly rejections**. In a
+liquidation cascade the exit can be cancelled while the position stays open.
+
+### Trailing stop
+
+Bybit cannot accept a trailing stop on the entry order. It requires a two-step
+sequence: attach the Mark Price stop atomically on `POST /v5/order/create`, then
+call `POST /v5/position/trading-stop` once the position exists. `trailingStop`
+is a **USDT distance, never a percentage** — a 0.15% callback on BTC at 90,000
+must be converted to `135.0` before sending. Omitting `stopLoss` in the second
+call leaves the existing stop untouched; passing `"0"` cancels it.
+
+### The fee arithmetic that motivates all of it
+
+At VIP 0: maker round-trip 0.080% of notional, taker round-trip 0.310%. The
+maker/taker choice is worth **0.230% per trade**, which is several times the
+entire gross edge any measured rule family has shown. See
+[COST_REALITY.md](./COST_REALITY.md).

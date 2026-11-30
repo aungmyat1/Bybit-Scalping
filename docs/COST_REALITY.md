@@ -134,3 +134,33 @@ follows.
   a position held across a funding timestamp pays it.
 - The FX stop measurements are a **proxy** for BTC stop sizes, not a
   substitute. Section 7 exists precisely because this proxy is not good enough.
+
+## 9. The spread is a second, independent blocker
+
+The margin source ("BTC Margin Calculation") states crypto CFD spreads on MT5
+are "often $15 to $40+". At BTC $80,000 that is **0.019% to 0.050% of price**.
+
+Every rule family produces a stop near **0.05%** of price. So on a CFD account
+the spread alone equals the entire risk budget, before any commission is
+charged. This is independent of the fee problem in section 2 and points the same
+way: the stop distance is too small for the venue, not the other way round.
+
+On Bybit perpetual futures the spread is far tighter than a CFD, so this
+particular blocker is a CFD-account problem. It is recorded because the project
+must not be run on a CFD account, and because it is a second confirmation that
+stop distance is the binding constraint.
+
+## 10. Leverage does not change risk
+
+From the same source, and worth stating because it is the most common
+misconception in the material reviewed:
+
+| Leverage | Margin on 0.1 BTC at 80,000 | Loss if stopped 1,000 lower |
+|---|---|---|
+| 1:100 | 80.00 | 100.00 |
+| 1:500 | 16.00 | 100.00 |
+
+The loss is identical. Leverage only changes how much equity is locked, and
+therefore how far price can move before a stop-out. Sizing must come from risk
+per trade, never from available margin. Implemented in
+[sizing.py](../src/bybit_ai_exec/sizing.py).

@@ -75,7 +75,13 @@ class Workflow:
                 "price":plan.price,"timeInForce":"PostOnly","orderLinkId":plan.order_link_id}
         if position_idx is not None: params["positionIdx"]=position_idx
         if plan.category in ("linear","inverse"):
-            params.update({"tpslMode":"Full","stopLoss":plan.stop,"takeProfit":plan.target})
+            # slTriggerBy defaults to LastPrice on Bybit, which stops out on a
+            # single-exchange wick. MarkPrice is the documented choice for a
+            # hard stop. Take-profit keeps LastPrice so a micro-spike fills it.
+            # tpslMode Full only supports slOrderType Market.
+            params.update({"tpslMode":"Full","stopLoss":plan.stop,"takeProfit":plan.target,
+                           "slTriggerBy":"MarkPrice","tpTriggerBy":"LastPrice",
+                           "slOrderType":"Market","tpOrderType":"Market"})
         elif plan.category=="spot":
             # Bybit documents spot limit TP/SL directly; tpslMode is not a spot parameter.
             params.update({"stopLoss":plan.stop,"takeProfit":plan.target,
