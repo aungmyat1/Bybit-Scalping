@@ -126,18 +126,20 @@ def evaluate_session(bars, warmup, target_r=MIN_RR, range_bars=RANGE_BARS,
         return "skip", "zero_risk", None
 
     # Walk forward. Same-bar collision resolves to the stop, the conservative
-    # choice. MFE is tracked until the stop is hit or the session ends.
+    # choice. MFE is tracked until the stop is hit or the session ends, and a
+    # bar that hits the stop does NOT contribute its favourable excursion:
+    # assuming the stop filled first means that excursion never happened.
     start = range_bars + setup.bars_to_reversal
     best = Decimal("0")
     for bar in bars[start:]:
         if setup.side == "Buy":
-            best = max(best, (bar.high - setup.entry) / risk)
             if bar.low <= setup.stop:
                 return "loss", "stop_first", best
+            best = max(best, (bar.high - setup.entry) / risk)
         else:
-            best = max(best, (setup.entry - bar.low) / risk)
             if bar.high >= setup.stop:
                 return "loss", "stop_first", best
+            best = max(best, (setup.entry - bar.low) / risk)
     return "open", "neither_hit", best
 
 
@@ -167,10 +169,11 @@ def calibrate(data_dir, pairs=PAIRS, start_hour=SESSION_START_HOUR,
 
         by_target = {}
         for target in TARGETS:
-            wins = sum(1 for outcome, mfe in excursions
-                       if outcome == "loss" and mfe >= target)
-            losses = sum(1 for outcome, mfe in excursions
-                         if outcome == "loss" and mfe < target)
+            # A win at target T means the excursion reached T before the stop.
+            # The outcome label only says whether the stop was hit, so filtering
+            # on it would drop every trade that reached target and never stopped.
+            wins = sum(1 for _, mfe in excursions if mfe >= target)
+            losses = sum(1 for _, mfe in excursions if mfe < target)
             decided = wins + losses
             lo, hi = wilson_interval(wins, decided) if decided else (None, None)
             by_target[str(target)] = {

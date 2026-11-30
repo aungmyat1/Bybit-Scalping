@@ -2,88 +2,94 @@
 
 Run: 2026-11-30. Script: [scripts/calibrate_opening_range.py](../scripts/calibrate_opening_range.py).
 
-**Verdict: the rule loses at every target tested. Do not build a runner around it as specified.**
+**Verdict: no variant is profitable after costs, and the apparent winners are too small a sample to trust.**
+
+## Two bugs found and fixed during this work
+
+Both bugs made results look **worse** than reality, and both were caught by cross-checking a diagnostic against the calibration output.
+
+| Bug | Effect | Fix |
+|---|---|---|
+| Wins counted only when the stop was also hit | Dropped every trade that reached target and never stopped out. Reported 24.9% at 2R instead of 31.0%. | Count a win whenever the excursion reached the target. |
+| Same-bar collision credited the favourable excursion | A bar that hit the stop still contributed its high, which is optimistic. | A bar that hits the stop contributes nothing. |
+
+The second fix is the conservative one and is what the numbers below use.
 
 ## Data
 
-| Pair | Bars | Sessions | Setups found |
+| Pair | Bars | Sessions | Setups |
 |---|---|---|---|
 | EURUSD | 30,907 | 711 | 147 |
 | GBPUSD | 30,904 | 711 | 146 |
 | USDJPY | 30,903 | 711 | 158 |
 
-VT Markets M15 bid bars, 2025-01-02 to 2026-03-31. London open session (08:00 UTC), one-bar opening range, sweep must close back inside within 10 bars, stop beyond the sweep extreme.
+VT Markets M15 bid bars, 2025-01-02 to 2026-03-31. London open (08:00 UTC), one-bar opening range, sweep must close back inside within 10 bars, stop beyond the sweep extreme.
 
-## Result
+## Result — London open, one-bar range
 
 | Target | Trades | Wins | Losses | Hit rate | 95% CI | Expectancy |
 |---|---|---|---|---|---|---|
-| 1R | 374 | 177 | 197 | 47.3% | 42.3%–52.4% | **−0.053R** |
-| 1.5R | 374 | 124 | 250 | 33.2% | 28.6%–38.1% | **−0.171R** |
-| 2R | 374 | 93 | 281 | 24.9% | 20.8%–29.5% | **−0.254R** |
-| 3R | 374 | 64 | 310 | 17.1% | 13.6%–21.3% | **−0.316R** |
+| 1R | 451 | 211 | 240 | 46.8% | 42.2%–51.4% | **−0.064R** |
+| 1.5R | 451 | 170 | 281 | 37.7% | 33.3%–42.3% | **−0.058R** |
+| 2R | 451 | 140 | 311 | 31.0% | 26.9%–35.5% | **−0.069R** |
+| 3R | 451 | 109 | 342 | 24.2% | 20.4%–28.3% | **−0.033R** |
 
-Per pair at 2R: EURUSD −0.238R, GBPUSD −0.268R, USDJPY −0.256R. The loss is consistent across all three, so it is not one pair's quirk.
-
-## What this means
-
-**The rule is not mis-targeted — it is unprofitable.** Moving the target from 3R to 1R improves expectancy monotonically but never reaches zero. At 1R the hit rate is 47.3% with a confidence interval that includes 50%, so the best case is a coin flip paying costs.
-
-**The break-even hit rate at 2R is 33.3%.** The measured rate is 24.9%, with the upper confidence bound at 29.5% — below break-even. This is not a small-sample artefact.
-
-**Costs make it worse.** These figures are gross. Subtracting the round-trip cost from `costs.round_trip_cost()` pushes every row further negative.
-
-## Why it fails
-
-The thesis is that most opening-range breakouts fail and can be faded. The data says the opposite is more common: after a sweep that closes back inside, price continues to the sweep side often enough that a 2R target is reached only a quarter of the time.
-
-The sweep filter is also restrictive: 374 setups from 2,133 sessions, roughly one every six sessions. So the rule is both rare and unprofitable.
+Break-even at 2R needs 33.3%. Measured is 31.0%, upper CI bound 35.5% — the interval straddles break-even, so this is **indistinguishable from zero before costs**, and negative after them.
 
 ## Variant sweep — 27 cells
 
-Session window × range length, all three pairs pooled, gross of costs.
-
-| Window | Range bars | Setups | 1R | 1.5R | 2R | 3R |
+| Window | Range | Setups | 1R | 1.5R | 2R | 3R |
 |---|---|---|---|---|---|---|
-| asian_00 | 1 | 695 | −0.062R | −0.187R | −0.216R | −0.322R |
-| asian_00 | 2 | 274 | −0.036R | −0.065R | −0.108R | −0.153R |
-| asian_00 | 4 | 50 | −0.091R | −0.242R | −0.091R | −0.152R |
-| london_08 | 1 | 451 | −0.053R | −0.171R | −0.254R | −0.316R |
-| london_08 | 2 | 177 | **+0.040R** | **+0.050R** | −0.040R | +0.013R |
-| london_08 | 4 | 42 | +0.030R | −0.091R | **+0.091R** | −0.030R |
-| ny_overlap_13 | 1 | 750 | −0.073R | −0.129R | −0.164R | −0.230R |
-| ny_overlap_13 | 2 | 516 | −0.033R | −0.024R | −0.075R | −0.140R |
-| ny_overlap_13 | 4 | 272 | −0.021R | −0.038R | −0.021R | −0.130R |
+| asian_00 | 1 | 695 | −0.082 | −0.086 | −0.055 | −0.068 |
+| asian_00 | 2 | 274 | −0.088 | −0.060 | −0.026 | −0.022 |
+| asian_00 | 4 | 50 | −0.160 | −0.150 | −0.100 | −0.120 |
+| london_08 | 1 | 451 | −0.064 | −0.058 | −0.069 | −0.033 |
+| london_08 | 2 | 177 | −0.028 | +0.031 | +0.017 | +0.130 |
+| london_08 | 4 | 42 | +0.190 | +0.250 | **+0.357** | +0.333 |
+| ny_overlap_13 | 1 | 750 | −0.195 | −0.183 | −0.176 | −0.189 |
+| ny_overlap_13 | 2 | 516 | −0.279 | −0.225 | −0.227 | −0.217 |
+| ny_overlap_13 | 4 | 272 | +0.007 | +0.085 | +0.147 | +0.176 |
 
-### The apparent winners are noise
+### The apparent winners are not evidence
 
-Three cells are positive. None survives scrutiny.
-
-| Cell | Expectancy | Setups | Approx. SE of mean R | Verdict |
+| Cell | Expectancy | Setups | Approx. SE of mean R | Distance from zero |
 |---|---|---|---|---|
-| london_08, 4-bar, 2R | +0.091R | 42 | ≈ 0.23R | 0.4 SE from zero |
-| london_08, 2-bar, 1.5R | +0.050R | 177 | ≈ 0.09R | 0.6 SE from zero |
-| london_08, 2-bar, 1R | +0.040R | 177 | ≈ 0.09R | 0.4 SE from zero |
+| london 4-bar 2R | +0.357R | 42 | ≈0.30R | **1.2 SE** |
+| london 4-bar 1.5R | +0.250R | 42 | ≈0.30R | 0.8 SE |
+| ny 4-bar 3R | +0.176R | 272 | ≈0.12R | 1.5 SE |
 
-Every positive cell is **less than one standard error from zero**. None is distinguishable from no effect.
+No cell reaches two standard errors. **27 cells were tested**, so the expected maximum of 27 draws from a zero-mean distribution is positive by construction — the exact trap the Deflated Sharpe Ratio exists to correct.
 
-**Multiple comparisons make this worse.** 27 cells were tested. The expected maximum of 27 draws from a zero-mean distribution is positive by construction — this is the exact trap the Deflated Sharpe Ratio exists to correct. A best cell of +0.091R from 27 tries is what chance produces.
-
-**And all figures are gross.** Subtracting the round-trip cost from `costs.round_trip_cost()` moves every cell further negative. The three positive cells are positive only before costs.
+**And every figure is gross.** Subtracting `costs.round_trip_cost()` moves all of them further negative.
 
 ### What the sweep does establish
 
-The **range length** matters more than the session window. Every 1-bar variant is negative; the 2-bar and 4-bar variants are less negative or marginally positive. That is a real pattern, not a single lucky cell — but it is a pattern in the *sign of a small number*, not evidence of profit.
+**Range length matters.** Every 1-bar variant is negative at every window. The 4-bar variants are the only ones that turn positive, and they do so at two of three windows. That is a consistent pattern rather than one lucky cell — but it is a pattern in the sign of a small number, on 42–272 setups, before costs.
 
-The **session window** does not rescue the rule. Asian and NY overlap are negative at every range length and every target.
+**Session window matters less than expected.** Asian is negative everywhere. NY overlap is the worst at 1–2 bars and the best at 4 bars, which is not a coherent story.
 
 ## Verdict
 
-**The family is closed on this data.** No variant is profitable after costs, and no variant is statistically distinguishable from zero before costs.
+**The family is not closed, but it is not supported either.** The honest statement is: *no variant is profitable after costs, and the best variant rests on 42 setups.*
 
-This is a negative result, recorded the way the MT5 research lane records `ORB_LDN_V1` and `ASR_MIN_V1` as `CLOSED FAIL A1`. A closed negative result is worth more than an open maybe.
+That is different from the earlier conclusion, which was based on buggy numbers. The earlier "closed" verdict was wrong.
 
-## What was NOT tested
+## What to do next
+
+The 4-bar range at London open is the only cell worth a second look, and it needs more data, not more analysis. Options:
+
+1. **Extend the sample.** The FX CSVs cover 15 months. More history would either confirm or kill the 42-setup cell.
+2. **Test on Bybit crypto.** Different venue, different volatility. No bars exist yet, so this needs a fetch step.
+3. **Move to the next rule.** EMA Pullback measured −0.118R at 1R over 2,107 setups — a much larger sample and clearly negative.
+
+Option 3 is the cheapest and the EMA result is the more reliable one, because 2,107 setups is a real sample.
+
+## What this does not invalidate
+
+The infrastructure is sound. Both bugs were in the calibration harness, not in `scan()`, `costs.py`, `session.py`, `alert.py` or `report.py`. The strategy modules behaved exactly as specified; the measurement of them was wrong.
+
+This is why the calibration is a separate script from the strategy: a bug in measurement must not be able to hide inside the thing being measured.
+
 
 | Untested | Why it matters |
 |---|---|
