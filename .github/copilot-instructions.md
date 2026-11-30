@@ -27,6 +27,18 @@ Before implementing anything, run this check and report the result in one line:
 
 Never write a module that duplicates an existing one. Never copy a donor module wholesale — port the specific function and cite the source in a comment.
 
+## 2a. Research rule: cite, verify, record
+
+When a task needs outside knowledge, follow [docs/RESEARCH_WORKFLOW.md](../docs/RESEARCH_WORKFLOW.md):
+
+1. Prefer primary sources — official docs, papers with DOIs, actual source files.
+2. Read the file, not the README.
+3. State in one line what code or doc changes because of the finding.
+4. Record the source **and what you rejected** in REUSE.md.
+5. Add a test that would fail without the finding.
+
+A source that changes no decision is not a finding. Never copy GPL code — read it for shape only.
+
 ## 3. Token budget
 
 - Answer first, no preamble, no recap.
