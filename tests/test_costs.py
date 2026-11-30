@@ -5,10 +5,12 @@ import pytest
 
 from bybit_ai_exec.costs import (
     CostError,
+    cost_in_r,
     evaluate,
     fee_in_r,
     min_gross_move,
     net_ev_r,
+    round_trip_cost,
     round_trip_fee,
 )
 
@@ -23,6 +25,29 @@ def test_taker_round_trip_is_two_taker_fees():
 
 def test_mixed_round_trip():
     assert round_trip_fee(True, False) == Decimal("0.00075")
+
+
+def test_round_trip_cost_adds_slippage_both_sides():
+    # maker in (0.0002 + 0.0002 slip) + taker out (0.00055 + 0.0010 slip)
+    assert round_trip_cost(True, False) == Decimal("0.00195")
+
+
+def test_maker_round_trip_cost_is_cheaper_than_taker():
+    assert round_trip_cost(True, False) < round_trip_cost(False, False)
+
+
+def test_cost_in_r_caps_a_stop_tighter_than_the_floor():
+    # A 0.01% stop is below MIN_STOP_FRAC (0.1%). The stop is clamped to the
+    # floor, which CAPS the reported cost instead of letting it explode to 4R.
+    # Clamped, never waived: the result is still far above zero.
+    clamped = cost_in_r(100, 99.99, Decimal("0.0004"))
+    assert clamped == Decimal("0.0004") / Decimal("0.001")
+    assert clamped < fee_in_r(100, 99.99, Decimal("0.0004"))
+    assert clamped > 0
+
+
+def test_cost_in_r_matches_fee_in_r_above_the_floor():
+    assert cost_in_r(100, 99.7, Decimal("0.0004")) == fee_in_r(100, 99.7, Decimal("0.0004"))
 
 
 def test_fee_in_r_scales_with_stop_distance():
@@ -58,6 +83,14 @@ def test_evaluate_rejects_stop_too_tight_for_fee():
     assert verdict.reason.startswith("FEE_FLOOR")
 
 
+def test_evaluate_marks_maker_entry_as_an_upper_bound():
+    maker = evaluate(100, 99.7, reward_r=2, win_prob=Decimal("0.55"))
+    taker = evaluate(100, 99.7, reward_r=2, win_prob=Decimal("0.55"),
+                     entry_is_maker=False)
+    assert maker.maker_upper_bound is True
+    assert taker.maker_upper_bound is False
+
+
 def test_evaluate_rejects_negative_net_ev():
     # Wide stop keeps the fee small, but a poor win rate still fails net EV.
     verdict = evaluate(100, 99, reward_r=1, win_prob=Decimal("0.3"))
@@ -66,13 +99,14 @@ def test_evaluate_rejects_negative_net_ev():
 
 
 def test_evaluate_passes_a_viable_scalp():
-    verdict = evaluate(100, 99.7, reward_r=2, win_prob=Decimal("0.55"))
+    # 1.5% stop keeps the round-trip cost near 0.13R, under the 0.15R floor.
+    verdict = evaluate(100, 98.5, reward_r=2, win_prob=Decimal("0.55"))
     assert verdict.passed is True
     assert verdict.reason == "ok"
 
 
 def test_taker_entry_costs_more_than_maker():
-    maker = evaluate(100, 99.7, reward_r=2, win_prob=Decimal("0.55"))
-    taker = evaluate(100, 99.7, reward_r=2, win_prob=Decimal("0.55"),
+    maker = evaluate(100, 98.5, reward_r=2, win_prob=Decimal("0.55"))
+    taker = evaluate(100, 98.5, reward_r=2, win_prob=Decimal("0.55"),
                      entry_is_maker=False)
     assert taker.fee_r > maker.fee_r

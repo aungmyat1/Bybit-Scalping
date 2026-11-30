@@ -27,6 +27,28 @@ PHASES = [
     ("P7", "R1 qualification run", []),
 ]
 
+# What an agent should do next, per phase. Kept here so the generated status is
+# self-contained: anyone reading STATUS.md knows the next action without
+# opening the plan.
+NEXT_ACTION = {
+    "P0": "Make the first commit and confirm `pytest tests -q` is green.",
+    "P1": "Create `src/bybit_ai_exec/session.py` with Session + WatchItem "
+          "dataclasses and `sessions` / `watch_items` journal tables.",
+    "P2": "Create `src/bybit_ai_exec/scan.py` with a Decision enum "
+          "(NO_SETUP / BLOCKED / TICKET), DecisionRecord, and a `decisions` "
+          "table. One row per watched symbol per scan cycle.",
+    "P3": "Cost model exists. Extend only if a setup needs funding or a new "
+          "fee tier; re-verify fees against the live account tier first.",
+    "P4": "Port `session_range.py` from aungmyat1/simple-smc-ag-trading-bot "
+          "into `src/bybit_ai_exec/strategy/`. Freeze the rule spec first; "
+          "exit gate is 20 tickets at 100% agreement.",
+    "P5": "Create `src/bybit_ai_exec/alert.py`. Alert carries time, pair, "
+          "entry, stop, target, expiry. An alert is not a ticket.",
+    "P6": "Create `src/bybit_ai_exec/report.py`. Reads the journal only; "
+          "regenerates identically from the same data.",
+    "P7": "Run 10 consecutive fault-free sessions. A fault resets the count.",
+}
+
 REQUIRED_TABLES = {
     "P1": ["sessions", "watch_items"],
     "P2": ["decisions"],
@@ -129,6 +151,8 @@ def render():
     head = git_head()
     dirty = git_dirty()
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    states = {p: phase_state(p, paths, tables, head) for p, _, paths in PHASES}
+    current = next((p for p, _, _ in PHASES if not states[p].startswith("DONE")), None)
 
     lines = [
         "# Live status",
@@ -142,17 +166,67 @@ def render():
         + (f" - tables: {', '.join(sorted(tables))}" if tables else " - not created"),
         f"- Last read-only verification: {last_verification()}",
         "",
+        "## Objective",
+        "",
+        "Build a reliable AI-assisted **manual** scalping system on Bybit. The AI",
+        "scans, analyses and proposes; the owner confirms every trade. Success is",
+        "measured in decision quality and operational reliability, not profit.",
+        "",
+        "Full text: [OBJECTIVE.md](./OBJECTIVE.md)",
+        "",
+        "## Expected result",
+        "",
+        "| Tier | Result | Gate |",
+        "|---|---|---|",
+        "| R1 | Operational qualification | 10 consecutive fault-free sessions |",
+        "| R2 | Signal conformance | 20 tickets per strategy, 100% rule agreement |",
+        "| R3 | Decision-quality record | Complete record, reproducible from the journal |",
+        "",
+        "R3 is reporting, not a profit claim. A clean R1 proves the plumbing only.",
+        "",
+        "## Current phase",
+        "",
+    ]
+    if current is None:
+        lines += ["All phases report DONE. Verify each exit gate by hand before",
+                  "claiming the objective is met.", ""]
+    else:
+        scope = next(s for p, s, _ in PHASES if p == current)
+        lines += [
+            f"**{current} — {scope}** ({states[current]})",
+            "",
+            f"Next action: {NEXT_ACTION[current]}",
+            "",
+        ]
+
+    lines += [
         "## Phases",
         "",
         "| Phase | Scope | State |",
         "|---|---|---|",
     ]
-    for phase, scope, paths in PHASES:
-        lines.append(
-            f"| {phase} | {scope} | {phase_state(phase, paths, tables, head)} |"
-        )
+    for phase, scope, _ in PHASES:
+        lines.append(f"| {phase} | {scope} | {states[phase]} |")
 
-    lines += ["", "## Journal counts", ""]
+    lines += [
+        "",
+        "## Requirements to reach the objective",
+        "",
+        "1. P1 session object — R1 cannot count sessions without it.",
+        "2. P2 decision record — R1 requires `NO_SETUP` to be a recorded outcome.",
+        "3. P3 cost model — a setup below 3x round-trip cost is noise.",
+        "4. P4 one strategy — R2 needs 20 tickets at 100% agreement.",
+        "5. P5 alert surface — time, pair, entry, expiry.",
+        "6. P6 decision-quality report — R3 needs a reproducible record.",
+        "7. P7 ten fault-free sessions — the only hard gate.",
+        "",
+        "P1 and P2 must land before P4. A strategy that cannot record `NO_SETUP`",
+        "produces a system that looks like it works and can never prove it was",
+        "watching.",
+        "",
+        "## Journal counts",
+        "",
+    ]
     if tables:
         for table in sorted(tables):
             lines.append(f"- `{table}`: {journal_count(table)}")
