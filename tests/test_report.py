@@ -9,8 +9,11 @@ from bybit_ai_exec.journal import Journal
 from bybit_ai_exec.report import (
     MIN_MEANINGFUL_TRADES,
     build_report,
+    expectancy_interval,
     read_journal,
+    system_quality_number,
     trade_stats,
+    wilson_interval,
     write_report,
 )
 from bybit_ai_exec.scan import Decision, DecisionRecord, ReasonCode, ScanStore
@@ -112,9 +115,99 @@ def test_report_contains_every_section(tmp_path):
     path = _seed(tmp_path)
     text = build_report(path, generated_utc=NOW)
     for heading in ("Operational record", "Decision record",
-                    "Closed-trade statistics", "What this report cannot tell you",
-                    "Reproducibility"):
+                    "Process conformance", "Closed-trade statistics",
+                    "What this report cannot tell you", "Reproducibility"):
         assert heading in text
+
+
+def test_wilson_interval_does_not_collapse_at_full_win_rate():
+    # Wald would give zero width here; Wilson must not.
+    lo, hi = wilson_interval(20, 20)
+    assert lo is not None and hi is not None
+    assert lo < Decimal("1")
+    assert hi == Decimal("1")
+
+
+def test_wilson_interval_brackets_the_point_estimate():
+    lo, hi = wilson_interval(6, 10)
+    assert lo < Decimal("0.6") < hi
+
+
+def test_wilson_interval_on_empty_sample():
+    assert wilson_interval(0, 0) == (None, None)
+
+
+def test_expectancy_interval_needs_two_values():
+    assert expectancy_interval([Decimal("1")]) == (None, None)
+
+
+def test_expectancy_interval_brackets_the_mean():
+    lo, hi = expectancy_interval([Decimal("1"), Decimal("2"), Decimal("3")])
+    assert lo < Decimal("2") < hi
+
+
+def test_sqn_penalises_small_samples():
+    small = system_quality_number(Decimal("0.5"), Decimal("1"), 10)
+    large = system_quality_number(Decimal("0.5"), Decimal("1"), 100)
+    assert small < large
+
+
+def test_sqn_is_none_without_dispersion():
+    assert system_quality_number(Decimal("0.5"), Decimal("0"), 10) is None
+
+
+def test_process_conformance_separates_rules_from_outcome(tmp_path):
+    path = tmp_path / "t.db"
+    journal = Journal(path)
+    # Followed the rules and won.
+    good = journal.open_trade(symbol="BTCUSDT", category="linear", side="Buy",
+                              qty="0.01", entry="100", stop="99", target="102",
+                              risk_usd=100)
+    journal.close_trade(good, exit="102", pnl_usd=200)
+    # Broke the rules and still won: the dangerous cell.
+    lucky = journal.open_trade(symbol="BTCUSDT", category="linear", side="Buy",
+                               qty="0.01", entry="100", stop="99", target="102",
+                               risk_usd=100)
+    journal.close_trade(lucky, exit="102", pnl_usd=200, mistake_tag="moved_stop")
+    text = build_report(path, generated_utc=NOW)
+    assert "Process conformance" in text
+    assert "1 trade(s) won while breaking the rules" in text
+
+
+def test_report_reports_coverage(tmp_path):
+    path = _seed(tmp_path)
+    text = build_report(path, generated_utc=NOW)
+    assert "Coverage" in text
+    # 3 decisions over 2 watched items is over 100%: the report must still
+    # print a number rather than crash on the ratio.
+    assert "n/a" not in text.split("Coverage")[1].split("\n")[0]
+
+
+def test_report_includes_confidence_intervals(tmp_path):
+    path = _seed(tmp_path)
+    text = build_report(path, generated_utc=NOW)
+    assert "Wilson" in text
+    assert "Expectancy 95% CI" in text
+
+
+def test_report_includes_holding_period(tmp_path):
+    path = _seed(tmp_path)
+    text = build_report(path, generated_utc=NOW)
+    assert "Average hold" in text
+
+
+def test_report_includes_r_distribution(tmp_path):
+    path = _seed(tmp_path)
+    text = build_report(path, generated_utc=NOW)
+    assert "R distribution" in text
+    assert ">= 3R" in text
+
+
+def test_report_states_dsr_is_omitted_and_why(tmp_path):
+    path = _seed(tmp_path)
+    text = build_report(path, generated_utc=NOW)
+    assert "Deflated Sharpe Ratio" in text
+    assert "cannot supply" in text
 
 
 def test_report_counts_decisions_by_reason(tmp_path):

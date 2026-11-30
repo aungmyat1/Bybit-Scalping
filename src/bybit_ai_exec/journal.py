@@ -5,7 +5,8 @@ SCHEMA="""CREATE TABLE IF NOT EXISTS trades (
 id INTEGER PRIMARY KEY, opened_utc TEXT NOT NULL, closed_utc TEXT, symbol TEXT NOT NULL,
 category TEXT NOT NULL, side TEXT NOT NULL, qty TEXT NOT NULL, entry TEXT NOT NULL, exit TEXT,
 stop TEXT NOT NULL, target TEXT NOT NULL, risk_usd REAL NOT NULL, r_multiple REAL, pnl_usd REAL,
-reason TEXT, mistake_tag TEXT, notes TEXT, order_link_id TEXT UNIQUE)"""
+reason TEXT, mistake_tag TEXT, notes TEXT, order_link_id TEXT UNIQUE,
+mae_r REAL, mfe_r REAL)"""
 class Journal:
     def __init__(self,path="trades.db"):
         self.path=str(path)
@@ -13,6 +14,10 @@ class Journal:
             db.execute(SCHEMA)
             columns={row[1] for row in db.execute("PRAGMA table_info(trades)")}
             if "order_link_id" not in columns: db.execute("ALTER TABLE trades ADD COLUMN order_link_id TEXT")
+            # MAE/MFE in R: the objective requires them per ticket, and they are
+            # the only way to answer "were the winners ever underwater?".
+            if "mae_r" not in columns: db.execute("ALTER TABLE trades ADD COLUMN mae_r REAL")
+            if "mfe_r" not in columns: db.execute("ALTER TABLE trades ADD COLUMN mfe_r REAL")
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_trades_order_link_id ON trades(order_link_id) WHERE order_link_id IS NOT NULL")
     def _db(self): return sqlite3.connect(self.path)
     def open_trade(self,*,symbol,category,side,qty,entry,stop,target,risk_usd,reason="",notes="",order_link_id=None):
@@ -37,15 +42,19 @@ class Journal:
             db.row_factory=sqlite3.Row
             row=db.execute("SELECT * FROM trades WHERE order_link_id=?",(order_link_id,)).fetchone()
         return dict(row) if row else None
-    def close_trade(self,trade_id,*,exit,pnl_usd,reason="",mistake_tag="",notes=""):
+    def close_trade(self,trade_id,*,exit,pnl_usd,reason="",mistake_tag="",notes="",
+                    mae_r=None,mfe_r=None):
         with self._db() as db:
             row=db.execute("SELECT risk_usd FROM trades WHERE id=? AND closed_utc IS NULL",(trade_id,)).fetchone()
             if row is None: raise ValueError("open trade not found")
             risk=row[0]
-            db.execute("UPDATE trades SET closed_utc=?,exit=?,pnl_usd=?,r_multiple=?,reason=?,mistake_tag=?,notes=? WHERE id=?",
-                       (datetime.now(timezone.utc).isoformat(),str(exit),float(pnl_usd),float(pnl_usd)/risk if risk else None,reason,mistake_tag,notes,trade_id))
+            db.execute("UPDATE trades SET closed_utc=?,exit=?,pnl_usd=?,r_multiple=?,reason=?,mistake_tag=?,notes=?,mae_r=?,mfe_r=? WHERE id=?",
+                       (datetime.now(timezone.utc).isoformat(),str(exit),float(pnl_usd),float(pnl_usd)/risk if risk else None,reason,mistake_tag,notes,
+                        None if mae_r is None else float(mae_r),None if mfe_r is None else float(mfe_r),trade_id))
     def metrics(self):
-        with self._db() as db: rows=db.execute("SELECT pnl_usd,r_multiple,closed_utc FROM trades WHERE closed_utc IS NOT NULL ORDER BY id").fetchall()
+        # Ordered by close time, not insertion id: an equity curve is a function
+        # of when trades closed, and trades can close out of insertion order.
+        with self._db() as db: rows=db.execute("SELECT pnl_usd,r_multiple,closed_utc FROM trades WHERE closed_utc IS NOT NULL ORDER BY closed_utc,id").fetchall()
         pnls=[float(r[0]) for r in rows]; rs=[float(r[1]) for r in rows if r[1] is not None]
         wins=sum(x>0 for x in pnls); equity=peak=drawdown=0.0
         for pnl in pnls: equity+=pnl; peak=max(peak,equity); drawdown=max(drawdown,peak-equity)

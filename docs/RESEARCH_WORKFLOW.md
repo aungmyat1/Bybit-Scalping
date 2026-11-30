@@ -87,7 +87,31 @@ decisions with reason codes as a first-class auditable artifact. freqtrade's
 **Question:** what does a professional desk report, so `report.py` matches
 practice rather than inventing metrics?
 
-**Status:** running at time of writing. Findings to be appended.
+**Findings that changed code:**
+
+| Finding | Source | Change |
+|---|---|---|
+| Wald intervals collapse to zero width at 0% or 100% win rate | Wikipedia *Binomial proportion CI* §Problems with the normal approximation | `wilson_interval()` replaces Wald |
+| SQN explicitly penalises small samples | Van Tharp, `vantharp.com` §Expectancy | `system_quality_number()` reported beside the provisional flag |
+| Process quality must be separated from outcome quality | Annie Duke, *Thinking in Bets*; Farnam Street decision-journal template | `ProcessOutcome` 2x2 cross-tabulating `mistake_tag` against `r_multiple` |
+| MAE/MFE is required per ticket | OBJECTIVE §3; TradingView "run-up & drawdown" | `mae_r` / `mfe_r` columns added to `trades` |
+| Equity curve must order by close time, not insertion id | Standard drawdown definition | `journal.metrics()` orders by `closed_utc, id` |
+| Coverage must be computed, not stubbed | Own spec | `DecisionStats.coverage` = decisions / watch items |
+| DSR needs Sharpe variance across **all** trials | Bailey & López de Prado, `10.3905/jpm.2014.40.5.094` | Omitted with a stated reason; a guess would be worse |
+| `ffn` (MIT) already implements DSR/PBO | `pmorissette/ffn:ffn/core.py` | Not ported — inputs unavailable from one record |
+
+**Findings rejected:**
+
+| Claim | Why |
+|---|---|
+| Annualise trade-level Sharpe | No natural period. The `sqrt(T)` scaling assumes i.i.d. periodic returns. Reported unannualised. |
+| A canonical minimum trade count | None exists in the literature. The 30-trade threshold is labelled a convention, not a statistical result. |
+| Compute PBO from one strategy's log | Needs the full `T x N` matrix of per-trial returns. Research diagnostic, not a reporting metric. |
+
+**Genuine gap found:** no library computes trade-level metrics from
+`(entry, exit, size, pnl)`. quantstats explicitly disclaims it; pyfolio needs a
+fills ledger. `trade-journal` and `tradedesk` (both MIT) do, but are too small
+to depend on. The report stays in-house.
 
 ## Where findings live
 
