@@ -98,22 +98,23 @@ def split_sessions(bars, start_hour=SESSION_START_HOUR, size=SESSION_BARS):
     return sessions
 
 
-def evaluate_session(bars, warmup, target_r=MIN_RR):
+def evaluate_session(bars, warmup, target_r=MIN_RR, range_bars=RANGE_BARS,
+                     max_bars=MAX_BARS):
     """Return (outcome, detail, mfe_r) for one session.
 
     `mfe_r` is the maximum favourable excursion in R before the stop was hit,
     or before the session ended. Recording it once lets every target be scored
     from a single pass.
     """
-    if len(bars) < RANGE_BARS + 2:
+    if len(bars) < range_bars + 2:
         return "skip", "too_few_bars", None
     context = warmup + bars
     atr_value = atr(context, ATR_PERIOD)
-    rng = opening_range(bars, RANGE_BARS)
+    rng = opening_range(bars, range_bars)
     ok, why = range_is_tradeable(rng, atr_value)
     if not ok:
         return "skip", why, None
-    sweep = find_sweep(bars, rng, MAX_BARS)
+    sweep = find_sweep(bars, rng, max_bars)
     if sweep is None:
         return "skip", "no_sweep", None
     setup, why = build_setup(bars, rng, sweep, target_r)
@@ -126,7 +127,7 @@ def evaluate_session(bars, warmup, target_r=MIN_RR):
 
     # Walk forward. Same-bar collision resolves to the stop, the conservative
     # choice. MFE is tracked until the stop is hit or the session ends.
-    start = RANGE_BARS + setup.bars_to_reversal
+    start = range_bars + setup.bars_to_reversal
     best = Decimal("0")
     for bar in bars[start:]:
         if setup.side == "Buy":
@@ -140,7 +141,8 @@ def evaluate_session(bars, warmup, target_r=MIN_RR):
     return "open", "neither_hit", best
 
 
-def calibrate(data_dir, pairs=PAIRS):
+def calibrate(data_dir, pairs=PAIRS, start_hour=SESSION_START_HOUR,
+              range_bars=RANGE_BARS, max_bars=MAX_BARS):
     """One pass over the bars, scoring every target from the recorded MFE."""
     results = {}
     for pair in pairs:
@@ -149,14 +151,15 @@ def calibrate(data_dir, pairs=PAIRS):
             results[pair] = {"error": "file not found"}
             continue
         bars = load_bars(path)
-        sessions = split_sessions(bars)
+        sessions = split_sessions(bars, start_hour=start_hour)
         index_of = {id(bar): i for i, bar in enumerate(bars)}
         excursions = []
         skips = {}
         for session in sessions:
             first = index_of.get(id(session[0]), 0)
             warmup = bars[max(0, first - ATR_PERIOD * 4):first]
-            outcome, detail, mfe = evaluate_session(session, warmup)
+            outcome, detail, mfe = evaluate_session(
+                session, warmup, range_bars=range_bars, max_bars=max_bars)
             if mfe is not None:
                 excursions.append((outcome, mfe))
             else:
@@ -290,11 +293,93 @@ def render(results, total):
         lines.append(f"- `{reason}`: {count}")
     lines.append("")
     return "\n".join(lines)
+def sweep_variants(data_dir, pairs=PAIRS):
+    """Score every session window and range length. One pass per variant."""
+    windows = {"asian_00": 0, "london_08": 8, "ny_overlap_13": 13}
+    ranges = (1, 2, 4)
+    out = []
+    for window_name, hour in windows.items():
+        for range_bars in ranges:
+            results = calibrate(data_dir, pairs, start_hour=hour,
+                                range_bars=range_bars)
+            total = pooled(results)
+            setups = sum(r.get("setups", 0) for r in results.values())
+            out.append({
+                "window": window_name,
+                "start_hour": hour,
+                "range_bars": range_bars,
+                "setups": setups,
+                "by_target": total,
+            })
+    return out
+
+
+def render_sweep(rows):
+    lines = [
+        "# Opening Range Fade - variant sweep",
+        "",
+        "CALIBRATION, NOT A BACKTEST CLAIM. Every row is gross of costs.",
+        "",
+        "| Window | Range bars | Setups | 1R exp | 1.5R exp | 2R exp | 3R exp |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    best = None
+    for row in rows:
+        cells = []
+        for target in TARGETS:
+            t = row["by_target"][str(target)]
+            exp = t["expectancy_r"]
+            cells.append(f"{exp:+.3f}R" if exp is not None else "n/a")
+            if exp is not None and (best is None or exp > best[0]):
+                best = (exp, row["window"], row["range_bars"], str(target))
+        lines.append(
+            f"| {row['window']} | {row['range_bars']} | {row['setups']} | "
+            + " | ".join(cells) + " |"
+        )
+    lines += ["", "## Best cell", ""]
+    if best is None:
+        lines.append("No variant produced a scored trade.")
+    else:
+        exp, window, range_bars, target = best
+        lines.append(
+            f"Best expectancy is **{exp:+.3f}R** at {window}, "
+            f"{range_bars}-bar range, {target}R target."
+        )
+        if exp <= 0:
+            lines.append("")
+            lines.append(
+                "**Every variant is negative.** The family is closed on this data."
+            )
+    lines += [
+        "",
+        "## Limitations",
+        "",
+        "- Bid prices only; spread not applied. Applying it would worsen results.",
+        "- VT Markets FX feed, not Bybit.",
+        "- Gross of costs. Subtract `costs.round_trip_cost()` for net.",
+        "- Same-bar stop/target collision resolves to the stop.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", default=str(DEFAULT_DATA))
     parser.add_argument("--json", default="")
+    parser.add_argument("--sweep", action="store_true",
+                        help="score every session window and range length")
     args = parser.parse_args()
+
+    if args.sweep:
+        rows = sweep_variants(args.data)
+        text = render_sweep(rows)
+        print(text)
+        if args.json:
+            Path(args.json).write_text(json.dumps(rows, indent=2),
+                                       encoding="utf-8")
+            print(f"wrote {args.json}")
+        return 0
 
     results = calibrate(args.data)
     total = pooled(results)

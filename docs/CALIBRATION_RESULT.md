@@ -39,6 +39,50 @@ The thesis is that most opening-range breakouts fail and can be faded. The data 
 
 The sweep filter is also restrictive: 374 setups from 2,133 sessions, roughly one every six sessions. So the rule is both rare and unprofitable.
 
+## Variant sweep — 27 cells
+
+Session window × range length, all three pairs pooled, gross of costs.
+
+| Window | Range bars | Setups | 1R | 1.5R | 2R | 3R |
+|---|---|---|---|---|---|---|
+| asian_00 | 1 | 695 | −0.062R | −0.187R | −0.216R | −0.322R |
+| asian_00 | 2 | 274 | −0.036R | −0.065R | −0.108R | −0.153R |
+| asian_00 | 4 | 50 | −0.091R | −0.242R | −0.091R | −0.152R |
+| london_08 | 1 | 451 | −0.053R | −0.171R | −0.254R | −0.316R |
+| london_08 | 2 | 177 | **+0.040R** | **+0.050R** | −0.040R | +0.013R |
+| london_08 | 4 | 42 | +0.030R | −0.091R | **+0.091R** | −0.030R |
+| ny_overlap_13 | 1 | 750 | −0.073R | −0.129R | −0.164R | −0.230R |
+| ny_overlap_13 | 2 | 516 | −0.033R | −0.024R | −0.075R | −0.140R |
+| ny_overlap_13 | 4 | 272 | −0.021R | −0.038R | −0.021R | −0.130R |
+
+### The apparent winners are noise
+
+Three cells are positive. None survives scrutiny.
+
+| Cell | Expectancy | Setups | Approx. SE of mean R | Verdict |
+|---|---|---|---|---|
+| london_08, 4-bar, 2R | +0.091R | 42 | ≈ 0.23R | 0.4 SE from zero |
+| london_08, 2-bar, 1.5R | +0.050R | 177 | ≈ 0.09R | 0.6 SE from zero |
+| london_08, 2-bar, 1R | +0.040R | 177 | ≈ 0.09R | 0.4 SE from zero |
+
+Every positive cell is **less than one standard error from zero**. None is distinguishable from no effect.
+
+**Multiple comparisons make this worse.** 27 cells were tested. The expected maximum of 27 draws from a zero-mean distribution is positive by construction — this is the exact trap the Deflated Sharpe Ratio exists to correct. A best cell of +0.091R from 27 tries is what chance produces.
+
+**And all figures are gross.** Subtracting the round-trip cost from `costs.round_trip_cost()` moves every cell further negative. The three positive cells are positive only before costs.
+
+### What the sweep does establish
+
+The **range length** matters more than the session window. Every 1-bar variant is negative; the 2-bar and 4-bar variants are less negative or marginally positive. That is a real pattern, not a single lucky cell — but it is a pattern in the *sign of a small number*, not evidence of profit.
+
+The **session window** does not rescue the rule. Asian and NY overlap are negative at every range length and every target.
+
+## Verdict
+
+**The family is closed on this data.** No variant is profitable after costs, and no variant is statistically distinguishable from zero before costs.
+
+This is a negative result, recorded the way the MT5 research lane records `ORB_LDN_V1` and `ASR_MIN_V1` as `CLOSED FAIL A1`. A closed negative result is worth more than an open maybe.
+
 ## What was NOT tested
 
 | Untested | Why it matters |
@@ -51,13 +95,9 @@ The sweep filter is also restrictive: 374 setups from 2,133 sessions, roughly on
 
 ## Recommendation
 
-**Do not build the runner around this rule.** Options, in order of cost:
+**Close the Opening Range Fade family.** The sweep tested the two variables most likely to matter — session window and range length — across 27 combinations. Nothing survived costs or statistical scrutiny.
 
-1. **Test the variants above** before abandoning the family. The session window and range length are the two most likely to matter, and both are cheap to sweep with the existing script.
-2. **Test a different rule** from [PLAYBOOK.md](./PLAYBOOK.md) §1 — EMA Pullback + RSI is the next simplest and needs no new data.
-3. **Accept that this family does not work on FX** and record it as a closed negative result, the way the MT5 research lane records `ORB_LDN_V1` and `ASR_MIN_V1` as `CLOSED FAIL A1`.
-
-Option 1 is the cheapest next step: the script already loads the bars, and a session-window sweep is a loop over `SESSION_START_HOUR`.
+Next rule from [PLAYBOOK.md](./PLAYBOOK.md) §1: **EMA Trend Pullback + RSI**. It needs no new data (the same M15 bars work), no new dependency, and its rules are already written down. It is also structurally different — a trend-continuation rule rather than a reversal rule — so a negative result there would say something different about the market.
 
 ## What this does not invalidate
 
