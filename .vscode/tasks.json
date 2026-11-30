@@ -1,0 +1,41 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "pytest",
+      "type": "shell",
+      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "pytest", "tests", "-q"],
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "verify (read-only)",
+      "type": "shell",
+      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "bybit_ai_exec.cli", "verify"],
+      "problemMatcher": []
+    },
+    {
+      "label": "clock",
+      "type": "shell",
+      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "bybit_ai_exec.cli", "clock"],
+      "problemMatcher": []
+    },
+    {
+      "label": "status: update",
+      "type": "shell",
+      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "args": ["scripts\\update_status.py"],
+      "problemMatcher": []
+    },
+    {
+      "label": "status: watch",
+      "type": "shell",
+      "command": "while ($true) { & '${workspaceFolder}\\.venv\\Scripts\\python.exe' 'scripts\\update_status.py'; Start-Sleep -Seconds 60 }",
+      "isBackground": true,
+      "problemMatcher": []
+    }
+  ]
+}

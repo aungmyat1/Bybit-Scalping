@@ -1,0 +1,14 @@
+.env
+.env.bak*
+.env.*.bak*
+*.pem
+*.db
+*.jsonl
+live-verification*.jsonl
+__pycache__/
+.pytest_cache/
+.venv/
+dist/
+build/
+*.egg-info/
+HALT

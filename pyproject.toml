@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "bybit-ai-exec"
+version = "0.1.0"
+description = "Fail-closed Bybit AI subaccount execution system"
+requires-python = ">=3.10"
+dependencies = ["cryptography>=41"]
+[project.optional-dependencies]
+test = ["pytest>=7"]
+[project.scripts]
+bybit-ai-exec = "bybit_ai_exec.cli:main"
+[tool.setuptools.packages.find]
+where = ["src"]
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

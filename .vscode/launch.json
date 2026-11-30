@@ -1,0 +1,32 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "verify (read-only)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "bybit_ai_exec.cli",
+      "args": ["verify"],
+      "console": "integratedTerminal",
+      "justMyCode": false
+    },
+    {
+      "name": "clock",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "bybit_ai_exec.cli",
+      "args": ["clock"],
+      "console": "integratedTerminal",
+      "justMyCode": false
+    },
+    {
+      "name": "pytest (current file)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": ["${file}", "-v"],
+      "console": "integratedTerminal",
+      "justMyCode": false
+    }
+  ]
+}

@@ -1,0 +1,256 @@
+"""Bybit V5 mainnet transport; RSA signing is delegated to the supplied signer."""
+from __future__ import annotations
+import importlib.util, json, os, random, re, time
+import hashlib
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from threading import Lock
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+BASE_URL = "https://api.bybit.com"
+USER_AGENT = "bybit-skill/1.7.13"
+POST_ALLOWLIST = frozenset({
+    "/v5/order/create", "/v5/order/cancel",
+    "/v5/position/set-leverage", "/v5/position/switch-isolated",
+})
+
+class TransportError(RuntimeError):
+    def __init__(self, ret_code, ret_msg):
+        self.ret_code, self.ret_msg = ret_code, ret_msg
+        # Bybit may echo the signing origin string, which contains the API key.
+        safe_msg = re.sub(r"origin_string\[[^\]]*\]", "origin_string[REDACTED]", str(ret_msg), flags=re.I)
+        super().__init__(f"Bybit retCode={ret_code}: {safe_msg}")
+
+def _signer():
+    configured = os.getenv("BYBIT_RSA_SIGNER_PATH")
+    path = Path(configured).expanduser() if configured else Path.home()/".copilot/skills/bybit-trading/rsa_signer.py"
+    if not path.is_file(): raise RuntimeError("supplied rsa_signer.py not found; set BYBIT_RSA_SIGNER_PATH")
+    spec = importlib.util.spec_from_file_location("bybit_skill_rsa_signer", path)
+    if spec is None or spec.loader is None: raise RuntimeError("cannot load supplied RSA signer")
+    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    return mod
+
+class BybitTransport:
+    def __init__(self, api_key=None, private_key_path=None, recv_window=None, timeout=15,
+                 opener=None, clock=time.time, sleep=time.sleep, random_uniform=random.uniform):
+        self.api_key = api_key or os.getenv("BYBIT_API_KEY", "")
+        self.private_key_path = private_key_path or os.getenv("BYBIT_API_PRIVATE_KEY_PATH", "")
+        if not self.api_key or not self.private_key_path: raise RuntimeError("BYBIT_API_KEY and BYBIT_API_PRIVATE_KEY_PATH are required")
+        self.recv_window = int(recv_window or os.getenv("BYBIT_RECV_WINDOW", "5000"))
+        self.timeout, self.opener, self.clock, self.sleep = timeout, opener or urlopen, clock, sleep
+        self.random_uniform = random_uniform
+        self._last_call, self._rate_errors, self._lock = 0.0, 0, Lock()
+        self.signer = _signer()
+
+    @staticmethod
+    def param_string(method, params=None):
+        params = params or {}
+        if method.upper() == "GET":
+            return urlencode(sorted((str(k), str(v)) for k,v in params.items() if v is not None))
+        return json.dumps(params, separators=(",", ":"), ensure_ascii=False)
+
+    def _pace(self, method):
+        with self._lock:
+            spacing = .1 if method == "GET" else .3
+            wait = spacing - (self.clock() - self._last_call)
+            if wait > 0: self.sleep(wait)
+            self._last_call = self.clock()
+
+    def call(self, method, path, params=None, *, private=True, timeout=None):
+        method = method.upper()
+        if method not in {"GET", "POST"}: raise ValueError("only GET and POST are supported")
+        if method == "POST" and path not in POST_ALLOWLIST: raise ValueError(f"POST path is not allowlisted: {path}")
+        if method == "POST" and not private: raise ValueError("POST requires private signing")
+        payload = params or {}; param_str = self.param_string(method, payload)
+        if method=="POST" and path=="/v5/order/cancel":
+            if set(payload)!={"category","symbol","orderLinkId"}:
+                raise ValueError("cancel requires exactly category, symbol, and one orderLinkId")
+            _validate_link_id(payload["orderLinkId"])
+        for attempt in range(3):
+            self._pace(method)
+            headers = {"Content-Type":"application/json", "User-Agent":USER_AGENT}
+            if private:
+                timestamp = str(int(self.clock()*1000))
+                signature = self.signer.sign_request(timestamp,self.api_key,str(self.recv_window),param_str,self.private_key_path)
+                headers.update({"X-BAPI-API-KEY":self.api_key,"X-BAPI-TIMESTAMP":timestamp,"X-BAPI-SIGN":signature,
+                                "X-BAPI-RECV-WINDOW":str(self.recv_window),"X-BAPI-SIGN-TYPE":"2"})
+            url = BASE_URL + path; data = None
+            if method == "GET":
+                if param_str: url += "?" + param_str
+            else: data = json.dumps(payload,separators=(",",":"),ensure_ascii=False).encode()
+            req = Request(url,data=data,headers=headers,method=method)
+            try:
+                with self.opener(req,timeout=timeout or self.timeout) as response: result=json.loads(response.read().decode("utf-8"))
+            except HTTPError as exc: raise TransportError(exc.code,"HTTP error") from None
+            except (URLError,TimeoutError,OSError,json.JSONDecodeError) as exc: raise TransportError("network",type(exc).__name__) from None
+            code=result.get("retCode",-1)
+            if code == 10006:
+                self._rate_errors += 1
+                if self._rate_errors >= 3:
+                    self.sleep(10); self._rate_errors=0; self._last_call=self.clock()-.4
+                elif attempt < 2: self.sleep(self.random_uniform(.5,1.5))
+                if attempt < 2: continue
+            else: self._rate_errors=0
+            if code != 0: raise TransportError(code,str(result.get("retMsg","unknown error")))
+            return result
+        raise TransportError(10006,"rate limit retries exhausted")
+
+    def check_clock(self):
+        before=int(self.clock()*1000); result=self.call("GET","/v5/market/time",private=False); after=int(self.clock()*1000)
+        self.last_clock_response=result
+        data=result.get("result",{})
+        server_ms=int(data.get("timeNano",int(data.get("timeSecond",0))*1_000_000_000))//1_000_000
+        if not server_ms: raise TransportError("clock","market/time omitted server time")
+        offset=server_ms-(before+after)//2
+        if abs(offset)>5000: raise TransportError("clock",f"clock offset {offset}ms exceeds 5000ms")
+        return offset
+
+    def get_order_by_link_id(self, order_link_id, category="linear", symbol=None):
+        _validate_link_id(order_link_id)
+        if category not in {"linear","inverse","spot","option"}: raise ValueError("invalid category")
+        params={"category":category,"orderLinkId":order_link_id}
+        if symbol: params["symbol"]=symbol
+        return self.call("GET", "/v5/order/realtime",params,private=True)
+
+    def lookup_order_by_link_id(self,order_link_id,category="linear",symbol=None):
+        return self.get_order_by_link_id(order_link_id,category,symbol)
+
+    def cancel_order(self, order_link_id, category, symbol):
+        _validate_link_id(order_link_id)
+        if category not in {"linear","inverse","spot","option"} or not symbol: raise ValueError("valid category and symbol are required")
+        return self.call("POST", "/v5/order/cancel",
+                         {"category":category,"symbol":symbol,"orderLinkId":order_link_id},private=True)
+
+    def close_position(self, symbol, side, qty, confirmation, category="linear", *,
+                       journal=None, trade_id=None, journal_order_link_id=None,
+                       reason="position closed", mistake_tag=""):
+        if not isinstance(confirmation,str) or confirmation.upper() != "CONFIRM":
+            raise ValueError('human confirmation must be exactly "CONFIRM"')
+        if category not in {"linear","inverse"}: raise ValueError("reduceOnly close supports derivatives only")
+        if side not in ("Buy","Sell"): raise ValueError("position side must be Buy or Sell")
+        try:
+            parsed=Decimal(str(qty))
+            if not parsed.is_finite() or parsed <= 0: raise ValueError("qty must be positive and finite")
+        except (InvalidOperation, TypeError, ValueError):
+            raise ValueError("qty must be positive") from None
+        trade=None
+        if journal is not None:
+            if (trade_id is None)==(journal_order_link_id is None):
+                raise ValueError("provide exactly one of trade_id or journal_order_link_id with a journal")
+            trade=journal.get_trade(trade_id) if trade_id is not None else journal.get_trade_by_order_link_id(journal_order_link_id)
+            if trade is None or trade.get("closed_utc") is not None:
+                raise ValueError("journal trade is missing or already closed")
+            if trade["side"] != side:
+                raise ValueError("position side does not match journal trade")
+            if Decimal(str(trade["qty"])) != parsed:
+                raise ValueError("close quantity must match the journal trade quantity")
+        position_idx = self.detect_position_mode(category,symbol)
+        order_side = "Sell" if side == "Buy" else "Buy"
+        close_link=make_order_link_id(datetime.now(timezone.utc),
+            {"symbol":symbol,"category":category,"position_side":side,"qty":str(qty),"operation":"close"})
+        response=self.call("POST","/v5/order/create",{
+            "category":category,"symbol":symbol,"side":order_side,"orderType":"Market","qty":str(qty),
+            "reduceOnly":True,"positionIdx":1 if position_idx == 1 and side == "Buy" else
+                          2 if position_idx == 1 and side == "Sell" else 0,"orderLinkId":close_link,
+        },private=True)
+        if trade is None: return response
+        try:
+            fill=self._confirmed_fill(response,close_link,parsed)
+            if fill is None:
+                looked_up=self.get_order_by_link_id(close_link,category,symbol)
+                fill=self._confirmed_fill(looked_up,close_link,parsed)
+            if fill is None:
+                raise RuntimeError("full fill with average price is not yet confirmed")
+            exit_price=fill
+            direction=Decimal("1") if side=="Buy" else Decimal("-1")
+            pnl=(exit_price-Decimal(str(trade["entry"])))*parsed*direction
+            journal.close_trade(trade["id"],exit=str(exit_price),pnl_usd=pnl,
+                                reason=reason,mistake_tag=mistake_tag)
+        except Exception as exc:
+            raise RuntimeError(f"close accepted; journal reconciliation required for orderLinkId {close_link}: {exc}") from None
+        return response
+
+    @staticmethod
+    def _confirmed_fill(response,order_link_id,requested_qty):
+        result=response.get("result",{}) if isinstance(response,dict) else {}
+        candidates=result.get("list") if isinstance(result,dict) else None
+        if isinstance(candidates,list):
+            candidates=[row for row in candidates if row.get("orderLinkId")==order_link_id]
+        else: candidates=[result] if isinstance(result,dict) else []
+        for row in candidates:
+            try:
+                avg=Decimal(str(row.get("avgPrice","")))
+                status=row.get("orderStatus")
+                executed_text=row.get("cumExecQty")
+                executed=Decimal(str(executed_text)) if executed_text not in (None,"") else None
+                if avg<=0: continue
+                if status and status!="Filled": continue
+                if executed is not None and (not executed.is_finite() or executed<requested_qty): continue
+                if status=="Filled" or executed is not None and executed>=requested_qty or not status and executed is None:
+                    return avg
+            except (InvalidOperation,TypeError,ValueError):
+                continue
+        return None
+
+    def detect_position_mode(self, category, symbol):
+        result=self.call("GET","/v5/position/list",{"category":category,"symbol":symbol},private=True)
+        items=result.get("result",{}).get("list")
+        if not isinstance(items,list) or not items: raise TransportError("position_mode","position mode data unavailable")
+        try: indices={int(item["positionIdx"]) for item in items}
+        except (KeyError,TypeError,ValueError): raise TransportError("position_mode","positionIdx missing or invalid") from None
+        if indices.issubset({1,2}) and indices: return 1
+        if indices == {0}: return 0
+        raise TransportError("position_mode",f"ambiguous positionIdx values: {sorted(indices)}")
+
+    def verify_margin_mode(self, symbol, category="linear"):
+        result=self.call("GET","/v5/position/list",{"category":category,"symbol":symbol},private=True)
+        items=result.get("result",{}).get("list")
+        if not isinstance(items,list) or not items: raise TransportError("margin_mode","position data unavailable")
+        modes=set()
+        for item in items:
+            if item.get("symbol") not in (None,"",symbol): continue
+            if item.get("marginMode"): modes.add(str(item["marginMode"]).upper())
+            elif str(item.get("tradeMode","")) == "1": modes.add("ISOLATED_MARGIN")
+        # UTA2.0 deprecates tradeMode in position responses; account info is authoritative there.
+        if not modes:
+            account=self.call("GET","/v5/account/info",private=True).get("result",{})
+            account_mode=str(account.get("marginMode","")).upper()
+            if account_mode: modes.add(account_mode)
+        if modes != {"ISOLATED_MARGIN"}:
+            raise TransportError("margin_mode",f"{symbol} is not verifiably isolated (modes={sorted(modes)})")
+        return True
+
+    def set_isolated(self, symbol, leverage, category="linear"):
+        from .risk.engine import assert_leverage
+        assert_leverage(leverage)
+        lev=str(leverage)
+        account=self.call("GET","/v5/account/info",private=True).get("result",{})
+        try: margin_status=int(account["unifiedMarginStatus"])
+        except (KeyError,TypeError,ValueError): raise TransportError("account_mode","unifiedMarginStatus unavailable") from None
+        switched=None
+        if margin_status<5:
+            switched=self.call("POST","/v5/position/switch-isolated",{
+                "category":category,"symbol":symbol,"tradeMode":1,"buyLeverage":lev,"sellLeverage":lev},private=True)
+        set_result=self.call("POST","/v5/position/set-leverage",{
+            "category":category,"symbol":symbol,"buyLeverage":lev,"sellLeverage":lev},private=True)
+        self.verify_margin_mode(symbol,category)
+        return {"switch":switched,"leverage":set_result,"verified":True,"unifiedMarginStatus":margin_status}
+
+
+def _validate_link_id(order_link_id):
+    if not isinstance(order_link_id,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,36}",order_link_id):
+        raise ValueError("orderLinkId must contain 1-36 letters, digits, dashes, or underscores")
+
+
+def make_order_link_id(created_utc, fields):
+    """Create a repeatable, Bybit-valid client ID for a frozen order plan."""
+    dt=created_utc
+    compact=dt.strftime("%Y%m%dT%H%M%S%f")[:18]+"Z"
+    stable_fields={**fields,"created_utc":created_utc.isoformat(timespec="microseconds")}
+    digest=hashlib.sha256(json.dumps(stable_fields,sort_keys=True,separators=(",",":")).encode()).hexdigest()[:8]
+    value=f"aiexec-{compact}-{digest}"
+    _validate_link_id(value)
+    return value

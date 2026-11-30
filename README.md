@@ -1,0 +1,65 @@
+# Bybit AI Exec
+
+Mainnet-only Bybit V5 toolkit for an AI subaccount. It ships with a read-only verification CLI and a guarded order workflow. No orders are sent during verify, tests, or setup. The order path is separate and requires the workflow's ordered gates plus an exact human CONFIRM.
+
+## Setup
+
+Python 3.10 or newer is required. From this directory:
+
+    py -m venv .venv
+    .\.venv\Scripts\Activate.ps1
+    python -m pip install -e ".[test]"
+    Copy-Item .env.example .env
+
+Set BYBIT_API_KEY and BYBIT_API_PRIVATE_KEY_PATH in the process environment or an untracked .env loaded by your shell. Set BYBIT_RSA_SIGNER_PATH only if the supplied signer is not at ~/.copilot/skills/bybit-trading/rsa_signer.py. The application does not print key material. The URL is fixed to https://api.bybit.com; there is no testnet/demo configuration.
+
+## CLI
+
+    bybit-ai-exec clock
+    bybit-ai-exec verify
+    python -m pytest tests -q
+
+verify checks clock, API-key identity, unified wallet balance, linear positions, open orders, and BTCUSDT linear and spot instrument filters using GET requests only. Its JSON lines contain endpoint response bodies with account identifiers and signing material redacted. Wallet endpoint access may vary with key permissions.
+
+## Risk limits
+
+| Guard | Limit |
+|---|---:|
+| Risk per trade | 1% of equity maximum |
+| Daily realized loss | 3% of equity maximum |
+| Open positions | 1 |
+| Leverage | 10x maximum, isolated only |
+| Consecutive losses | 3, then halt for 24 hours |
+| Notional warning | Above 20% of equity |
+| Notional rejection | Above 100% of equity |
+
+Position size is based on stop distance and rounded down to the quantity step. If the venue's minimum quantity exceeds the risk budget, sizing fails. A kill switch is a sentinel file whose existence halts operation. Leverage changes margin requirements, not risk per trade.
+
+## Workflow and scope
+
+The seven stages are session window, higher-timeframe bias, setup confirmation, risk sizing, execution confirmation, management, and journal. Session, market-structure, strategy-validator, final risk, and margin checks must be provided or verified; failures stop the workflow. The local confirmation card is produced before instrument/ticker validation; after exact human confirmation, the workflow validates live venue filters and reruns kill-switch, daily-loss, and open-position checks before submission.
+
+Derivative orders attach TP and SL with tpslMode=Full and PostOnly limit semantics. Bybit documents TP/SL on spot limit orders too; the spot payload uses category, symbol, side, orderType, qty, price, timeInForce, orderLinkId, takeProfit, stopLoss, tpOrderType, and slOrderType. The TP/SL-specific fields are takeProfit, stopLoss, tpOrderType=Market, and slOrderType=Market; tpslMode and tp/sl trigger-by fields are omitted. The separate spot conditional TP/SL example uses triggerPrice and orderFilter=tpslOrder; that is a different order type. See the [Bybit place-order documentation](https://bybit-exchange.github.io/docs/v5/order/create-order). No live order was used to verify acceptance.
+
+Each order plan receives a deterministic, unique orderLinkId suitable for retry reconciliation. The order-link lookup queries realtime orders by that ID, and successful create acknowledgements are persisted with the journal row. The journal stores trade facts and computed metrics in SQLite. It never records keys, signatures, or raw exchange replies.
+
+| Capability | Status | Boundary |
+|---|---|---|
+| Market data and instrument checks | Works | Public GET |
+| API identity / positions / open orders | Works when permitted | Private GET |
+| Unified wallet balance | Read-only endpoint succeeded in live check | Permission listing showed Wallet empty; access may vary |
+| Funding balances and transfers | Unsupported / permission blocked | Never inferred from unified wallet response |
+| Order create | Implemented behind workflow gates | No live order submitted |
+| Cancel one order | Implemented by exact orderLinkId | No cancel-all path |
+| Close position | Confirmed reduceOnly market order; optional journal close reconciles filled avgPrice and P&L | No live close submitted |
+| Leverage | Caller-invoked set with 10x ceiling | No automatic leverage increase |
+| Isolated margin | Caller-invoked switch and read verification | Switch-isolated may be unsupported for UTA2.0 |
+| Transfers, withdrawals, main account | Not supported | Not implemented |
+
+Not covered: live authorization to trade, the Demo connector's ticket gates, and Wallet-dependent functions such as funding reads, transfers, or withdrawals. No trade is authorized by this repository or by a successful read-only verification.
+
+Bybit V5 states: “Spot Limit order supports take profit, stop loss or limit take profit, limit stop loss when creating an order.” The spot guard therefore rejects tpslMode but permits inline spot TP/SL. Derivatives margin verification checks position data and account-level margin mode because Bybit marks position tradeMode deprecated in UTA2.0. Switch-isolated is caller invoked; Bybit documents it as unsupported for UTA2.0. See [position info](https://bybit-exchange.github.io/docs/v5/position), [account modes](https://bybit-exchange.github.io/docs/v5/acct-mode), and [switch cross/isolated](https://bybit-exchange.github.io/docs/v5/abandon/cross-isolate).
+
+For UTA2.0 (unifiedMarginStatus 5 or higher), set_isolated skips the unsupported switch-isolated call, sets leverage, and then verifies the current margin mode. This does not convert a cross/regular account to isolated; verification fails closed unless the account mode is already isolated.
+
+When close_position receives both a journal and exactly one of trade_id or journal_order_link_id, it requires the close quantity to match the open journal trade, confirms a filled average price using the order response or realtime lookup, computes realized P&L, and closes the journal row. If reconciliation or journal persistence fails after exchange acceptance, the error includes the close orderLinkId.
