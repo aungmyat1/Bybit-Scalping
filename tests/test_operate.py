@@ -1,0 +1,194 @@
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pytest
+
+from bybit_ai_exec import operate
+from bybit_ai_exec.operate import (
+    AccountState,
+    OperateError,
+    RULES,
+    build_runner,
+    make_exposure_check,
+    make_rule,
+    rule_for,
+    run_session,
+    watch_item_for,
+)
+from bybit_ai_exec.spec import load as load_spec
+
+SPEC_PATH = "specs/orf-btcusdt-m15-v1.json"
+BARS_PATH = "data/BTCUSDT_15m_bars.csv"
+
+
+@pytest.fixture(scope="module")
+def spec():
+    return load_spec(SPEC_PATH)
+
+
+@pytest.fixture(scope="module")
+def bars():
+    from bybit_ai_exec.bars import CsvBarSource
+    return CsvBarSource(BARS_PATH, interval_minutes=15).bars()
+
+
+# -- rule dispatch --------------------------------------------------------
+
+
+def test_every_implemented_strategy_is_dispatchable():
+    for name in RULES:
+        assert callable(rule_for(name))
+
+
+def test_an_unknown_strategy_raises_rather_than_falling_back():
+    with pytest.raises(OperateError, match="unknown strategy"):
+        rule_for("does_not_exist")
+
+
+def test_the_rule_returns_a_scan_result_not_a_bare_setup(spec, bars):
+    # The runner records the reason a candidate was rejected, so it needs the
+    # richer contract. A bare Setup would lose the reason code.
+    result = make_rule(spec)(bars)
+    assert hasattr(result, "decision")
+    assert hasattr(result, "reason_code")
+
+
+def test_the_rule_accepts_the_spec_parameters_verbatim(spec, bars):
+    # The runner spreads spec.params into the call. A spec parameter the
+    # wiring does not understand must not raise.
+    result = make_rule(spec)(bars, **spec.params)
+    assert hasattr(result, "decision")
+
+
+def test_spec_string_numbers_are_coerced_to_decimal(spec, bars):
+    # The spec stores numbers as strings so the canonical hash is stable. A
+    # strategy comparing Decimal against str would raise, so the wiring must
+    # coerce before dispatch.
+    assert make_rule(spec)(bars) is not None
+
+
+# -- exposure gate --------------------------------------------------------
+
+
+def test_exposure_check_blocks_a_third_correlated_position():
+    # Three correlated positions at 0.8% each is 2.4%, over the 2% group cap.
+    account = AccountState(
+        equity=Decimal("10000"),
+        open_positions=(_exposure("BTCUSDT", "0.008"),
+                        _exposure("ETHUSDT", "0.008")))
+    check = make_exposure_check(account, risk_frac=Decimal("0.008"))
+    verdict = check("SOLUSDT", _setup())
+    assert not verdict.allowed
+    assert "GROUP_CAP" in verdict.reason
+
+
+def test_exposure_check_allows_a_first_position():
+    account = AccountState(equity=Decimal("10000"))
+    check = make_exposure_check(account, risk_frac=Decimal("0.005"))
+    assert check("BTCUSDT", _setup()).allowed
+
+
+def test_exposure_check_rejects_a_non_positive_risk():
+    account = AccountState(equity=Decimal("10000"))
+    with pytest.raises(OperateError):
+        make_exposure_check(account, risk_frac=Decimal("0"))
+
+
+def test_account_state_rejects_non_positive_equity():
+    with pytest.raises(OperateError):
+        AccountState(equity=Decimal("0"))
+
+
+# -- watch item -----------------------------------------------------------
+
+
+def test_watch_item_is_derived_from_the_spec(spec):
+    start = datetime(2026, 1, 5, 7, 0, tzinfo=timezone.utc)
+    item = watch_item_for(spec, start_utc=start,
+                          end_utc=start + timedelta(hours=1))
+    assert item.symbol == spec.symbol
+    assert item.category == spec.category
+    assert item.card == spec.spec_id
+    assert item.timeframe == spec.timeframe
+
+
+# -- session lifecycle ----------------------------------------------------
+
+
+def test_a_clean_session_qualifies(tmp_path):
+    spec = load_spec(SPEC_PATH)
+    start = datetime(2026, 1, 5, 7, 0, tzinfo=timezone.utc)
+    report = run_session(
+        spec_path=SPEC_PATH, pinned_sha256=spec.sha256,
+        bars_path=BARS_PATH, db_path=str(tmp_path / "t.db"),
+        account=AccountState(equity=Decimal("10000")),
+        risk_frac=Decimal("0.005"), cycles=1, now=lambda: start,
+        interval_minutes=15)
+    assert report.fault_count == 0
+    assert report.qualified
+
+
+# -- helpers --------------------------------------------------------------
+
+
+def _exposure(symbol, risk_frac):
+    from bybit_ai_exec.exposure import Exposure
+    return Exposure(symbol=symbol, risk_frac=Decimal(risk_frac))
+
+
+def _setup():
+    from bybit_ai_exec.strategy.opening_range_fade import Setup
+    return Setup(side="Buy", entry=Decimal("100000"), stop=Decimal("99000"),
+                 target=Decimal("102000"), sweep_extreme=Decimal("99000"),
+                 range_high=Decimal("100500"), range_low=Decimal("99500"),
+                 bars_to_reversal=1)
+
+
+def test_build_runner_rejects_bar_interval_different_from_pinned_spec(tmp_path):
+    with pytest.raises(OperateError, match="does not match pinned spec"):
+        build_runner(
+            spec_path="specs/orf-btcusdt-m15-v1.json",
+            pinned_sha256=("eda017999da05b80f120d07ac865c44eba091e9f0ee64f64e7cac75400ab6a99"),
+            bars_path=tmp_path / "absent.csv",
+            db_path=tmp_path / "unused.db",
+            account=AccountState(Decimal("10000")),
+            risk_frac=Decimal("0.005"), interval_minutes=240)
+
+
+def test_run_session_advances_an_injected_clock_between_cycles(monkeypatch):
+    start = datetime(2026, 12, 1, 8, 0, tzinfo=timezone.utc)
+    tick = timedelta(minutes=15)
+    state = {"now": start}
+
+    def now():
+        return state["now"]
+
+    def advance():
+        state["now"] += tick
+
+    now.advance = advance
+    seen = []
+
+    class FakeRunner:
+        def open(self, **kwargs):
+            self.watch_items = kwargs["watch_items"]
+
+        def run_cycle(self):
+            seen.append(now())
+
+        def close(self):
+            return "closed"
+
+    spec = SimpleNamespace(symbol="BTCUSDT", category="linear",
+                           spec_id="orf-v1", timeframe="M15")
+    monkeypatch.setattr(
+        operate, "build_runner",
+        lambda **kwargs: (FakeRunner(), spec, None))
+    report = operate.run_session(
+        spec_path="unused", pinned_sha256="unused", bars_path="unused",
+        db_path="unused", account=object(), risk_frac=Decimal("0.005"),
+        cycles=3, now=now, interval_minutes=15,
+        watch_window=(start, start + timedelta(hours=1)))
+    assert report == "closed"
+    assert seen == [start, start + tick, start + tick * 2]

@@ -32,11 +32,12 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 from . import faults as fault_mod
-from .alert import Alert, deliver, make_alert
+from .alert import ConsoleSink, deliver, make_alert
 from .scan import Decision, DecisionRecord, ReasonCode, ScanStore
 from .session import Session, SessionStore, make_session_id
-from .spec import SpecError, verify_pin
-from .windows import WindowKind, classify
+from .costs import check_stop_viability, round_trip_cost
+from .spec import SpecError, check_viability_floor, verify_pin
+from .windows import LONDON_OPEN, US_EQUITY_OPEN, WindowKind, classify
 
 
 class RunnerError(ValueError):
@@ -129,10 +130,21 @@ class Runner:
         cannot produce a session that looks valid.
         """
         verify_pin(self.spec, self.pinned_sha256)
+        rt_cost = round_trip_cost(
+            entry_is_maker=self.spec.entry_is_maker,
+            exit_is_maker=self.spec.exit_is_maker)
+        check_viability_floor(self.spec, rt_cost)
+        supported_windows = {"london_open", "us_equity_open"}
+        unknown_windows = set(self.spec.windows) - supported_windows
+        if unknown_windows:
+            raise SpecError(f"unsupported spec windows: {sorted(unknown_windows)}")
+        watch_items = tuple(watch_items)
+        if any(item.symbol != self.spec.symbol for item in watch_items):
+            raise RunnerError("watch items must match the pinned spec symbol")
         started = self.now()
         session_id = make_session_id(started, venue, account_alias)
         session = Session(session_id, started, venue, account_alias,
-                          watch_items=tuple(watch_items))
+                          watch_items=watch_items)
         self.sessions.open_session(session)
         self._session_id = session_id
         return session_id
@@ -159,6 +171,16 @@ class Runner:
         if verdict.kind is WindowKind.STAND_DOWN or not verdict.allowed:
             return self._record(symbol, moment, Decision.BLOCKED,
                                 ReasonCode.OUTSIDE_WINDOW, verdict.reason)
+        named_windows = {
+            "london_open": LONDON_OPEN,
+            "us_equity_open": US_EQUITY_OPEN,
+        }
+        if not any(name in named_windows and
+                   named_windows[name][0] <= moment.astimezone(timezone.utc).time()
+                   < named_windows[name][1] for name in self.spec.windows):
+            return self._record(
+                symbol, moment, Decision.BLOCKED, ReasonCode.OUTSIDE_WINDOW,
+                "outside the pinned spec's allowed windows")
 
         try:
             bars = self.bars_for(symbol)
@@ -184,7 +206,7 @@ class Runner:
                                 f"unknown strategy {self.spec.strategy!r}")
 
         try:
-            result = rule(bars)
+            result = rule(bars, **self.spec.params)
         except Exception as exc:
             self._fault(fault_mod.FaultCategory.UNHANDLED_EXCEPTION,
                         f"{symbol}: {type(exc).__name__}: {exc}")
@@ -193,6 +215,26 @@ class Runner:
                                 f"strategy raised: {type(exc).__name__}")
 
         if result.decision is Decision.TICKET:
+            setup = result.setup
+            if setup is None:
+                self._fault(fault_mod.FaultCategory.SPEC_MISMATCH,
+                            f"{symbol}: TICKET result has no setup")
+                return self._record(symbol, moment, Decision.BLOCKED,
+                                    ReasonCode.RISK_LIMIT,
+                                    "ticket result did not include a setup")
+            rt_cost = round_trip_cost(
+                entry_is_maker=self.spec.entry_is_maker,
+                exit_is_maker=self.spec.exit_is_maker)
+            viability = check_stop_viability(
+                setup.entry, setup.stop, rt_cost,
+                max_cost_r=self.spec.max_cost_r)
+            stop_frac = abs(setup.entry - setup.stop) / setup.entry
+            if not viability.allowed or stop_frac < self.spec.min_stop_frac:
+                detail = (viability.reason if not viability.allowed else
+                          f"stop {stop_frac * 100:.3f}% is below pinned spec floor "
+                          f"{self.spec.min_stop_frac * 100:.3f}%")
+                return self._record(symbol, moment, Decision.BLOCKED,
+                                    ReasonCode.COST_TOO_HIGH, detail)
             blocked = self._exposure_blocks(symbol, result.setup)
             if blocked is not None:
                 return self._record(symbol, moment, Decision.BLOCKED,
@@ -208,11 +250,18 @@ class Runner:
         problem, it is a portfolio problem, so it is blocked rather than
         silently offered.
         """
-        if self.exposure_check is None or setup is None:
-            return None
+        if setup is None:
+            self._fault(fault_mod.FaultCategory.RISK_CHECK_ERROR,
+                        f"{symbol}: TICKET did not include an exposure-sized setup")
+            return "exposure sizing unavailable"
+        if self.exposure_check is None:
+            self._fault(fault_mod.FaultCategory.RISK_CHECK_ERROR,
+                        f"{symbol}: exposure check is not configured")
+            return "exposure check unavailable; ticket blocked"
         try:
-            risk_frac = abs(setup.entry - setup.stop) / setup.entry
-            verdict = self.exposure_check(symbol, risk_frac)
+            # The callback owns sizing and account equity. Stop/entry fraction
+            # is not portfolio exposure and must never be used as a substitute.
+            verdict = self.exposure_check(symbol, setup)
         except Exception as exc:
             self._fault(fault_mod.FaultCategory.RISK_CHECK_ERROR,
                         f"{symbol}: exposure check failed: {exc}")
@@ -226,7 +275,8 @@ class Runner:
             session_id=self._session_id, symbol=symbol,
             category=self.spec.category, card=self.spec.spec_id,
             decided_utc=moment, decision=decision, reason_code=reason_code,
-            decided_by=self.decided_by, detail=detail)
+            decided_by=self.decided_by, detail=detail,
+            spec_sha256=self.spec.sha256 if decision is Decision.TICKET else None)
         try:
             self.scans.record(record)
         except Exception as exc:
@@ -250,10 +300,10 @@ class Runner:
                 side=setup.side, entry=setup.entry, stop=setup.stop,
                 target=setup.target, alerted_utc=moment,
                 reason=f"spec {self.spec.spec_id} {self.spec.sha256[:12]}")
-            if self.alert_sink is None:
-                self.alerts.record(alert)
-            else:
-                deliver(alert, [self.alert_sink], log=self.alerts)
+            sink = self.alert_sink or ConsoleSink()
+            if not deliver(alert, [sink], log=self.alerts):
+                self._fault(fault_mod.FaultCategory.TRANSPORT_ERROR,
+                            f"{symbol}: alert sink did not confirm delivery")
         except Exception as exc:
             self._fault(fault_mod.FaultCategory.TRANSPORT_ERROR,
                         f"{symbol}: alert not delivered: {exc}")

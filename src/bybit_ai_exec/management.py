@@ -134,6 +134,10 @@ def breakeven_price(position, round_trip_cost):
 
     A stop at the entry price still loses the fee. The buffer is the cost
     expressed in price, so the remainder exits flat rather than slightly down.
+
+    This is the *approximate* form: it adds the cost as a fraction of entry.
+    `breakeven_price_exact` is the algebraically correct one and should be
+    preferred whenever the two fee rates are known separately.
     """
     cost = _d(round_trip_cost, "round_trip_cost")
     if cost < 0:
@@ -144,6 +148,36 @@ def breakeven_price(position, round_trip_cost):
     return position.entry - buffer
 
 
+def breakeven_price_exact(position, entry_fee, exit_fee):
+    """The exact fee-buffered breakeven, solving for the exit price.
+
+    The fee is charged on notional at each leg, so the entry fee is fixed once
+    the position is open but the exit fee depends on the exit price. Setting
+    net PnL to zero and solving for that price gives, for a long:
+
+        q * (P_exit - P_entry) = q * P_entry * f_open + q * P_exit * f_exit
+        P_exit * (1 - f_exit)  = P_entry * (1 + f_open)
+        P_exit                 = P_entry * (1 + f_open) / (1 - f_exit)
+
+    and for a short:
+
+        P_exit = P_entry * (1 - f_open) / (1 + f_exit)
+
+    The difference from `breakeven_price` is small but always in the unsafe
+    direction: adding the two rates understates the required move, because the
+    exit fee is charged on a larger notional than the entry fee.
+    """
+    f_open = _d(entry_fee, "entry_fee")
+    f_exit = _d(exit_fee, "exit_fee")
+    if f_open < 0 or f_exit < 0:
+        raise ManagementError("fee rates must be non-negative")
+    if f_exit >= 1:
+        raise ManagementError("exit_fee must be below 1")
+    if position.side == "Buy":
+        return position.entry * (1 + f_open) / (1 - f_exit)
+    return position.entry * (1 - f_open) / (1 + f_exit)
+
+
 def partial_trigger_price(position):
     """The price at which the 1:1 partial fires."""
     distance = position.risk * position.trigger_r
@@ -152,12 +186,17 @@ def partial_trigger_price(position):
     return position.entry - distance
 
 
-def evaluate(position, price, round_trip_cost=Decimal("0")):
+def evaluate(position, price, round_trip_cost=Decimal("0"), *,
+             entry_fee=None, exit_fee=None):
     """Decide what to do at `price`. Returns (Action, detail, new_position).
 
     Order of checks is by consequence: a stop is checked before a target,
     because a bar that touches both must be resolved to the stop. That is the
     same conservative rule the calibration uses.
+
+    Pass `entry_fee` and `exit_fee` separately to get the exact fee-buffered
+    breakeven. Falling back to `round_trip_cost` alone understates the buffer,
+    because the exit fee is charged on a larger notional than the entry fee.
     """
     p = _d(price, "price")
     cost = _d(round_trip_cost, "round_trip_cost")
@@ -181,7 +220,10 @@ def evaluate(position, price, round_trip_cost=Decimal("0")):
                     f"price {p} reached target {position.target}", position)
 
     if not position.partial_taken and position.r_at(p) >= position.trigger_r:
-        new_stop = breakeven_price(position, cost)
+        if entry_fee is not None and exit_fee is not None:
+            new_stop = breakeven_price_exact(position, entry_fee, exit_fee)
+        else:
+            new_stop = breakeven_price(position, cost)
         updated = Position(
             side=position.side, entry=position.entry, stop=new_stop,
             target=position.target, qty=position.qty,
@@ -194,6 +236,41 @@ def evaluate(position, price, round_trip_cost=Decimal("0")):
                 f"{new_stop}", updated)
 
     return Action.HOLD, f"price {p} at {position.r_at(p):.2f}R", position
+
+
+def evaluate_bar(position, high, low, close, round_trip_cost=Decimal("0"), *,
+                 entry_fee=None, exit_fee=None):
+    """Manage one completed OHLC bar, resolving a contested bar stop first.
+
+    A bar that touches both the active stop and target is treated as a stop.
+    If price gaps through the target before a partial has been taken, the
+    1:1 partial still fires first and the remainder remains open for the next
+    management cycle.
+    """
+    hi, lo, cls = (_d(high, "high"), _d(low, "low"), _d(close, "close"))
+    if lo > hi:
+        raise ManagementError("low must not exceed high")
+
+    if position.side == "Buy":
+        stop_hit = lo <= position.stop
+        target_hit = hi >= position.target
+        partial_hit = hi >= partial_trigger_price(position)
+    else:
+        stop_hit = hi >= position.stop
+        target_hit = lo <= position.target
+        partial_hit = lo <= partial_trigger_price(position)
+
+    if stop_hit:
+        return Action.STOPPED, "bar touched stop; stop takes precedence", position
+    if target_hit and position.partial_taken:
+        return (Action.CLOSE_REMAINDER,
+                f"bar reached target {position.target}", position)
+    if not position.partial_taken and partial_hit:
+        return evaluate(position, partial_trigger_price(position),
+                        round_trip_cost, entry_fee=entry_fee,
+                        exit_fee=exit_fee)
+    return evaluate(position, cls, round_trip_cost, entry_fee=entry_fee,
+                    exit_fee=exit_fee)
 
 
 def realised_r(position, partial_price, final_price, round_trip_cost):

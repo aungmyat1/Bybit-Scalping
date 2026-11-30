@@ -12,7 +12,7 @@ what keeps the module testable and what the import guard enforces.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
@@ -124,6 +124,14 @@ class ScanResult:
     reason_code: ReasonCode
     detail: str = ""
     setup: Setup | None = None
+    _finalise_token: object = field(default=None, repr=False, compare=False)
+
+    def __post_init__(self):
+        if self.decision is Decision.TICKET and self._finalise_token is not _FINALISE_TOKEN:
+            raise StrategyError("TICKET results must be created by finalise()")
+
+
+_FINALISE_TOKEN = object()
 
 
 def atr(bars, period=14):
@@ -178,7 +186,8 @@ def range_is_tradeable(rng, atr_value,
     return True, f"range_to_atr={ratio:.3f}"
 
 
-def find_sweep(bars, rng, max_bars=REVERSAL_MAX_BARS, range_bars=OPENING_RANGE_BARS):
+def find_sweep(bars, rng, max_bars=REVERSAL_MAX_BARS, range_bars=OPENING_RANGE_BARS,
+               trigger_only=False):
     """Step 4-5: a bar that pierces the range and closes back inside it.
 
     Returns (side, sweep_extreme, bars_after_range, index) or None.
@@ -186,9 +195,25 @@ def find_sweep(bars, rng, max_bars=REVERSAL_MAX_BARS, range_bars=OPENING_RANGE_B
     A bullish fade follows a sweep *below* the range low that closes back above
     it: sell-side liquidity was taken and price rejected the break. A bearish
     fade is the mirror.
+
+    `trigger_only` restricts the search to the final bar. A live runner must
+    set it: the session grows one bar at a time, so a sweep found at offset 1
+    is still "in the window" many bars later, and acting on it would enter at a
+    price that no longer exists. The calibration leaves it False because it
+    walks the session forward and scores each sweep once.
     """
     bars = list(bars)
     if len(bars) <= range_bars:
+        return None
+    if trigger_only:
+        offset = len(bars) - 1 - range_bars
+        if offset < 0 or offset >= max_bars:
+            return None
+        bar = bars[-1]
+        if bar.low < rng.low and bar.close > rng.low:
+            return "Buy", bar.low, offset + 1, len(bars) - 1
+        if bar.high > rng.high and bar.close < rng.high:
+            return "Sell", bar.high, offset + 1, len(bars) - 1
         return None
     tail = bars[range_bars:range_bars + max_bars]
     # Earliest first: a live runner acts on the first sweep it sees, and cannot
@@ -266,13 +291,14 @@ def finalise(setup, *, bid=None, ask=None, win_prob=None,
 
     return ScanResult(Decision.TICKET, ReasonCode.SETUP_FOUND,
                       f"{setup.side} {setup.rr:.2f}R, cost "
-                      f"{viability.cost_r:.2f}R", setup)
+                      f"{viability.cost_r:.2f}R", setup,
+                      _finalise_token=_FINALISE_TOKEN)
 
 
 def scan(bars, *, bid=None, ask=None, win_prob=None, atr_period=14,
          range_bars=OPENING_RANGE_BARS, max_bars=REVERSAL_MAX_BARS,
          min_rr=MIN_RR, min_ratio=MIN_RANGE_TO_ATR, max_ratio=MAX_RANGE_TO_ATR,
-         atr_value=None):
+         atr_value=None, trigger_only=False):
     """Run the full rule set over one session's bars.
 
     Returns a ScanResult carrying the same Decision/ReasonCode vocabulary the
@@ -297,7 +323,8 @@ def scan(bars, *, bid=None, ask=None, win_prob=None, atr_period=14,
             return ScanResult(Decision.BLOCKED, ReasonCode.DATA_STALE, why)
         return ScanResult(Decision.NO_SETUP, ReasonCode.NO_SETUP, why)
 
-    sweep = find_sweep(bars, rng, max_bars, range_bars)
+    sweep = find_sweep(bars, rng, max_bars, range_bars,
+                       trigger_only=trigger_only)
     if sweep is None:
         return ScanResult(Decision.NO_SETUP, ReasonCode.NO_SETUP,
                           "no sweep of the opening range")

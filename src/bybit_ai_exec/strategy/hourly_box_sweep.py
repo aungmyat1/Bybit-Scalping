@@ -73,6 +73,24 @@ def previous_hour_box(bars, bar_minutes=BAR_MINUTES):
     )
 
 
+def previous_box(bars, box_bars):
+    """High/low of the last `box_bars` completed bars before the final bar.
+
+    The hour-anchored box above only works on intraday bars. A bar-count box
+    works on any interval, which is what a walk-forward over H4 data needs.
+    """
+    bars = list(bars)
+    if box_bars < 1 or len(bars) < box_bars + 1:
+        return None
+    window = bars[-(box_bars + 1):-1]
+    return Box(
+        high=max(b.high for b in window),
+        low=min(b.low for b in window),
+        start_utc=window[0].open_utc,
+        end_utc=window[-1].open_utc,
+    )
+
+
 def find_reclaim(bars, box, atr_value,
                  min_penetration=MIN_PENETRATION_ATR,
                  min_reclaim=MIN_RECLAIM_ATR):

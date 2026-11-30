@@ -103,7 +103,8 @@ def _seed(tmp_path):
     scan = ScanStore(path)
     scan.record_cycle([
         DecisionRecord("sess-0", "BTCUSDT", "linear", "ORF", NOW,
-                       Decision.TICKET, ReasonCode.SETUP_FOUND, "scan-v1"),
+                       Decision.TICKET, ReasonCode.SETUP_FOUND, "scan-v1",
+                       spec_sha256="a" * 64),
         DecisionRecord("sess-0", "ETHUSDT", "linear", "ORF", NOW,
                        Decision.NO_SETUP, ReasonCode.NO_SETUP, "scan-v1"),
         DecisionRecord("sess-0", "XRPUSDT", "linear", "ORF", NOW,

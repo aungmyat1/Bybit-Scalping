@@ -129,7 +129,7 @@ def test_fault_free_streak_counts_consecutive_clean_sessions(tmp_path):
         start = DAY + timedelta(days=i)
         store.open_session(_session(session_id=sid, started_utc=start))
         store.close_session(sid, start + timedelta(hours=1), fault_count=0)
-    assert store.fault_free_streak() == 3
+    assert store.fault_free_streak(decisions=lambda sid: 1) == 3
 
 
 def test_fault_resets_the_streak(tmp_path):
@@ -140,7 +140,7 @@ def test_fault_resets_the_streak(tmp_path):
         store.open_session(_session(session_id=sid, started_utc=start))
         store.close_session(sid, start + timedelta(hours=1), fault_count=faults)
     # Newest is clean, then a faulted session stops the count.
-    assert store.fault_free_streak() == 1
+    assert store.fault_free_streak(decisions=lambda sid: 1) == 1
 
 
 def test_open_session_does_not_break_the_streak(tmp_path):
@@ -149,7 +149,7 @@ def test_open_session_does_not_break_the_streak(tmp_path):
     store.close_session("sess-0", DAY + timedelta(hours=1), fault_count=0)
     store.open_session(_session(session_id="sess-1",
                                 started_utc=DAY + timedelta(days=1)))
-    assert store.fault_free_streak() == 1
+    assert store.fault_free_streak(decisions=lambda sid: 1) == 1
 
 
 def test_fault_free_streak_ignores_sessions_with_no_decisions(tmp_path):
@@ -161,9 +161,25 @@ def test_fault_free_streak_ignores_sessions_with_no_decisions(tmp_path):
         sid = make_session_id(start, "bybit", "demo")
         store.open_session(Session(sid, start, "bybit", "demo"))
         store.close_session(sid, start + timedelta(minutes=30))
-    assert store.fault_free_streak() == 3
+    assert store.fault_free_streak() == 0
     # With coverage required and no decisions recorded, nothing qualifies.
     assert store.fault_free_streak(decisions=lambda sid: 0) == 0
+
+
+def test_default_streak_uses_decisions_from_the_same_database(tmp_path):
+    from bybit_ai_exec.scan import Decision, DecisionRecord, ReasonCode, ScanStore
+
+    path = tmp_path / "t.db"
+    store = SessionStore(path)
+    scans = ScanStore(path)
+    sid = make_session_id(DAY, "bybit", "demo")
+    store.open_session(Session(sid, DAY, "bybit", "demo"))
+    scans.record(DecisionRecord(
+        session_id=sid, symbol="BTCUSDT", category="linear", card="ORF",
+        decided_utc=DAY, decision=Decision.NO_SETUP,
+        reason_code=ReasonCode.NO_SETUP, decided_by="runner"))
+    store.close_session(sid, DAY + timedelta(minutes=30))
+    assert store.fault_free_streak() == 1
 
 
 def test_fault_free_streak_counts_covered_sessions(tmp_path):

@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 
 from bybit_ai_exec.alert import AlertLog
+from bybit_ai_exec.exposure import ExposureVerdict
 from bybit_ai_exec.faults import (
     FaultCategory,
     FaultError,
@@ -18,7 +19,7 @@ from bybit_ai_exec.runner import Runner, RunnerError
 from bybit_ai_exec.scan import Decision, ReasonCode, ScanStore
 from bybit_ai_exec.session import SessionStore, WatchItem, window_utc
 from bybit_ai_exec.spec import SpecError, load, validate
-from bybit_ai_exec.strategy.opening_range_fade import ScanResult, Setup
+from bybit_ai_exec.strategy.opening_range_fade import ScanResult, Setup, finalise
 
 UTC = timezone.utc
 START = datetime(2026, 12, 1, 8, 0, tzinfo=UTC)
@@ -49,11 +50,19 @@ def wide_setup():
 
 
 def ticket_rule(bars):
-    return ScanResult(Decision.TICKET, ReasonCode.SETUP_FOUND, "ok", wide_setup())
+    return finalise(wide_setup())
 
 
 def no_setup_rule(bars):
     return ScanResult(Decision.NO_SETUP, ReasonCode.NO_SETUP, "nothing")
+
+
+def below_spec_floor_rule(bars):
+    setup = Setup(side="Buy", entry=Decimal("90000"),
+                  stop=Decimal("89505"), target=Decimal("90990"),
+                  sweep_extreme=Decimal("89505"), range_high=Decimal("90100"),
+                  range_low=Decimal("89900"), bars_to_reversal=1)
+    return finalise(setup)
 
 
 def raising_rule(bars):
@@ -84,7 +93,9 @@ def make_runner(tmp_path, *, rule=ticket_rule, bars=None, spec=None,
         sessions=sessions, scans=scans, alerts=alerts,
         bars_for=lambda symbol: bars if bars is not None else [object()],
         rule_for=lambda name: rule,
-        now=clock, alert_sink=alert_sink), clock
+        now=clock, alert_sink=alert_sink,
+        exposure_check=lambda symbol, setup: ExposureVerdict(
+            True, "crypto_major", Decimal("0.01"), Decimal("0.01"), "ok")), clock
 
 
 def watch(symbol="BTCUSDT"):
@@ -138,6 +149,48 @@ def test_a_ticket_is_recorded_and_alerted(tmp_path):
     assert results[0].decision is Decision.TICKET
     assert len(runner.scans.decisions(runner._session_id)) == 1
     assert len(runner.alerts.alerts(runner._session_id)) == 1
+    decision = runner.scans.decisions(runner._session_id)[0]
+    assert decision["spec_sha256"] == runner.spec.sha256
+
+
+def test_a_failed_alert_delivery_is_an_operational_fault(tmp_path):
+    class FailedSink:
+        def send(self, alert):
+            return False
+
+    runner, _ = make_runner(tmp_path, alert_sink=FailedSink())
+    runner.open(watch_items=[watch()])
+    runner.run_cycle()
+    report = runner.close()
+    assert report.faults[0].category is FaultCategory.TRANSPORT_ERROR
+
+
+def test_candidate_below_the_pinned_stop_floor_is_blocked(tmp_path):
+    runner, _ = make_runner(tmp_path, rule=below_spec_floor_rule)
+    runner.open(watch_items=[watch()])
+    result = runner.run_cycle()[0]
+    assert result.decision is Decision.BLOCKED
+    assert result.reason_code is ReasonCode.COST_TOO_HIGH
+
+
+def test_a_ticket_without_exposure_check_is_fail_closed(tmp_path):
+    runner, _ = make_runner(tmp_path)
+    runner.exposure_check = None
+    runner.open(watch_items=[watch()])
+    result = runner.run_cycle()[0]
+    report = runner.close()
+    assert result.decision is Decision.BLOCKED
+    assert result.reason_code is ReasonCode.RISK_LIMIT
+    assert report.fault_count == 1
+
+
+def test_a_strategy_window_outside_the_spec_is_blocked(tmp_path):
+    clock = Clock(datetime(2026, 12, 1, 14, 0, tzinfo=UTC))
+    runner, _ = make_runner(tmp_path, clock=clock)
+    runner.open(watch_items=[watch()])
+    result = runner.run_cycle()[0]
+    assert result.decision is Decision.BLOCKED
+    assert result.reason_code is ReasonCode.OUTSIDE_WINDOW
 
 
 def test_a_no_setup_is_recorded_as_a_decision(tmp_path):

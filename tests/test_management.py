@@ -7,7 +7,9 @@ from bybit_ai_exec.management import (
     ManagementError,
     Position,
     breakeven_price,
+    breakeven_price_exact,
     evaluate,
+    evaluate_bar,
     partial_trigger_price,
     realised_r,
 )
@@ -78,6 +80,65 @@ def test_breakeven_rejects_a_negative_cost():
         breakeven_price(long_position(), Decimal("-0.001"))
 
 
+# -- exact breakeven ------------------------------------------------------
+
+
+def test_exact_breakeven_matches_the_worked_example():
+    # 100,000 entry, 0.02% maker open, 0.055% taker exit -> 100,075.04.
+    position = Position(side="Buy", entry=Decimal("100000"),
+                        stop=Decimal("99200"), target=Decimal("101600"),
+                        qty=Decimal("0.20"))
+    price = breakeven_price_exact(position, Decimal("0.0002"),
+                                  Decimal("0.00055"))
+    assert round(price, 2) == Decimal("100075.04")
+
+
+def test_exact_breakeven_for_a_short_sits_below_entry():
+    position = Position(side="Sell", entry=Decimal("100000"),
+                        stop=Decimal("100800"), target=Decimal("98400"),
+                        qty=Decimal("0.20"))
+    price = breakeven_price_exact(position, Decimal("0.0002"),
+                                  Decimal("0.00055"))
+    assert round(price, 2) == Decimal("99925.04")
+
+
+def test_exact_breakeven_is_stricter_than_the_approximation():
+    # The exit fee is charged on a larger notional than the entry fee, so
+    # adding the two rates understates the move required to break even.
+    position = long_position()
+    exact = breakeven_price_exact(position, Decimal("0.0002"),
+                                  Decimal("0.00055"))
+    approx = breakeven_price(position, Decimal("0.00075"))
+    assert exact > approx
+
+
+def test_exact_breakeven_with_zero_fees_is_the_entry():
+    assert breakeven_price_exact(long_position(), Decimal("0"),
+                                 Decimal("0")) == Decimal("91200")
+
+
+def test_exact_breakeven_rejects_negative_fees():
+    with pytest.raises(ManagementError):
+        breakeven_price_exact(long_position(), Decimal("-0.001"),
+                              Decimal("0.00055"))
+
+
+def test_exact_breakeven_rejects_an_exit_fee_of_one():
+    with pytest.raises(ManagementError):
+        breakeven_price_exact(long_position(), Decimal("0.0002"),
+                              Decimal("1"))
+
+
+def test_evaluate_uses_the_exact_breakeven_when_fees_are_given():
+    position = long_position(trigger_r=Decimal("1"))
+    action, _, updated = evaluate(
+        position, Decimal("91350"), Decimal("0.00075"),
+        entry_fee=Decimal("0.0002"), exit_fee=Decimal("0.00055"))
+    assert action is Action.TAKE_PARTIAL
+    assert updated.stop == breakeven_price_exact(
+        position, Decimal("0.0002"), Decimal("0.00055"))
+
+
 # -- evaluate -------------------------------------------------------------
 
 
@@ -141,6 +202,49 @@ def test_a_short_reaching_1r_takes_the_partial():
 
 def test_a_short_above_its_stop_is_stopped():
     action, _, _ = evaluate(short_position(), Decimal("91400"))
+    assert action is Action.STOPPED
+
+
+def test_a_contested_bar_resolves_stop_before_target():
+    position = long_position()
+    action, detail, _ = evaluate_bar(
+        position, high=Decimal("91600"), low=Decimal("90900"),
+        close=Decimal("91200"), round_trip_cost=Decimal("0.0008"))
+    assert action is Action.STOPPED
+    assert "precedence" in detail
+
+
+def test_a_gap_straight_to_target_still_takes_the_partial():
+    position = long_position()
+    action, _, updated = evaluate_bar(
+        position, high=Decimal("91600"), low=Decimal("91400"),
+        close=Decimal("91550"), round_trip_cost=Decimal("0.0008"))
+    assert action is Action.TAKE_PARTIAL
+    assert updated.partial_taken
+    assert updated.remaining_qty == Decimal("0.05")
+
+
+def test_an_intrabar_1r_touch_takes_partial_even_if_bar_closes_below_1r():
+    action, _, updated = evaluate_bar(
+        long_position(), high=Decimal("91360"), low=Decimal("91210"),
+        close=Decimal("91250"), round_trip_cost=Decimal("0.0008"))
+    assert action is Action.TAKE_PARTIAL
+    assert updated.partial_taken
+
+
+def test_short_intrabar_1r_touch_takes_partial_even_if_bar_closes_above_1r():
+    action, _, updated = evaluate_bar(
+        short_position(), high=Decimal("91190"), low=Decimal("91040"),
+        close=Decimal("91150"), round_trip_cost=Decimal("0.0008"))
+    assert action is Action.TAKE_PARTIAL
+    assert updated.partial_taken
+
+
+def test_short_contested_bar_resolves_stop_before_target():
+    position = short_position()
+    action, _, _ = evaluate_bar(
+        position, high=Decimal("91400"), low=Decimal("90800"),
+        close=Decimal("91100"))
     assert action is Action.STOPPED
 
 

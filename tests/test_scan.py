@@ -19,7 +19,8 @@ NOW = datetime(2026, 11, 30, 13, 30, tzinfo=UTC)
 def _rec(**over):
     base = dict(session_id="sess-1", symbol="BTCUSDT", category="linear",
                 card="S1", decided_utc=NOW, decision=Decision.NO_SETUP,
-                reason_code=ReasonCode.NO_SETUP, decided_by="scan-v1")
+                reason_code=ReasonCode.NO_SETUP, decided_by="scan-v1",
+                spec_sha256="a" * 64)
     base.update(over)
     return DecisionRecord(**base)
 

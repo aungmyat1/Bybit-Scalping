@@ -184,6 +184,23 @@ def load(path):
     return validate(payload)
 
 
+def load_pinned(path, pin_path=None):
+    """Load a spec and verify it against its separate, committed pin file.
+
+    The default pin is adjacent to the JSON artifact with a ``.sha256`` suffix.
+    A missing, malformed, or mismatched pin raises; callers cannot silently pin
+    whatever spec happens to be on disk at startup.
+    """
+    spec = load(path)
+    pin_file = Path(pin_path) if pin_path is not None else Path(path).with_suffix(
+        ".sha256")
+    pinned = pin_file.read_text(encoding="ascii").strip()
+    if len(pinned) != 64 or any(c not in "0123456789abcdef" for c in pinned):
+        raise SpecError(f"invalid SHA-256 pin in {pin_file}")
+    verify_pin(spec, pinned)
+    return spec, pinned
+
+
 def save(spec, path):
     """Write a spec in canonical form, so the file hash equals the spec hash."""
     Path(path).write_bytes(canonical(spec.payload))

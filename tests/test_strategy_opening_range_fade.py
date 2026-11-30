@@ -7,6 +7,7 @@ import pytest
 from bybit_ai_exec.scan import Decision, ReasonCode
 from bybit_ai_exec.strategy.opening_range_fade import (
     Bar,
+    ScanResult,
     StrategyError,
     atr,
     build_setup,
@@ -32,6 +33,11 @@ def _bars():
         bar(1, 106, 107, 99, 105),    # sweep low 99, closes 105 back inside
         bar(2, 105, 108, 104, 107),
     ]
+
+
+def test_a_ticket_cannot_be_constructed_outside_finalise():
+    with pytest.raises(StrategyError, match="finalise"):
+        ScanResult(Decision.TICKET, ReasonCode.SETUP_FOUND, "forged")
 
 
 def test_bar_rejects_naive_datetime():

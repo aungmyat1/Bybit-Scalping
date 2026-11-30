@@ -54,7 +54,7 @@ class Workflow:
         return card
     def execute(self,plan,confirmation):
         if self.stage!=Stage.EXECUTION-1: raise WorkflowError("prepare stages must pass first")
-        if not isinstance(confirmation,str) or confirmation.upper()!="CONFIRM":
+        if not isinstance(confirmation,str) or confirmation!="CONFIRM":
             raise WorkflowError('human confirmation must be exactly "CONFIRM"')
         if not isinstance(self.final_risk_checks,(tuple,list)) or len(self.final_risk_checks)!=3 or not all(callable(c) for c in self.final_risk_checks):
             raise WorkflowError("final kill-switch, daily-loss, and open-position checks are required")

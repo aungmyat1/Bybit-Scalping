@@ -1,0 +1,14 @@
+{
+  "symbol": "BTCUSDT",
+  "interval": "240",
+  "source": "https://api.bybit.com/v5/market/kline",
+  "fetched_utc": "2026-11-30T18:18:33Z",
+  "rows": 2999,
+  "first_bar_utc": "1752868800000",
+  "last_bar_utc": "1796040000000",
+  "csv": "BTCUSDT_240m_bars.csv",
+  "csv_sha256": "64341eec10cc26c88bf33b2b85ffe2f4134b7267d2a8f09028688f5fb7ee0001",
+  "raw_pages": 3,
+  "raw_sha256": "2105aec3d48bc8103f2217211a4aab62be62bcccb7ccfdbeb1eb51b6a931bc42",
+  "note": "The unclosed final bar is excluded. Rows are oldest-first."
+}

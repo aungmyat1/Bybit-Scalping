@@ -36,6 +36,7 @@ reason_code TEXT NOT NULL,
 detail TEXT,
 decided_by TEXT NOT NULL,
 executed_by TEXT,
+spec_sha256 TEXT,
 tz_offset_minutes INTEGER NOT NULL,
 UNIQUE(session_id, symbol, card, decided_utc))"""
 
@@ -125,6 +126,7 @@ class DecisionRecord:
     detail: str = ""
     executed_by: str | None = None
     tz_offset_minutes: int | None = None
+    spec_sha256: str | None = None
 
     def __post_init__(self):
         if not self.session_id or not self.symbol or not self.card:
@@ -137,6 +139,11 @@ class DecisionRecord:
             raise ScanError("reason_code must be a ReasonCode")
         if not self.decided_by:
             raise ScanError("decided_by is required")
+        if self.decision is Decision.TICKET and (
+                not isinstance(self.spec_sha256, str)
+                or len(self.spec_sha256) != 64
+                or any(c not in "0123456789abcdef" for c in self.spec_sha256)):
+            raise ScanError("a TICKET requires the pinned spec SHA-256")
         # Capture the offset before normalising to UTC: RTS 25 Art. 1 requires
         # the offset to be recorded, not silently discarded.
         if self.tz_offset_minutes is None:
@@ -200,6 +207,9 @@ class ScanStore:
         with self._db() as db:
             db.execute(DECISION_SCHEMA)
             db.execute(BLOCK_SCHEMA)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(decisions)")}
+            if "spec_sha256" not in columns:
+                db.execute("ALTER TABLE decisions ADD COLUMN spec_sha256 TEXT")
 
     def _db(self):
         return sqlite3.connect(self.path)
@@ -208,12 +218,12 @@ class ScanStore:
         with self._db() as db:
             db.execute(
                 "INSERT INTO decisions(session_id,symbol,category,card,decided_utc,"
-                "decision,reason_code,detail,decided_by,executed_by,tz_offset_minutes)"
-                " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                "decision,reason_code,detail,decided_by,executed_by,spec_sha256,"
+                "tz_offset_minutes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                 (record.session_id, record.symbol, record.category, record.card,
                  _iso(record.decided_utc), record.decision.value,
                  record.reason_code.value, record.detail, record.decided_by,
-                 record.executed_by, record.tz_offset_minutes),
+                 record.executed_by, record.spec_sha256, record.tz_offset_minutes),
             )
         return record
 
@@ -234,11 +244,13 @@ class ScanStore:
                 db.execute(
                     "INSERT INTO decisions(session_id,symbol,category,card,"
                     "decided_utc,decision,reason_code,detail,decided_by,"
-                    "executed_by,tz_offset_minutes) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                    "executed_by,spec_sha256,tz_offset_minutes) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                     (record.session_id, record.symbol, record.category,
                      record.card, _iso(record.decided_utc), record.decision.value,
                      record.reason_code.value, record.detail, record.decided_by,
-                     record.executed_by, record.tz_offset_minutes),
+                     record.executed_by, record.spec_sha256,
+                     record.tz_offset_minutes),
                 )
         return len(records)
 

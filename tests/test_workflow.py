@@ -17,7 +17,8 @@ def make():
 def test_confirmation_exact_and_protected_order():
     c,w=make(); w.prepare(plan())
     with pytest.raises(WorkflowError): w.execute(plan(),"CONFIRM and buy ETH")
-    w.execute(plan(),"cOnFiRm")
+    with pytest.raises(WorkflowError): w.execute(plan(),"cOnFiRm")
+    w.execute(plan(),"CONFIRM")
     assert c.calls[0][0][1]=="/v5/order/create"
     assert c.calls[0][0][2]["stopLoss"]=="90" and c.calls[0][0][2]["takeProfit"]=="120"
     assert c.calls[0][0][2]["orderLinkId"].startswith("aiexec-")

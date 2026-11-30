@@ -238,7 +238,19 @@ class SessionStore:
                 continue
             if faults != 0:
                 break
-            if decisions is not None and decisions(session_id) <= 0:
+            if decisions is None:
+                try:
+                    with self._db() as db:
+                        row = db.execute(
+                            "SELECT COUNT(*) FROM decisions WHERE session_id=?",
+                            (session_id,),
+                        ).fetchone()
+                    covered = bool(row and row[0] > 0)
+                except sqlite3.Error:
+                    covered = False
+            else:
+                covered = decisions(session_id) > 0
+            if not covered:
                 break
             streak += 1
         return streak
@@ -250,7 +262,18 @@ class SessionStore:
         watched nothing is visibly empty rather than silently passing.
         """
         items = self.watch_items(session_id)
-        count = decisions(session_id) if decisions is not None else None
+        if decisions is not None:
+            count = decisions(session_id)
+        else:
+            try:
+                with self._db() as db:
+                    row = db.execute(
+                        "SELECT COUNT(*) FROM decisions WHERE session_id=?",
+                        (session_id,),
+                    ).fetchone()
+                count = row[0] if row else 0
+            except sqlite3.Error:
+                count = 0
         return {"session_id": session_id, "watch_items": len(items),
                 "decisions": count,
-                "covered": bool(items) and (count is None or count > 0)}
+                "covered": bool(items) and count > 0}

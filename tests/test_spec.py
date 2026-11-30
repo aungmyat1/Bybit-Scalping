@@ -10,6 +10,7 @@ from bybit_ai_exec.spec import (
     check_viability_floor,
     digest,
     load,
+    load_pinned,
     save,
     validate,
     verify_pin,
@@ -152,3 +153,17 @@ def test_the_shipped_spec_is_valid_and_clears_the_maker_floor():
     assert check_viability_floor(spec, rt)
     assert spec.symbol == "BTCUSDT"
     assert spec.strategy == "opening_range_fade"
+
+
+def test_the_shipped_spec_matches_its_committed_pin():
+    spec, pinned = load_pinned("specs/orf-btcusdt-m15-v1.json")
+    assert pinned == spec.sha256
+
+
+def test_load_pinned_rejects_a_mismatched_pin_file(tmp_path):
+    path = tmp_path / "spec.json"
+    save(validate(payload()), path)
+    pin = tmp_path / "spec.sha256"
+    pin.write_text("0" * 64, encoding="ascii")
+    with pytest.raises(SpecError, match="hash mismatch"):
+        load_pinned(path)

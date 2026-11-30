@@ -1,4 +1,10 @@
-"""Bybit V5 mainnet transport; RSA signing is delegated to the supplied signer."""
+"""Bybit V5 transport; RSA signing is delegated to the supplied signer.
+
+The base URL is resolved from the environment and defaults to **demo**, not
+mainnet. A verification run that silently reached mainnet would be the single
+worst failure this project could have, so the unsafe value has to be asked for
+explicitly rather than inherited by omission.
+"""
 from __future__ import annotations
 import importlib.util, json, os, random, re, time
 import hashlib
@@ -10,12 +16,46 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-BASE_URL = "https://api.bybit.com"
+MAINNET_URL = "https://api.bybit.com"
+DEMO_URL = "https://api-demo.bybit.com"
+BASE_URL = DEMO_URL
 USER_AGENT = "bybit-skill/1.7.13"
 POST_ALLOWLIST = frozenset({
     "/v5/order/create", "/v5/order/cancel",
     "/v5/position/set-leverage", "/v5/position/switch-isolated",
 })
+
+
+class EndpointError(RuntimeError):
+    pass
+
+
+def resolve_base_url(env=None):
+    """Pick the endpoint from `BYBIT_ENV`, defaulting to demo.
+
+    `BYBIT_ENV` accepts `demo` or `mainnet`. Anything else raises rather than
+    falling back, because a typo must not decide which account is traded.
+    """
+    env = os.environ if env is None else env
+    raw = str(env.get("BYBIT_ENV", "demo")).strip().lower()
+    if raw in ("demo", "testnet"):
+        return DEMO_URL
+    if raw in ("mainnet", "live", "prod"):
+        return MAINNET_URL
+    raise EndpointError(
+        f"BYBIT_ENV={raw!r} is not one of demo/mainnet; refusing to guess")
+
+
+def assert_demo_isolation(base_url, api_key):
+    """Refuse a mainnet endpoint when the key looks like a demo key.
+
+    Demo and mainnet keys are not interchangeable, so a mismatch means the
+    configuration is wrong somewhere and the run must not proceed.
+    """
+    if base_url == MAINNET_URL and str(api_key).lower().startswith("demo"):
+        raise EndpointError(
+            "a demo API key is configured against the mainnet endpoint")
+    return True
 
 class TransportError(RuntimeError):
     def __init__(self, ret_code, ret_msg):
@@ -35,10 +75,13 @@ def _signer():
 
 class BybitTransport:
     def __init__(self, api_key=None, private_key_path=None, recv_window=None, timeout=15,
-                 opener=None, clock=time.time, sleep=time.sleep, random_uniform=random.uniform):
+                 opener=None, clock=time.time, sleep=time.sleep, random_uniform=random.uniform,
+                 base_url=None):
         self.api_key = api_key or os.getenv("BYBIT_API_KEY", "")
         self.private_key_path = private_key_path or os.getenv("BYBIT_API_PRIVATE_KEY_PATH", "")
         if not self.api_key or not self.private_key_path: raise RuntimeError("BYBIT_API_KEY and BYBIT_API_PRIVATE_KEY_PATH are required")
+        self.base_url = base_url or resolve_base_url()
+        assert_demo_isolation(self.base_url, self.api_key)
         self.recv_window = int(recv_window or os.getenv("BYBIT_RECV_WINDOW", "5000"))
         self.timeout, self.opener, self.clock, self.sleep = timeout, opener or urlopen, clock, sleep
         self.random_uniform = random_uniform
@@ -77,7 +120,7 @@ class BybitTransport:
                 signature = self.signer.sign_request(timestamp,self.api_key,str(self.recv_window),param_str,self.private_key_path)
                 headers.update({"X-BAPI-API-KEY":self.api_key,"X-BAPI-TIMESTAMP":timestamp,"X-BAPI-SIGN":signature,
                                 "X-BAPI-RECV-WINDOW":str(self.recv_window),"X-BAPI-SIGN-TYPE":"2"})
-            url = BASE_URL + path; data = None
+            url = self.base_url + path; data = None
             if method == "GET":
                 if param_str: url += "?" + param_str
             else: data = json.dumps(payload,separators=(",",":"),ensure_ascii=False).encode()
@@ -127,7 +170,7 @@ class BybitTransport:
     def close_position(self, symbol, side, qty, confirmation, category="linear", *,
                        journal=None, trade_id=None, journal_order_link_id=None,
                        reason="position closed", mistake_tag=""):
-        if not isinstance(confirmation,str) or confirmation.upper() != "CONFIRM":
+        if not isinstance(confirmation,str) or confirmation != "CONFIRM":
             raise ValueError('human confirmation must be exactly "CONFIRM"')
         if category not in {"linear","inverse"}: raise ValueError("reduceOnly close supports derivatives only")
         if side not in ("Buy","Sell"): raise ValueError("position side must be Buy or Sell")
