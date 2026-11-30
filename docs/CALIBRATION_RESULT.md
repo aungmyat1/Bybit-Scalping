@@ -74,6 +74,26 @@ No cell reaches two standard errors. **27 cells were tested**, so the expected m
 
 That is different from the earlier conclusion, which was based on buggy numbers. The earlier "closed" verdict was wrong.
 
+## Reality check — the best cell is indistinguishable from luck
+
+A 27-cell sweep always produces a positive best cell. [scripts/reality_check.py](../scripts/reality_check.py) bootstraps the maximum mean across all 36 cells (3 windows × 3 ranges × 4 targets) and compares it to the observed maximum.
+
+| Metric | Value |
+|---|---|
+| Cells tested | 36 |
+| Best cell | `london_08 / 4-bar / 2R` |
+| Best expectancy | +0.3571R |
+| Setups in best cell | 42 |
+| Median null maximum | **+0.5238R** |
+| 95th pct null maximum | +0.9048R |
+| **p-value** | **0.8685** |
+
+**The median maximum from pure chance is +0.5238R — higher than the observed best of +0.3571R.** The best cell does not even beat the median of the null distribution.
+
+p = 0.87 means 87% of bootstrap resamples produced a best cell at least as good as the one observed. This is not weak evidence; it is no evidence.
+
+**The sweep is closed.** Not because the rule is proven bad, but because the sweep cannot distinguish it from noise at this sample size.
+
 ## What to do next
 
 The 4-bar range at London open is the only cell worth a second look, and it needs more data, not more analysis. Options:
