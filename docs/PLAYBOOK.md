@@ -113,8 +113,31 @@ This is why the objective requires a time stop and a partial-exit rule per setup
 |---|---|---|
 | Spread gate (15% of stop) | P3 | ✅ implemented |
 | Fee floor + net EV | P3 | ✅ implemented |
-| Session windows + dead zones | P1 | next — becomes `WatchItem.window_start_utc` / `window_end_utc` |
-| Three-stage eligibility gate | P2 | next — becomes `Decision` reason codes |
-| S1 Liquidity Sweep + FVG | P4 | after P1/P2 |
+| Session windows + dead zones | P1 | ✅ implemented |
+| Three-stage eligibility gate | P2 | ✅ implemented as `ReasonCode` |
+| S1 Liquidity Sweep + FVG | P4 | ✅ implemented as Opening Range Fade |
 | Partial at TP1 + breakeven | P4 | strategy management metadata |
 | PostOnly entry / Stop-Market exit | exists | `workflow.py` already enforces PostOnly entry |
+
+## 9. Opening Range Fade — implemented rule set
+
+Source: *"This Liquidity Scalping Strategy Will Transform Your Day Trading"* (The Secret Mindset / Trade FX), steps 1–6. Implemented in [strategy/opening_range_fade.py](../src/bybit_ai_exec/strategy/opening_range_fade.py).
+
+**Thesis:** most opening-range breakouts fail. Price pushes out into a nearby liquidity pool, fails to hold, and rotates back inside. The trade is the **fade of the failed breakout**, not the breakout.
+
+| Step | Rule | Implementation |
+|---|---|---|
+| 1 | Range must be small vs ATR so there is room to expand | `range_is_tradeable()` — ratio must fall in `[0.15, 0.85]` of ATR |
+| 2 | Let the opening range form; do not trade the first minutes | `opening_range(bars, count)` — default one 5-minute bar |
+| 3 | Map liquidity pools just outside the range | `find_sweep()` looks only at bars after the range |
+| 4 | Expect the breakout to fail | A sweep is a pierce that **closes back inside** |
+| 5 | Confirm rotation back inside, ideally within 5–10 candles | `max_bars=10` default |
+| 6 | Stop beyond the sweep extreme, target 2R, reject a wide stop | `build_setup()` — `min_rr=2`, rejects `rr_below_min` |
+
+**Direction:** a sweep *below* the range low that closes back above it is a **Buy** fade (sell-side liquidity taken, break rejected). A sweep *above* the range high closing back below is a **Sell** fade.
+
+**Gates applied after the setup exists:** spread gate (P3), then fee floor and net EV (P3). A setup that fails either is recorded as `BLOCKED` with the matching `ReasonCode`, never silently dropped.
+
+**Purity:** the module imports no network, no transport, no clock. Enforced by [tests/test_import_guard.py](../tests/test_import_guard.py).
+
+**Not yet implemented:** partial at TP1 and breakeven-after-TP1. The source plan calls for scaling out; the objective's one-position rule allows it, but the management layer (P4 follow-up) does not exist yet.

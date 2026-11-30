@@ -1,0 +1,269 @@
+"""Opening Range Fade — liquidity sweep of the session opening range.
+
+Rule source: "This Liquidity Scalping Strategy Will Transform Your Day Trading"
+(The Secret Mindset / Trade FX), steps 1-6. Recorded in docs/PLAYBOOK.md §9.
+
+The thesis: most opening-range breakouts fail. Price pushes out of the range
+into a nearby liquidity pool, fails to hold, and rotates back inside. The trade
+is the fade of that failed breakout, not the breakout.
+
+Pure functions only. Bars are passed in; no clock, no network, no I/O. This is
+what keeps the module testable and what the import guard enforces.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+
+from ..costs import CostError, check_spread_gate, evaluate
+from ..scan import Decision, ReasonCode
+
+# Defaults from the source plan. Every one is a parameter, none is magic.
+OPENING_RANGE_BARS = 1        # one 5-minute candle defines the range
+REVERSAL_MAX_BARS = 10        # must rotate back within ~5-10 candles
+MIN_RR = Decimal("2")         # target ~2R
+MIN_RANGE_TO_ATR = Decimal("0.15")   # range must be small vs ATR to have room
+MAX_RANGE_TO_ATR = Decimal("0.85")   # ...but not so small it is noise
+
+
+class StrategyError(ValueError):
+    pass
+
+
+def _d(value, field):
+    try:
+        parsed = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        raise StrategyError(f"{field}: invalid numeric value") from None
+    if not parsed.is_finite():
+        raise StrategyError(f"{field}: must be finite")
+    return parsed
+
+
+@dataclass(frozen=True)
+class Bar:
+    """One closed candle. `open_utc` is the bar's open time, always UTC."""
+
+    open_utc: datetime
+    open: Decimal
+    high: Decimal
+    low: Decimal
+    close: Decimal
+
+    def __post_init__(self):
+        if not isinstance(self.open_utc, datetime):
+            raise StrategyError("open_utc must be a datetime")
+        if self.open_utc.tzinfo is None:
+            raise StrategyError("open_utc must be timezone-aware")
+        object.__setattr__(self, "open_utc", self.open_utc.astimezone(timezone.utc))
+        for name in ("open", "high", "low", "close"):
+            object.__setattr__(self, name, _d(getattr(self, name), name))
+        if self.high < self.low:
+            raise StrategyError("high must not be below low")
+        if not (self.low <= self.open <= self.high):
+            raise StrategyError("open must lie within [low, high]")
+        if not (self.low <= self.close <= self.high):
+            raise StrategyError("close must lie within [low, high]")
+
+
+@dataclass(frozen=True)
+class OpeningRange:
+    high: Decimal
+    low: Decimal
+    start_utc: datetime
+    end_utc: datetime
+
+    @property
+    def width(self):
+        return self.high - self.low
+
+    @property
+    def mid(self):
+        return (self.high + self.low) / 2
+
+
+@dataclass(frozen=True)
+class Setup:
+    """A confirmed fade. `side` is the direction of the trade, not the sweep."""
+
+    side: str
+    entry: Decimal
+    stop: Decimal
+    target: Decimal
+    sweep_extreme: Decimal
+    range_high: Decimal
+    range_low: Decimal
+    bars_to_reversal: int
+
+    @property
+    def stop_distance(self):
+        return abs(self.entry - self.stop)
+
+    @property
+    def reward_distance(self):
+        return abs(self.target - self.entry)
+
+    @property
+    def rr(self):
+        dist = self.stop_distance
+        return self.reward_distance / dist if dist else Decimal("0")
+
+
+@dataclass(frozen=True)
+class ScanResult:
+    """What the strategy concluded. Mirrors scan.DecisionRecord's vocabulary."""
+
+    decision: Decision
+    reason_code: ReasonCode
+    detail: str = ""
+    setup: Setup | None = None
+
+
+def atr(bars, period=14):
+    """Wilder's ATR over closed bars. Returns None when there is too little data."""
+    if period <= 0:
+        raise StrategyError("period must be positive")
+    bars = list(bars)
+    if len(bars) < period + 1:
+        return None
+    ranges = []
+    for prev, cur in zip(bars, bars[1:]):
+        tr = max(cur.high - cur.low,
+                 abs(cur.high - prev.close),
+                 abs(cur.low - prev.close))
+        ranges.append(tr)
+    # Wilder smoothing: seed with the simple mean, then recurse.
+    value = sum(ranges[:period]) / period
+    for tr in ranges[period:]:
+        value = (value * (period - 1) + tr) / period
+    return value
+
+
+def opening_range(bars, count=OPENING_RANGE_BARS):
+    """High/low of the first `count` closed bars of the session."""
+    if count <= 0:
+        raise StrategyError("count must be positive")
+    window = list(bars)[:count]
+    if len(window) < count:
+        return None
+    return OpeningRange(
+        high=max(b.high for b in window),
+        low=min(b.low for b in window),
+        start_utc=window[0].open_utc,
+        end_utc=window[-1].open_utc,
+    )
+
+
+def range_is_tradeable(rng, atr_value,
+                       min_ratio=MIN_RANGE_TO_ATR,
+                       max_ratio=MAX_RANGE_TO_ATR):
+    """Step 1: the range must be small enough to expand, large enough to matter.
+
+    A range near the full ATR has no room left; a range near zero is noise.
+    """
+    if rng is None or atr_value is None or atr_value <= 0:
+        return False, "insufficient_data"
+    ratio = rng.width / atr_value
+    if ratio < min_ratio:
+        return False, f"range_too_tight ({ratio:.3f} of ATR)"
+    if ratio > max_ratio:
+        return False, f"range_too_wide ({ratio:.3f} of ATR)"
+    return True, f"range_to_atr={ratio:.3f}"
+
+
+def find_sweep(bars, rng, max_bars=REVERSAL_MAX_BARS):
+    """Step 4-5: a bar that pierces the range and closes back inside it.
+
+    Returns (side, sweep_extreme, bars_after_range, index) or None.
+
+    A bullish fade follows a sweep *below* the range low that closes back above
+    it: sell-side liquidity was taken and price rejected the break. A bearish
+    fade is the mirror.
+    """
+    bars = list(bars)
+    if len(bars) <= OPENING_RANGE_BARS:
+        return None
+    tail = bars[OPENING_RANGE_BARS:OPENING_RANGE_BARS + max_bars]
+    for offset, bar in enumerate(tail):
+        if bar.low < rng.low and bar.close > rng.low:
+            return "Buy", bar.low, offset + 1, OPENING_RANGE_BARS + offset
+        if bar.high > rng.high and bar.close < rng.high:
+            return "Sell", bar.high, offset + 1, OPENING_RANGE_BARS + offset
+    return None
+
+
+def build_setup(bars, rng, sweep, min_rr=MIN_RR):
+    """Step 6: stop beyond the sweep extreme, target 2R, reject a wide stop."""
+    side, extreme, bars_to_reversal, _ = sweep
+    bars = list(bars)
+    entry = bars[OPENING_RANGE_BARS + bars_to_reversal - 1].close
+    if side == "Buy":
+        stop = extreme
+        risk = entry - stop
+        if risk <= 0:
+            return None, "stop_not_below_entry"
+        target = entry + risk * min_rr
+    else:
+        stop = extreme
+        risk = stop - entry
+        if risk <= 0:
+            return None, "stop_not_above_entry"
+        target = entry - risk * min_rr
+    setup = Setup(side=side, entry=entry, stop=stop, target=target,
+                  sweep_extreme=extreme, range_high=rng.high,
+                  range_low=rng.low, bars_to_reversal=bars_to_reversal)
+    if setup.rr < min_rr:
+        return None, f"rr_below_min ({setup.rr:.2f} < {min_rr})"
+    return setup, "ok"
+
+
+def scan(bars, *, bid=None, ask=None, win_prob=None, atr_period=14,
+         range_bars=OPENING_RANGE_BARS, max_bars=REVERSAL_MAX_BARS,
+         min_rr=MIN_RR, min_ratio=MIN_RANGE_TO_ATR, max_ratio=MAX_RANGE_TO_ATR):
+    """Run the full rule set over one session's bars.
+
+    Returns a ScanResult carrying the same Decision/ReasonCode vocabulary the
+    scan layer records, so a strategy verdict is journaled without translation.
+    """
+    bars = list(bars)
+    if len(bars) < range_bars + 2:
+        return ScanResult(Decision.BLOCKED, ReasonCode.DATA_STALE,
+                          "not enough closed bars")
+
+    rng = opening_range(bars, range_bars)
+    atr_value = atr(bars, atr_period)
+    ok, why = range_is_tradeable(rng, atr_value, min_ratio, max_ratio)
+    if not ok:
+        code = (ReasonCode.DATA_STALE if why == "insufficient_data"
+                else ReasonCode.NO_SETUP)
+        return ScanResult(Decision.NO_SETUP, code, why)
+
+    sweep = find_sweep(bars, rng, max_bars)
+    if sweep is None:
+        return ScanResult(Decision.NO_SETUP, ReasonCode.NO_SETUP,
+                          "no sweep of the opening range")
+
+    setup, why = build_setup(bars, rng, sweep, min_rr)
+    if setup is None:
+        return ScanResult(Decision.NO_SETUP, ReasonCode.NO_SETUP, why)
+
+    if bid is not None and ask is not None:
+        spread = check_spread_gate(bid, ask, setup.stop_distance)
+        if not spread.allowed:
+            return ScanResult(Decision.BLOCKED, ReasonCode.SPREAD_TOO_WIDE,
+                              f"{spread.reason} ({spread.spread_pct_of_sl:.1f}% of SL)")
+
+    if win_prob is not None:
+        try:
+            verdict = evaluate(setup.entry, setup.stop, setup.rr, win_prob)
+        except CostError as exc:
+            return ScanResult(Decision.BLOCKED, ReasonCode.COST_TOO_HIGH, str(exc))
+        if not verdict.passed:
+            code = (ReasonCode.COST_TOO_HIGH if verdict.reason.startswith("FEE_FLOOR")
+                    else ReasonCode.NET_EV_NEGATIVE)
+            return ScanResult(Decision.BLOCKED, code, verdict.reason)
+
+    return ScanResult(Decision.TICKET, ReasonCode.SETUP_FOUND,
+                      f"{setup.side} fade, {setup.bars_to_reversal} bars, "
+                      f"RR {setup.rr:.2f}", setup)
