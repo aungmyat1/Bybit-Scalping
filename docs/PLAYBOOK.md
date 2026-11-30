@@ -292,3 +292,76 @@ At VIP 0: maker round-trip 0.080% of notional, taker round-trip 0.310%. The
 maker/taker choice is worth **0.230% per trade**, which is several times the
 entire gross edge any measured rule family has shown. See
 [COST_REALITY.md](./COST_REALITY.md).
+
+## 15. Session guard and volatility windows — implemented
+
+Source: the optimised Bybit BTCUSDT scalping action plan, sections 3-5.
+Modules: [guard.py](../src/bybit_ai_exec/guard.py),
+[windows.py](../src/bybit_ai_exec/windows.py).
+
+### Hard stops (guard.py)
+
+| Limit | Default | Measured in |
+|---|---|---|
+| Daily loss cap | 3R | R, so it is independent of account size |
+| Consecutive rule violations | 2 | count, reset by a clean trade |
+| Max trades per day | 10 | count |
+
+Two limits are kept separate on purpose. The **loss cap is about money**; the
+**violation cap is about process**. A rule violation can cost nothing and still
+end the session, because the decision record is the product.
+
+`consecutive_violations` counts from the *end* of the sequence, not the total.
+Counting the total would end a session that had already corrected itself.
+
+### Windows (windows.py)
+
+| Window | UTC | Kind |
+|---|---|---|
+| London open | 07:00-10:00 | priority |
+| US equity open | 13:30-16:30 | priority |
+| Asian mid-day | 03:00-06:00 | stand-down |
+| Weekend | Sat/Sun | stand-down |
+| Macro blackout | +/- 15 min of a release | stand-down |
+
+Priority windows are **advisory**; stand-down windows are a **hard block**. The
+failure mode in a thin window is not a worse price, it is an order that never
+fills or fills badly.
+
+A macro release with no timezone is **rejected**, not assumed to be UTC —
+assuming would silently shift the blackout by the local offset.
+
+### Pre-trade checklist (guard.py)
+
+The plan's six items, fail-closed. The cost item is checked **twice**: the
+caller may assert it, and a measured `cost_pct_of_risk` is checked
+independently against the 15% cap. An asserted cost check is exactly the item
+that gets ticked without being done.
+
+## 16. What this plan does not fix
+
+The action plan is a good execution framework and it is now implemented. It
+does **not** resolve the project's binding constraint, and it is important not
+to let a better checklist create the impression that it does.
+
+The plan's own cost check asks whether "fees + spread stay under ~10%-15% of
+total risk". Measured against the rules in this repository, the answer is **no
+by a factor of 20**:
+
+| Path | Cost in R | Plan's cap | Verdict |
+|---|---|---|---|
+| Taker | 3.10R | 0.15R | 20.7x over |
+| Maker | 0.80R | 0.15R | 5.3x over |
+
+So the checklist will correctly block **every** setup the current rule families
+produce. That is the checklist working, not failing. See
+[COST_REALITY.md](./COST_REALITY.md).
+
+The plan also recommends an M15/M5/M1 hybrid. That is a sound structure, but it
+makes the stop *tighter*, not wider, which moves cost in R further in the wrong
+direction. The M1 precision layer is only viable once the stop is wide enough
+to clear costs, which on the maker path means at least 0.53% of price.
+
+**Order of work is therefore unchanged:** measure the stop-size distribution on
+BTCUSDT M15 first. The execution framework is ready for when that measurement
+says a viable stop exists.
