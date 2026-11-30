@@ -31,12 +31,13 @@ from .account import (
     AccountLimits,
     check_order_size,
     check_symbol,
+    daily_loss_limit_r,
     verify_account,
 )
 from .alert import AlertLog, ConsoleSink
 from .bars import BarSourceError, CsvBarSource, verify_manifest
 from .exposure import Exposure, ExposureError, check as exposure_check
-from .guard import GuardError, TradeOutcome, evaluate as guard_evaluate
+from .guard import GuardError, GuardState, HaltReason, TradeOutcome, evaluate as guard_evaluate
 from .runner import Runner, RunnerError
 from .scan import ScanStore
 from .session import SessionStore, WatchItem
@@ -245,6 +246,51 @@ def make_guard_check(trades, **kwargs):
     return _check
 
 
+def make_session_guard(limits, *, equity, risk_frac, trades=(), open_count=0):
+    """Build the per-cycle halt check the runner calls before each scan.
+
+    Two of the declared caps are session-level rather than per-ticket, so they
+    cannot live in the exposure or size gates:
+
+    - `MAX_DAILY_LOSS_USDT` is a running total across closed trades.
+    - `MAX_OPEN_POSITIONS` is a count of what the account already holds.
+
+    The daily loss cap is declared in USDT because that is the unit the owner
+    thinks in, and converted to R because that is the unit the risk model is
+    expressed in.
+
+    `open_count` is a callable so the count can be re-read each cycle; a fixed
+    integer would freeze the position count at session start.
+    """
+    if not isinstance(limits, AccountLimits):
+        raise OperateError("limits must be an AccountLimits")
+    try:
+        eq = Decimal(str(equity))
+    except Exception:
+        raise OperateError("equity must be numeric") from None
+    if eq <= 0:
+        raise OperateError("equity must be positive")
+    loss_cap_r = daily_loss_limit_r(limits, equity=eq, risk_frac=risk_frac)
+    count_of = open_count if callable(open_count) else (lambda: open_count)
+
+    def _check():
+        try:
+            current = int(count_of())
+        except Exception as exc:
+            raise OperateError(f"cannot read the open-position count: {exc}") from None
+        # The position cap is checked here rather than through `max_trades`,
+        # which counts closed trades and would conflate two different limits.
+        if current >= limits.max_open_positions:
+            return GuardState(
+                trades=tuple(trades), halted=True,
+                halt_reason=HaltReason.MAX_POSITIONS,
+                halt_detail=(f"{current} open positions, cap is "
+                             f"{limits.max_open_positions}"))
+        return guard_evaluate(trades, max_daily_loss_r=loss_cap_r)
+
+    return _check
+
+
 def build_runner(*, spec_path, pinned_sha256, bars_path, db_path,
                  account, risk_frac, now=None, interval_minutes=15,
                  manifest_path=None, groups=None, alert_sink=None, decided_by="runner",
@@ -322,6 +368,10 @@ def build_runner(*, spec_path, pinned_sha256, bars_path, db_path,
     exposure = make_exposure_check(account, risk_frac=risk_frac, groups=groups)
     size = (make_size_check(limits, equity=account.equity, risk_frac=risk_frac)
             if limits is not None else None)
+    guard = (make_session_guard(limits, equity=account.equity,
+                                risk_frac=risk_frac,
+                                open_count=len(account.open_positions))
+             if limits is not None else None)
 
     sessions = SessionStore(db_path)
     scans = ScanStore(db_path)
@@ -335,7 +385,7 @@ def build_runner(*, spec_path, pinned_sha256, bars_path, db_path,
         scans=scans, alerts=alerts, bars_for=bars_for,
         rule_for=lambda _name: make_rule(spec),
         now=now, decided_by=decided_by, alert_sink=alert_sink,
-        exposure_check=exposure, size_check=size)
+        exposure_check=exposure, size_check=size, session_guard=guard)
 
     return runner, spec, source
 

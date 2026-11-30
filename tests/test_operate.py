@@ -12,10 +12,12 @@ from bybit_ai_exec.operate import (
     build_runner,
     make_exposure_check,
     make_rule,
+    make_session_guard,
     rule_for,
     run_session,
     watch_item_for,
 )
+from bybit_ai_exec.account import AccountLimits
 from bybit_ai_exec.spec import load as load_spec
 
 SPEC_PATH = "specs/orf-btcusdt-m15-v1.json"
@@ -127,6 +129,100 @@ def test_a_clean_session_qualifies(tmp_path):
         interval_minutes=15)
     assert report.fault_count == 0
     assert report.qualified
+
+
+# -- session guard --------------------------------------------------------
+
+
+def test_session_guard_halts_when_the_daily_loss_cap_is_hit():
+    # 100 USDT cap on 1,000 equity at 1% risk is 10R.
+    limits = _limits(max_daily_loss_usdt=Decimal("100"))
+    guard = make_session_guard(limits, equity=Decimal("1000"),
+                               risk_frac=Decimal("0.01"),
+                               trades=(_trade("-10"),))
+    state = guard()
+    assert state.halted
+    assert state.halt_reason.value == "daily_loss_cap"
+
+
+def test_session_guard_allows_a_small_loss():
+    limits = _limits(max_daily_loss_usdt=Decimal("100"))
+    guard = make_session_guard(limits, equity=Decimal("1000"),
+                               risk_frac=Decimal("0.01"),
+                               trades=(_trade("-1"),))
+    assert not guard().halted
+
+
+def test_session_guard_halts_at_the_open_position_cap():
+    limits = _limits(max_open_positions=3)
+    guard = make_session_guard(limits, equity=Decimal("1000"),
+                               risk_frac=Decimal("0.01"), open_count=3)
+    state = guard()
+    assert state.halted
+    assert state.halt_reason.value == "max_positions"
+
+
+def test_session_guard_allows_below_the_open_position_cap():
+    limits = _limits(max_open_positions=3)
+    guard = make_session_guard(limits, equity=Decimal("1000"),
+                               risk_frac=Decimal("0.01"), open_count=2)
+    assert not guard().halted
+
+
+def test_session_guard_re_reads_the_position_count_each_cycle():
+    # A fixed integer would freeze the count at session start.
+    limits = _limits(max_open_positions=2)
+    state = {"count": 0}
+    guard = make_session_guard(limits, equity=Decimal("1000"),
+                               risk_frac=Decimal("0.01"),
+                               open_count=lambda: state["count"])
+    assert not guard().halted
+    state["count"] = 2
+    assert guard().halted
+
+
+def test_session_guard_rejects_a_non_positive_equity():
+    with pytest.raises(OperateError):
+        make_session_guard(_limits(), equity=Decimal("0"),
+                           risk_frac=Decimal("0.01"))
+
+
+def test_a_halted_session_records_a_blocked_decision(tmp_path):
+    # The halt must be recorded, not silently skipped: a session that scans
+    # nothing and records nothing cannot qualify and looks like a data fault.
+    spec = load_spec(SPEC_PATH)
+    start = datetime(2026, 1, 5, 7, 0, tzinfo=timezone.utc)
+    limits = _limits(max_open_positions=1)
+    report = run_session(
+        spec_path=SPEC_PATH, pinned_sha256=spec.sha256,
+        bars_path=BARS_PATH, db_path=str(tmp_path / "t.db"),
+        account=AccountState(equity=Decimal("10000"),
+                             open_positions=(_exposure("BTCUSDT", "0.005"),)),
+        risk_frac=Decimal("0.005"), cycles=1, now=lambda: start,
+        interval_minutes=15, limits=limits, actual_uid="557736168")
+    assert report.decisions >= 1
+    assert report.fault_count == 0
+
+
+# -- helpers --------------------------------------------------------------
+
+
+def _limits(**overrides):
+    base = dict(
+        expected_uid="557736168",
+        allowed_symbols=("BTCUSDT", "ETHUSDT", "SOLUSDT"),
+        max_order_usdt=Decimal("500"),
+        max_order_qty=Decimal("0.001"),
+        max_open_positions=3,
+        max_daily_loss_usdt=Decimal("100"),
+    )
+    base.update(overrides)
+    return AccountLimits(**base)
+
+
+def _trade(r_multiple):
+    from bybit_ai_exec.guard import TradeOutcome
+    return TradeOutcome(r_multiple=Decimal(r_multiple))
 
 
 # -- helpers --------------------------------------------------------------

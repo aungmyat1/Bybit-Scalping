@@ -233,16 +233,24 @@ def effective_max_notional(limits, *, price):
     }
 
 
-def daily_loss_limit_r(limits, *, equity):
+def daily_loss_limit_r(limits, *, equity, risk_frac):
     """Convert the USDT daily loss cap into R, which is what the guard uses.
 
     The guard works in R because R is the unit the risk model is expressed in.
     The cap is declared in USDT because that is the unit the owner thinks in.
-    Converting here keeps both honest.
+
+    The conversion needs `risk_frac`, not just equity. One R is `risk_frac` of
+    equity, so a cap of `max_daily_loss_usdt / equity` of equity is
+    `(max_daily_loss_usdt / equity) / risk_frac` R. Omitting the division
+    understates the cap by the risk fraction - a 100 USDT cap on 1,000 equity
+    at 1% risk is 10R, not 0.1R.
     """
     if not isinstance(limits, AccountLimits):
         raise AccountError("limits must be an AccountLimits")
     eq = _d(equity, "equity")
     if eq <= 0:
         raise AccountError("equity must be positive")
-    return limits.max_daily_loss_usdt / eq
+    risk = _d(risk_frac, "risk_frac")
+    if risk <= 0:
+        raise AccountError("risk_frac must be positive")
+    return (limits.max_daily_loss_usdt / eq) / risk

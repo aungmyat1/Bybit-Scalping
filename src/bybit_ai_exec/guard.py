@@ -39,6 +39,7 @@ class HaltReason(str, Enum):
     DAILY_LOSS_CAP = "daily_loss_cap"
     CONSECUTIVE_VIOLATIONS = "consecutive_violations"
     MAX_TRADES = "max_trades"
+    MAX_POSITIONS = "max_positions"
     MANUAL = "manual"
 
 

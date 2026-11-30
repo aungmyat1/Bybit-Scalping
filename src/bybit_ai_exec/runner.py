@@ -104,7 +104,7 @@ class Runner:
     def __init__(self, *, spec, pinned_sha256, sessions, scans, alerts,
                  bars_for, rule_for, now, decided_by="runner",
                  alert_sink=None, journal=None, exposure_check=None,
-                 size_check=None):
+                 size_check=None, session_guard=None):
         self.spec = spec
         self.pinned_sha256 = pinned_sha256
         self.sessions = sessions
@@ -123,6 +123,10 @@ class Runner:
         # a verdict with `.allowed`. Separate from the exposure gate because a
         # position can be inside the risk cap and still be an oversized order.
         self.size_check = size_check
+        # Optional session-level halt gate. Called once per cycle with no
+        # arguments and must return a state with `.halted`. Covers the caps that
+        # are not per-ticket: the daily loss total and the open-position count.
+        self.session_guard = session_guard
         self._session_id = None
         self._pending_faults = []
 
@@ -165,11 +169,41 @@ class Runner:
             raise RunnerError("no symbols to scan: the watch list is empty")
 
         moment = self.now()
+        # A session-level halt outranks every per-symbol decision. Checking it
+        # here rather than inside `_scan_one` means a halted session records one
+        # blocked decision per symbol instead of scanning and then discarding.
+        halt = self._halt_reason()
+        if halt is not None:
+            return [self._record(symbol, moment, Decision.BLOCKED,
+                                 ReasonCode.RISK_LIMIT, halt)
+                    for symbol in symbols]
+
         verdict = classify(moment)
         results = []
         for symbol in symbols:
             results.append(self._scan_one(symbol, moment, verdict))
         return results
+
+    def _halt_reason(self):
+        """Ask the session guard whether trading may continue.
+
+        A guard that raises is a fault, not a pass: an unreadable position count
+        must not be treated as zero positions.
+        """
+        if self.session_guard is None:
+            return None
+        try:
+            state = self.session_guard()
+        except Exception as exc:
+            self._fault(fault_mod.FaultCategory.RISK_CHECK_ERROR,
+                        f"session guard failed: {exc}")
+            return "session guard failed; trading halted"
+        if getattr(state, "halted", False):
+            reason = getattr(state, "halt_reason", None)
+            label = getattr(reason, "value", reason)
+            detail = getattr(state, "halt_detail", "") or "session halted"
+            return f"SESSION_HALTED ({label}): {detail}"
+        return None
 
     def _scan_one(self, symbol, moment, verdict):
         """Scan one symbol and record the decision. Never raises for a setup."""

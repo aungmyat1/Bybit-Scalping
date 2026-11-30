@@ -212,13 +212,30 @@ def test_open_positions_rejects_a_negative_count():
 
 
 def test_daily_loss_limit_converts_usdt_to_r():
-    # 100 USDT on 10,000 equity is 1% of equity, which is 1R at 1% risk.
-    assert daily_loss_limit_r(limits(), equity=Decimal("10000")) == Decimal("0.01")
+    # 100 USDT on 10,000 equity is 1% of equity. At 1% risk that is 1R.
+    assert daily_loss_limit_r(limits(), equity=Decimal("10000"),
+                              risk_frac=Decimal("0.01")) == Decimal("1")
+
+
+def test_daily_loss_limit_scales_with_the_risk_fraction():
+    # The same USDT cap is more R when each R is smaller.
+    tight = daily_loss_limit_r(limits(), equity=Decimal("10000"),
+                               risk_frac=Decimal("0.005"))
+    loose = daily_loss_limit_r(limits(), equity=Decimal("10000"),
+                               risk_frac=Decimal("0.01"))
+    assert tight == loose * 2
 
 
 def test_daily_loss_limit_rejects_non_positive_equity():
     with pytest.raises(AccountError):
-        daily_loss_limit_r(limits(), equity=Decimal("0"))
+        daily_loss_limit_r(limits(), equity=Decimal("0"),
+                           risk_frac=Decimal("0.01"))
+
+
+def test_daily_loss_limit_rejects_a_non_positive_risk():
+    with pytest.raises(AccountError):
+        daily_loss_limit_r(limits(), equity=Decimal("10000"),
+                           risk_frac=Decimal("0"))
 
 
 # -- effective_max_notional ----------------------------------------------
