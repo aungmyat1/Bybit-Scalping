@@ -26,6 +26,13 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from . import faults as fault_mod
+from .account import (
+    AccountError,
+    AccountLimits,
+    check_order_size,
+    check_symbol,
+    verify_account,
+)
 from .alert import AlertLog, ConsoleSink
 from .bars import BarSourceError, CsvBarSource, verify_manifest
 from .exposure import Exposure, ExposureError, check as exposure_check
@@ -198,6 +205,35 @@ def make_exposure_check(account, *, risk_frac, groups=None,
     return _check
 
 
+def make_size_check(limits, *, equity, risk_frac):
+    """Build the order-size callback the runner expects.
+
+    The quantity is derived from the risk budget and the stop distance, which
+    is the only sizing that respects both the risk model and the declared caps.
+    A caller that passed a quantity directly would be able to bypass the risk
+    model, so the quantity is computed here and nowhere else.
+    """
+    if not isinstance(limits, AccountLimits):
+        raise OperateError("limits must be an AccountLimits")
+    try:
+        eq = Decimal(str(equity))
+        risk = Decimal(str(risk_frac))
+    except Exception:
+        raise OperateError("equity and risk_frac must be numeric") from None
+    if eq <= 0 or risk <= 0:
+        raise OperateError("equity and risk_frac must be positive")
+
+    def _check(symbol, setup):
+        stop_distance = abs(setup.entry - setup.stop)
+        if stop_distance <= 0:
+            raise OperateError("setup has no stop distance")
+        risk_usdt = eq * risk
+        qty = risk_usdt / stop_distance
+        return check_order_size(limits, price=setup.entry, qty=qty)
+
+    return _check
+
+
 def make_guard_check(trades, **kwargs):
     """Build a callable that reports whether trading may continue.
 
@@ -212,15 +248,32 @@ def make_guard_check(trades, **kwargs):
 def build_runner(*, spec_path, pinned_sha256, bars_path, db_path,
                  account, risk_frac, now=None, interval_minutes=15,
                  manifest_path=None, groups=None, alert_sink=None, decided_by="runner",
-                 watch_window=None):
+                 watch_window=None, limits=None, actual_uid=None):
     """Wire a `Runner` to a CSV bar source and the SQLite stores.
 
     Every collaborator is constructed here so a missing one fails at build
     time, before a session is opened. That ordering matters: a session that
     opens and then discovers it has no exposure gate has already recorded
     decisions it should not have made.
+
+    When `limits` is supplied the account identity and symbol allowlist are
+    enforced before the session opens. Passing `limits` without `actual_uid`
+    is a configuration error, not a skipped check: a pin that is never compared
+    is not a pin.
     """
     now = now or (lambda: datetime.now(timezone.utc))
+
+    if limits is not None:
+        if not isinstance(limits, AccountLimits):
+            raise OperateError("limits must be an AccountLimits")
+        if actual_uid is None:
+            raise OperateError(
+                "limits were supplied without the exchange UID; a pin that is "
+                "never compared is not a pin")
+        try:
+            verify_account(limits, actual_uid=actual_uid)
+        except AccountError as exc:
+            raise OperateError(str(exc)) from None
 
     try:
         spec, committed_pin = load_pinned(spec_path)
@@ -228,6 +281,12 @@ def build_runner(*, spec_path, pinned_sha256, bars_path, db_path,
         raise OperateError(f"spec could not be loaded and pinned: {exc}") from None
     if pinned_sha256 != committed_pin:
         raise OperateError("supplied spec pin does not match the committed pin")
+
+    if limits is not None:
+        try:
+            check_symbol(limits, spec.symbol)
+        except AccountError as exc:
+            raise OperateError(str(exc)) from None
 
     if spec.strategy not in RULES:
         raise OperateError(
@@ -261,6 +320,8 @@ def build_runner(*, spec_path, pinned_sha256, bars_path, db_path,
         raise OperateError(f"bar source could not be built: {exc}") from None
 
     exposure = make_exposure_check(account, risk_frac=risk_frac, groups=groups)
+    size = (make_size_check(limits, equity=account.equity, risk_frac=risk_frac)
+            if limits is not None else None)
 
     sessions = SessionStore(db_path)
     scans = ScanStore(db_path)
@@ -274,7 +335,7 @@ def build_runner(*, spec_path, pinned_sha256, bars_path, db_path,
         scans=scans, alerts=alerts, bars_for=bars_for,
         rule_for=lambda _name: make_rule(spec),
         now=now, decided_by=decided_by, alert_sink=alert_sink,
-        exposure_check=exposure)
+        exposure_check=exposure, size_check=size)
 
     return runner, spec, source
 
@@ -294,7 +355,8 @@ def watch_item_for(spec, *, start_utc, end_utc):
 
 def run_session(*, spec_path, pinned_sha256, bars_path, db_path, account,
                 risk_frac, cycles=1, now=None, interval_minutes=15,
-                groups=None, alert_sink=None, watch_window=None):
+                groups=None, alert_sink=None, watch_window=None,
+                limits=None, actual_uid=None):
     """Run one complete session: open, scan `cycles` times, close.
 
     Returns the `RunnerReport`. The report's `qualified` flag is the R1
@@ -305,7 +367,8 @@ def run_session(*, spec_path, pinned_sha256, bars_path, db_path, account,
         spec_path=spec_path, pinned_sha256=pinned_sha256,
         bars_path=bars_path, db_path=db_path, account=account,
         risk_frac=risk_frac, now=now, interval_minutes=interval_minutes,
-        groups=groups, alert_sink=alert_sink)
+        groups=groups, alert_sink=alert_sink, limits=limits,
+        actual_uid=actual_uid)
 
     started = now()
     if watch_window is None:

@@ -103,7 +103,8 @@ class Runner:
 
     def __init__(self, *, spec, pinned_sha256, sessions, scans, alerts,
                  bars_for, rule_for, now, decided_by="runner",
-                 alert_sink=None, journal=None, exposure_check=None):
+                 alert_sink=None, journal=None, exposure_check=None,
+                 size_check=None):
         self.spec = spec
         self.pinned_sha256 = pinned_sha256
         self.sessions = sessions
@@ -118,6 +119,10 @@ class Runner:
         # Optional correlated-exposure gate. When supplied it is called with
         # (symbol, risk_frac) and must return a verdict with `.allowed`.
         self.exposure_check = exposure_check
+        # Optional order-size gate. Called with (symbol, setup) and must return
+        # a verdict with `.allowed`. Separate from the exposure gate because a
+        # position can be inside the risk cap and still be an oversized order.
+        self.size_check = size_check
         self._session_id = None
         self._pending_faults = []
 
@@ -239,6 +244,10 @@ class Runner:
             if blocked is not None:
                 return self._record(symbol, moment, Decision.BLOCKED,
                                     ReasonCode.RISK_LIMIT, blocked)
+            blocked = self._size_blocks(symbol, result.setup)
+            if blocked is not None:
+                return self._record(symbol, moment, Decision.BLOCKED,
+                                    ReasonCode.RISK_LIMIT, blocked)
 
         return self._record(symbol, moment, result.decision,
                             result.reason_code, result.detail, result.setup)
@@ -268,6 +277,26 @@ class Runner:
             return "exposure check failed"
         if not getattr(verdict, "allowed", False):
             return getattr(verdict, "reason", "exposure cap reached")
+        return None
+
+    def _size_blocks(self, symbol, setup):
+        """Check the declared order-size caps before offering a ticket.
+
+        The exposure gate answers "is this too much risk"; this answers "is
+        this too large an order". They fail differently: a position can be
+        inside the risk cap and still be an order the account was never meant
+        to place, because the two are computed from different inputs.
+        """
+        if self.size_check is None:
+            return None
+        try:
+            verdict = self.size_check(symbol, setup)
+        except Exception as exc:
+            self._fault(fault_mod.FaultCategory.RISK_CHECK_ERROR,
+                        f"{symbol}: size check failed: {exc}")
+            return "size check failed"
+        if not getattr(verdict, "allowed", False):
+            return getattr(verdict, "reason", "order size cap reached")
         return None
 
     def _record(self, symbol, moment, decision, reason_code, detail, setup=None):

@@ -13,6 +13,7 @@ import sys
 from datetime import datetime, timezone
 from decimal import Decimal
 
+from .account import AccountError, AccountLimits
 from .operate import AccountState, OperateError, run_session
 from .reconcile import Position, flatten_plan, reconcile, summarise
 from .spec import SpecError, load as load_spec
@@ -54,21 +55,73 @@ def _cmd_verify(args):
     return 0
 
 
+def _read_account(client):
+    """Read the UID and the USDT equity from the exchange.
+
+    Equity is read rather than assumed. A default equity is a guess about how
+    much money is at risk, and every sizing decision downstream inherits the
+    guess: the same 0.5% risk is 50 USDT on a 10,000 account and 4.9 USDT on a
+    984 account, which is the difference between an order that fits the caps
+    and one that does not.
+    """
+    info = client.call("GET", "/v5/user/query-api", {}, private=True)
+    uid = info.get("result", {}).get("userID")
+    wallet = client.call("GET", "/v5/account/wallet-balance",
+                         {"accountType": "UNIFIED"}, private=True)
+    equity = None
+    for account in wallet.get("result", {}).get("list", []):
+        for coin in account.get("coin", []):
+            if coin.get("coin") == "USDT":
+                raw = coin.get("equity") or coin.get("walletBalance")
+                if raw not in (None, ""):
+                    equity = Decimal(str(raw))
+    if equity is None or equity <= 0:
+        raise OperateError("the exchange reported no positive USDT equity")
+    return uid, equity
+
+
 def _cmd_session(args):
-    """Run one session. Produces tickets; never submits an order."""
+    """Run one session. Produces tickets; never submits an order.
+
+    The account identity is verified against the exchange before the session
+    opens, so a run against the wrong UID fails before it records anything.
+    Equity is read from the exchange unless `--equity` overrides it, which is
+    only appropriate for an offline run.
+    """
     try:
         spec = load_spec(args.spec)
     except SpecError as exc:
         print(f"spec error: {exc}", file=sys.stderr)
         return 2
-    account = AccountState(equity=Decimal(args.equity))
-    start = datetime.now(timezone.utc)
+
+    limits = None
+    actual_uid = None
+    equity = Decimal(args.equity) if args.equity else None
+    if not args.no_limits:
+        try:
+            limits = AccountLimits.from_env()
+        except AccountError as exc:
+            print(f"limits error: {exc}", file=sys.stderr)
+            return 2
+        try:
+            client = BybitTransport()
+            actual_uid, live_equity = _read_account(client)
+        except Exception as exc:
+            print(f"cannot read the account: {exc}", file=sys.stderr)
+            return 2
+        if equity is None:
+            equity = live_equity
+    if equity is None:
+        equity = Decimal("10000")
+
+    account = AccountState(equity=equity)
     try:
         report = run_session(
             spec_path=args.spec, pinned_sha256=spec.sha256,
             bars_path=args.bars, db_path=args.db, account=account,
             risk_frac=Decimal(args.risk_frac), cycles=args.cycles,
-            interval_minutes=args.interval_minutes)
+            interval_minutes=args.interval_minutes, limits=limits,
+            actual_uid=actual_uid)
     except OperateError as exc:
         print(f"cannot start session: {exc}", file=sys.stderr)
         return 2
@@ -79,6 +132,9 @@ def _cmd_session(args):
         "faults": report.fault_count,
         "qualified": report.qualified,
         "qualification_reason": report.qualification_reason,
+        "account_uid": actual_uid,
+        "equity": str(equity),
+        "limits_enforced": limits is not None,
     }, indent=2))
     return 0 if report.qualified else 1
 
@@ -123,8 +179,11 @@ def main():
     session.add_argument("--db", default="trades.db")
     session.add_argument("--cycles", type=int, default=1)
     session.add_argument("--interval-minutes", type=int, default=15)
-    session.add_argument("--equity", default="10000")
+    session.add_argument("--equity", default=None,
+                         help="override the equity read from the exchange")
     session.add_argument("--risk-frac", default="0.005")
+    session.add_argument("--no-limits", action="store_true",
+                         help="skip the account pin and size caps (offline only)")
 
     rec = sub.add_parser("reconcile", help="compare journal to exchange state")
     rec.add_argument("--journal", required=True)
