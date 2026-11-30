@@ -11,6 +11,7 @@ from bybit_ai_exec.operate import (
     RULES,
     build_runner,
     make_exposure_check,
+    make_position_reader,
     make_rule,
     make_session_guard,
     rule_for,
@@ -185,6 +186,84 @@ def test_session_guard_rejects_a_non_positive_equity():
     with pytest.raises(OperateError):
         make_session_guard(_limits(), equity=Decimal("0"),
                            risk_frac=Decimal("0.01"))
+
+
+# -- live position reader -------------------------------------------------
+
+
+def test_position_reader_counts_only_open_positions():
+    client = _fake_client([
+        {"symbol": "BTCUSDT", "size": "0.01"},
+        {"symbol": "ETHUSDT", "size": "0"},
+        {"symbol": "SOLUSDT", "size": "2"},
+    ])
+    assert make_position_reader(client)() == 2
+
+
+def test_position_reader_returns_zero_when_flat():
+    assert make_position_reader(_fake_client([]))() == 0
+
+
+def test_position_reader_raises_rather_than_reporting_zero_on_failure():
+    # Returning 0 would report "no positions" when the truth is unknown, and
+    # the cap would then permit a position that may already exist.
+    class Broken:
+        def call(self, *args, **kwargs):
+            raise RuntimeError("transport down")
+
+    with pytest.raises(RuntimeError, match="transport down"):
+        make_position_reader(Broken())()
+
+
+def test_position_reader_requires_a_client():
+    with pytest.raises(OperateError, match="transport is required"):
+        make_position_reader(None)
+
+
+def test_a_failing_position_reader_halts_the_session(tmp_path):
+    # The runner must map the raise to a fault and halt, not scan anyway.
+    spec = load_spec(SPEC_PATH)
+    start = datetime(2026, 1, 5, 7, 0, tzinfo=timezone.utc)
+
+    def broken():
+        raise RuntimeError("position list unavailable")
+
+    report = run_session(
+        spec_path=SPEC_PATH, pinned_sha256=spec.sha256,
+        bars_path=BARS_PATH, db_path=str(tmp_path / "t.db"),
+        account=AccountState(equity=Decimal("10000")),
+        risk_frac=Decimal("0.005"), cycles=1, now=lambda: start,
+        interval_minutes=15, limits=_limits(), actual_uid="557736168",
+        position_reader=broken)
+    assert report.fault_count >= 1
+    assert not report.qualified
+
+
+def test_a_live_position_reader_at_the_cap_halts(tmp_path):
+    spec = load_spec(SPEC_PATH)
+    start = datetime(2026, 1, 5, 7, 0, tzinfo=timezone.utc)
+    client = _fake_client([{"symbol": "BTCUSDT", "size": "0.01"}])
+    report = run_session(
+        spec_path=SPEC_PATH, pinned_sha256=spec.sha256,
+        bars_path=BARS_PATH, db_path=str(tmp_path / "t.db"),
+        account=AccountState(equity=Decimal("10000")),
+        risk_frac=Decimal("0.005"), cycles=1, now=lambda: start,
+        interval_minutes=15, limits=_limits(max_open_positions=1),
+        actual_uid="557736168",
+        position_reader=make_position_reader(client))
+    assert report.fault_count == 0
+    assert report.decisions >= 1
+
+
+# -- helpers --------------------------------------------------------------
+
+
+def _fake_client(rows):
+    class Fake:
+        def call(self, method, path, params=None, private=True):
+            assert path == "/v5/position/list"
+            return {"result": {"list": rows}}
+    return Fake()
 
 
 def test_a_halted_session_records_a_blocked_decision(tmp_path):

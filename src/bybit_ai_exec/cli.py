@@ -10,11 +10,16 @@ owner confirms and executes. That boundary is the objective, not a gap.
 import argparse
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from .account import AccountError, AccountLimits
-from .operate import AccountState, OperateError, run_session
+from .operate import (
+    AccountState,
+    OperateError,
+    make_position_reader,
+    run_session,
+)
 from .reconcile import Position, flatten_plan, reconcile, summarise
 from .spec import SpecError, load as load_spec
 from .transport import BybitTransport, EndpointError, resolve_base_url
@@ -37,7 +42,7 @@ def _cmd_clock(args):
 
 def _cmd_verify(args):
     client=BybitTransport()
-    offset=client.check_clock()
+    offset=client.sync_clock()
     print("market_time="+json.dumps(client.last_clock_response,separators=(",",":")))
     print("clock_offset_ms="+str(offset))
     calls=[("api","/v5/user/query-api",{}),("wallet","/v5/account/wallet-balance",{"accountType":"UNIFIED"}),
@@ -96,6 +101,7 @@ def _cmd_session(args):
 
     limits = None
     actual_uid = None
+    position_reader = None
     equity = Decimal(args.equity) if args.equity else None
     if not args.no_limits:
         try:
@@ -105,7 +111,12 @@ def _cmd_session(args):
             return 2
         try:
             client = BybitTransport()
+            # Measure and apply the server offset before any signed request.
+            # Without this a drifting local clock fails every private call with
+            # retCode 10002 even though the offset check itself passed.
+            client.sync_clock()
             actual_uid, live_equity = _read_account(client)
+            position_reader = make_position_reader(client)
         except Exception as exc:
             print(f"cannot read the account: {exc}", file=sys.stderr)
             return 2
@@ -115,13 +126,34 @@ def _cmd_session(args):
         equity = Decimal("10000")
 
     account = AccountState(equity=equity)
+    clock = None
+    if args.at:
+        try:
+            start = datetime.fromisoformat(args.at.replace("Z", "+00:00"))
+        except ValueError as exc:
+            print(f"--at is not a valid ISO 8601 instant: {exc}", file=sys.stderr)
+            return 2
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=timezone.utc)
+        start = start.astimezone(timezone.utc)
+        step = timedelta(minutes=args.interval_minutes)
+        state = {"now": start}
+
+        def clock():
+            return state["now"]
+
+        def advance():
+            state["now"] = state["now"] + step
+
+        clock.advance = advance
     try:
         report = run_session(
             spec_path=args.spec, pinned_sha256=spec.sha256,
             bars_path=args.bars, db_path=args.db, account=account,
             risk_frac=Decimal(args.risk_frac), cycles=args.cycles,
             interval_minutes=args.interval_minutes, limits=limits,
-            actual_uid=actual_uid)
+            actual_uid=actual_uid, position_reader=position_reader,
+            now=clock)
     except OperateError as exc:
         print(f"cannot start session: {exc}", file=sys.stderr)
         return 2
@@ -184,6 +216,9 @@ def main():
     session.add_argument("--risk-frac", default="0.005")
     session.add_argument("--no-limits", action="store_true",
                          help="skip the account pin and size caps (offline only)")
+    session.add_argument("--at", default=None,
+                         help="run the session at this UTC instant "
+                              "(ISO 8601), for replaying bars inside a window")
 
     rec = sub.add_parser("reconcile", help="compare journal to exchange state")
     rec.add_argument("--journal", required=True)

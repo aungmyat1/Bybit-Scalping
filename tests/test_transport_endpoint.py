@@ -95,3 +95,27 @@ def test_hmac_signature_matches_the_documented_construction():
 def test_hmac_signature_requires_a_secret():
     with pytest.raises(RuntimeError, match="HMAC secret"):
         hmac_signature("", "1", "k", "5000", "")
+
+
+# -- clock offset ---------------------------------------------------------
+
+
+def test_the_signed_timestamp_includes_the_measured_offset():
+    # Measuring the offset without applying it is useless: the signature is
+    # built from the local clock, so a drifting machine fails every private
+    # call with retCode 10002 even though check_clock reported a healthy offset.
+    from bybit_ai_exec.transport import BybitTransport
+    transport = BybitTransport(
+        api_key="k", auth=("hmac", "s"), base_url=DEMO_URL,
+        clock=lambda: 1_700_000_000.0)
+    transport.clock_offset_ms = 0
+    assert transport._timestamp() == "1700000000000"
+    transport.clock_offset_ms = 250
+    assert transport._timestamp() == "1700000000250"
+
+
+def test_the_offset_defaults_to_zero():
+    from bybit_ai_exec.transport import BybitTransport
+    transport = BybitTransport(api_key="k", auth=("hmac", "s"),
+                               base_url=DEMO_URL)
+    assert transport.clock_offset_ms == 0

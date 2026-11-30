@@ -141,6 +141,7 @@ class BybitTransport:
         self.timeout, self.opener, self.clock, self.sleep = timeout, opener or urlopen, clock, sleep
         self.random_uniform = random_uniform
         self._last_call, self._rate_errors, self._lock = 0.0, 0, Lock()
+        self.clock_offset_ms = 0
         self.signer = _signer() if self.auth_kind == "rsa" else None
 
     def _sign(self, timestamp, param_str):
@@ -180,7 +181,7 @@ class BybitTransport:
             self._pace(method)
             headers = {"Content-Type":"application/json", "User-Agent":USER_AGENT}
             if private:
-                timestamp = str(int(self.clock()*1000))
+                timestamp = self._timestamp()
                 signature, sign_type = self._sign(timestamp, param_str)
                 headers.update({"X-BAPI-API-KEY":self.api_key,"X-BAPI-TIMESTAMP":timestamp,"X-BAPI-SIGN":signature,
                                 "X-BAPI-RECV-WINDOW":str(self.recv_window),"X-BAPI-SIGN-TYPE":sign_type})
@@ -214,6 +215,22 @@ class BybitTransport:
         offset=server_ms-(before+after)//2
         if abs(offset)>5000: raise TransportError("clock",f"clock offset {offset}ms exceeds 5000ms")
         return offset
+
+    def sync_clock(self):
+        """Measure the server offset and apply it to every later timestamp.
+
+        Measuring without applying is useless: the signature timestamp is built
+        from the local clock, so a drifting machine fails every private call
+        with retCode 10002 ("check your server timestamp or recv_window") even
+        though `check_clock` reported a healthy offset. The offset is stored and
+        added to the timestamp from then on.
+        """
+        self.clock_offset_ms = self.check_clock()
+        return self.clock_offset_ms
+
+    def _timestamp(self):
+        """The signed timestamp, corrected for the measured server offset."""
+        return str(int(self.clock() * 1000) + int(self.clock_offset_ms))
 
     def get_order_by_link_id(self, order_link_id, category="linear", symbol=None):
         _validate_link_id(order_link_id)

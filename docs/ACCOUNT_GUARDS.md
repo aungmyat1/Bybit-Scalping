@@ -130,8 +130,39 @@ configured.
 - **`DRY_RUN` is read but not enforced.** The session path never submits an
   order, so `DRY_RUN` is currently redundant with the CONFIRM gate. It becomes
   load-bearing only when a submission path is added.
-- **The open-position count is not read from the exchange.** `make_session_guard`
-  accepts a callable so it *can* be re-read each cycle, but `build_runner` passes
-  `len(account.open_positions)` from the injected `AccountState`. A live session
-  must supply a callable that queries `/v5/position/list`, or the count is only
-  as fresh as the caller made it.
+- **The open-position count is now read live.** `operate.make_position_reader`
+  queries `/v5/position/list` each cycle and counts rows with `size > 0`. A read
+  failure raises rather than returning 0, because returning 0 would report "no
+  positions" when the truth is unknown and the cap would then permit a position
+  that may already exist. The runner maps the raise to a `risk_check_error`
+  fault and halts.
+
+## The clock-offset bug this uncovered
+
+Wiring the live position reader exposed a defect that had been silently
+degrading every private call.
+
+`check_clock()` measured the server offset and reported it, but **nothing
+applied it**. The signature timestamp was built from the raw local clock, so a
+drifting machine failed private calls with:
+
+```
+retCode=10002: invalid request, please check your server timestamp or
+recv_window param: req_timestamp[1796071157394],
+server_timestamp[1796071164525], recv_window[5000]
+```
+
+That is a 7.1-second drift against a 5-second recvWindow. The failure was
+intermittent, which is the worst kind: `clock` reported a healthy 67-82 ms
+offset while `verify` and `session` failed on whichever call happened to land
+after a drift spike.
+
+The fix is `sync_clock()`, which measures the offset and stores it, and
+`_timestamp()`, which adds it to every signed request. The CLI calls
+`sync_clock()` before any private request. After the fix all three private
+endpoints succeed on the first attempt.
+
+This is the second defect of the same shape found by running against the real
+account: the code measured something correctly and then did not use the
+measurement. The first was the RSA-only transport that could not sign with the
+HMAC demo key.

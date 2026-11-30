@@ -246,6 +246,32 @@ def make_guard_check(trades, **kwargs):
     return _check
 
 
+def make_position_reader(client, *, category="linear", settle_coin="USDT"):
+    """Build a callable that reads the open-position count from the exchange.
+
+    The count must be re-read each cycle, not captured at session start: a
+    position can open or close outside the runner, and a stale count makes the
+    cap check meaningless in exactly the case it exists to catch.
+
+    A read failure raises rather than returning 0. Returning 0 would be the
+    worst possible default - it reports "no positions" when the truth is
+    unknown, and the cap would then permit a position that may already exist.
+    The runner maps the raise to a `risk_check_error` fault and halts.
+    """
+    if client is None:
+        raise OperateError("a transport is required to read positions")
+
+    def _count():
+        result = client.call(
+            "GET", "/v5/position/list",
+            {"category": category, "settleCoin": settle_coin}, private=True)
+        rows = result.get("result", {}).get("list", [])
+        open_rows = [r for r in rows if Decimal(str(r.get("size") or "0")) > 0]
+        return len(open_rows)
+
+    return _count
+
+
 def make_session_guard(limits, *, equity, risk_frac, trades=(), open_count=0):
     """Build the per-cycle halt check the runner calls before each scan.
 
@@ -294,7 +320,8 @@ def make_session_guard(limits, *, equity, risk_frac, trades=(), open_count=0):
 def build_runner(*, spec_path, pinned_sha256, bars_path, db_path,
                  account, risk_frac, now=None, interval_minutes=15,
                  manifest_path=None, groups=None, alert_sink=None, decided_by="runner",
-                 watch_window=None, limits=None, actual_uid=None):
+                 watch_window=None, limits=None, actual_uid=None,
+                 position_reader=None):
     """Wire a `Runner` to a CSV bar source and the SQLite stores.
 
     Every collaborator is constructed here so a missing one fails at build
@@ -370,7 +397,9 @@ def build_runner(*, spec_path, pinned_sha256, bars_path, db_path,
             if limits is not None else None)
     guard = (make_session_guard(limits, equity=account.equity,
                                 risk_frac=risk_frac,
-                                open_count=len(account.open_positions))
+                                open_count=(position_reader
+                                            if position_reader is not None
+                                            else len(account.open_positions)))
              if limits is not None else None)
 
     sessions = SessionStore(db_path)
@@ -406,7 +435,7 @@ def watch_item_for(spec, *, start_utc, end_utc):
 def run_session(*, spec_path, pinned_sha256, bars_path, db_path, account,
                 risk_frac, cycles=1, now=None, interval_minutes=15,
                 groups=None, alert_sink=None, watch_window=None,
-                limits=None, actual_uid=None):
+                limits=None, actual_uid=None, position_reader=None):
     """Run one complete session: open, scan `cycles` times, close.
 
     Returns the `RunnerReport`. The report's `qualified` flag is the R1
@@ -418,7 +447,7 @@ def run_session(*, spec_path, pinned_sha256, bars_path, db_path, account,
         bars_path=bars_path, db_path=db_path, account=account,
         risk_frac=risk_frac, now=now, interval_minutes=interval_minutes,
         groups=groups, alert_sink=alert_sink, limits=limits,
-        actual_uid=actual_uid)
+        actual_uid=actual_uid, position_reader=position_reader)
 
     started = now()
     if watch_window is None:
