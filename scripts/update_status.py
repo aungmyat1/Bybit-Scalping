@@ -46,7 +46,11 @@ NEXT_ACTION = {
           "entry, stop, target, expiry. An alert is not a ticket.",
     "P6": "Create `src/bybit_ai_exec/report.py`. Reads the journal only; "
           "regenerates identically from the same data.",
-    "P7": "Run 10 consecutive fault-free sessions. A fault resets the count.",
+    "P7": "Fetch BTCUSDT M15 bars, then measure the distribution of "
+          "stop_distance/entry. If the median is below 0.53% no maker-path "
+          "scalp is possible and the timeframe must rise. See "
+          "docs/COST_REALITY.md section 7. Only after that: run 10 "
+          "consecutive fault-free sessions.",
 }
 
 REQUIRED_TABLES = {

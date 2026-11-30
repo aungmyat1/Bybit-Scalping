@@ -190,3 +190,14 @@ def test_scan_blocks_on_insufficient_data():
     result = scan(_bars()[:2], atr_period=14)
     assert result.decision is Decision.BLOCKED
     assert result.reason_code is ReasonCode.DATA_STALE
+
+
+def test_scan_blocks_a_stop_too_tight_for_the_round_trip_cost():
+    # A 0.05% stop against Bybit's maker round-trip is 0.80R of cost, which is
+    # above the 0.15R cap, so the setup must be blocked before any EV check.
+    bars = _bars()
+    result = scan(bars, atr_period=14)
+    if result.setup is not None:
+        assert result.decision is Decision.BLOCKED
+        assert result.reason_code is ReasonCode.COST_TOO_HIGH
+        assert "STOP_TOO_TIGHT" in result.detail

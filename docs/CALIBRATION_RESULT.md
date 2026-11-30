@@ -130,3 +130,42 @@ Next rule from [PLAYBOOK.md](./PLAYBOOK.md) §1: **EMA Trend Pullback + RSI**. I
 The infrastructure is sound. `scan()`, `costs.py`, `session.py`, `alert.py` and `report.py` all work; the calibration exercised the strategy module end to end and produced a clean, reproducible number. **The finding is about the rule, not the system.**
 
 This is exactly what the objective's R3 tier is for: a complete decision-quality record that lets the owner judge whether to keep, change, or retire a setup. The record now says: retire or revise.
+
+## 6. The cost verdict (added after the harness was verified)
+
+The harness and the calibration script now agree exactly (494 setups for the
+opening range fade, 2106 vs 2107 for the EMA pullback). Getting them to agree
+exposed four more bugs, all of which had inflated or deflated earlier numbers:
+
+| # | Bug | Effect |
+|---|---|---|
+| 5 | `evaluate_session` computed ATR over the whole session before locating the sweep | Look-ahead: the tradeability gate read bars that had not happened |
+| 6 | `find_sweep` and `build_setup` hard-coded `OPENING_RANGE_BARS` instead of honouring `range_bars` | The 1/2/4-bar sweep grid was silently testing the same rule three times |
+| 7 | The harness re-fired on a sweep that closed several bars earlier, entering at a stale price | 761 phantom setups |
+| 8 | The harness used a 60-bar warmup while the calibration used 56 | Wilder's ATR is recursive, so the two tools disagreed about tradeability |
+
+After the fixes the verified sweep result is:
+
+| Metric | Value |
+|---|---|
+| Cells | 36 |
+| Best cell | `h08|r4|1.5` |
+| Best expectancy | **+0.1290R** |
+| Median null maximum | +0.3158R |
+| Bootstrap p | 0.9745 |
+| Deflated Sharpe | **39.7%** |
+
+The earlier +0.3571R best cell was an artifact. The corrected best cell is
+below the median of what noise produces.
+
+## 7. The verdict that supersedes the hit rates
+
+Every number above is **gross of costs**. [COST_REALITY.md](./COST_REALITY.md)
+shows that all five rule families produce a stop near 0.05% of price, against a
+Bybit taker round-trip of 0.310% — a cost of **3.10R per trade**. The breakeven
+win rate at a 1R target is 205%.
+
+The rule families are not merely unprofitable. They are **structurally
+impossible** at their stop size, and no entry or target tuning changes that.
+The next measurement is not another rule; it is the stop-size distribution on
+BTCUSDT M15.

@@ -6,10 +6,12 @@ import pytest
 from bybit_ai_exec.costs import (
     CostError,
     check_spread_gate,
+    check_stop_viability,
     cost_in_r,
     evaluate,
     fee_in_r,
     min_gross_move,
+    min_viable_stop,
     net_ev_r,
     round_trip_cost,
     round_trip_fee,
@@ -138,3 +140,48 @@ def test_spread_gate_rejects_zero_stop_distance():
     verdict = check_spread_gate(bid=61490, ask=61500, sl_distance=0)
     assert verdict.allowed is False
     assert verdict.reason == "invalid_sl_distance"
+
+
+def test_min_viable_stop_is_derived_from_the_cost_cap():
+    # cost_R = c/s, so s >= c/cap. With c=0.0031 and cap=0.15 -> 2.067%.
+    assert min_viable_stop(Decimal("0.0031")) == pytest.approx(
+        Decimal("0.020667"), abs=Decimal("0.000001"))
+
+
+def test_min_viable_stop_rejects_a_non_positive_cap():
+    with pytest.raises(CostError):
+        min_viable_stop(Decimal("0.0031"), Decimal("0"))
+
+
+def test_check_stop_viability_rejects_a_tight_stop():
+    # A 0.05% stop against a 0.31% round-trip is 3.1R of cost.
+    verdict = check_stop_viability(Decimal("90000"), Decimal("89955"),
+                                   Decimal("0.0031"))
+    assert not verdict.allowed
+    assert "STOP_TOO_TIGHT" in verdict.reason
+    assert verdict.cost_r == pytest.approx(Decimal("3.1"), abs=Decimal("0.01"))
+
+
+def test_check_stop_viability_accepts_a_wide_stop():
+    # A 2.5% stop against a 0.31% round-trip is 0.124R of cost.
+    verdict = check_stop_viability(Decimal("90000"), Decimal("87750"),
+                                   Decimal("0.0031"))
+    assert verdict.allowed
+    assert verdict.cost_r < Decimal("0.15")
+
+
+def test_check_stop_viability_is_fail_closed_at_the_boundary():
+    # A stop a hair tighter than the required width must be rejected, because
+    # the cost in R is then above the cap.
+    rt = Decimal("0.0031")
+    required = min_viable_stop(rt)
+    entry = Decimal("100")
+    stop = entry * (1 - required * Decimal("0.99"))
+    verdict = check_stop_viability(entry, stop, rt)
+    assert not verdict.allowed
+    assert verdict.cost_r > Decimal("0.15")
+
+
+def test_check_stop_viability_rejects_identical_prices():
+    with pytest.raises(CostError):
+        check_stop_viability(Decimal("100"), Decimal("100"), Decimal("0.0031"))

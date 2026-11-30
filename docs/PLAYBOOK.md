@@ -141,3 +141,68 @@ Source: *"This Liquidity Scalping Strategy Will Transform Your Day Trading"* (Th
 **Purity:** the module imports no network, no transport, no clock. Enforced by [tests/test_import_guard.py](../tests/test_import_guard.py).
 
 **Not yet implemented:** partial at TP1 and breakeven-after-TP1. The source plan calls for scaling out; the objective's one-position rule allows it, but the management layer (P4 follow-up) does not exist yet.
+
+## 10. Hourly Box Sweep & Reclaim — implemented rule set
+
+Source: "My Incredibly Easy Scalping Strategy To Grow Small Accounts FAST",
+System 1. Module: [hourly_box_sweep.py](../src/bybit_ai_exec/strategy/hourly_box_sweep.py).
+
+**Why this family and not the video's System 2:** System 2 is a trendline break
+plus horizontal break plus retest, which is the same mechanism as the EMA
+pullback already measured at -0.119R. System 1 tests a *rolling* previous-hour
+high/low, which needs no session anchor — the structural reason the opening
+range could never be applied to 24/7 crypto.
+
+| Rule | Value |
+|---|---|
+| Box | previous completed hour's high/low |
+| Sweep | last bar pierces an edge by >= 0.10 ATR |
+| Reclaim | same bar closes back inside by >= 0.05 ATR |
+| Stop | beyond the sweep wick, rejected if > 2.0 ATR |
+| Target | 1R (the plan takes 50% at 1R) |
+| Space filter | opposite box edge must be >= 1R away |
+
+**Measured:** 2084 setups, 46.3% at 1R, -0.075R gross. Best sweep cell
+-0.057R, DSR 0.0%. Negative, and see [COST_REALITY.md](./COST_REALITY.md) for
+why the stop size makes it impossible regardless.
+
+## 11. Setups from "I Never Shared This Scalping Trading Strategy Course"
+
+Source: The Secret Mindset. Five setups were offered; two were implemented and
+three were rejected on evidence, not taste.
+
+| Setup | Decision | Reason |
+|---|---|---|
+| 1. Failed New High/Low of the Day | **implemented** | Tests a *daily* level, a different anchor from the hourly box |
+| 2. First pullback after structure shift | rejected | Same mechanism as the EMA pullback, already -0.119R |
+| 3. VWAP bounce with engulfing | **implemented** | VWAP is the only non-swing, non-breakout anchor offered |
+| 4. Fair value gap fill | rejected | Barot (2026) tested ~40,000 FVGs; the edge collapses to break-even once hourly-bar exit look-ahead is removed |
+| 5. BOS + Fibonacci golden zone | rejected | Same mechanism as setup 2 with a different retracement band |
+
+**Failed Daily Level** — [failed_daily_level.py](../src/bybit_ai_exec/strategy/failed_daily_level.py).
+Previous UTC day's high/low; last bar pierces by >= 0.10 ATR and closes back by
+>= 0.05 ATR; a rejection wick of at least half the bar's range is required;
+stop beyond the failed extreme, capped at 2.0 ATR; target the opposite day
+boundary, minimum 1.5R. Measured: 385 setups, 43.6% at 1R, -0.127R.
+
+**VWAP Bounce** — [vwap_bounce.py](../src/bybit_ai_exec/strategy/vwap_bounce.py).
+Session VWAP from UTC midnight using tick volume; an engulfing candle within
+0.5 ATR of VWAP that closes away from it; stop beyond the engulfing candle's
+opposite side, capped at 2.0 ATR; target 1.5R. Measured: 700 setups, 44.7% at
+1R, -0.106R.
+
+**Volume caveat:** the stored bars carry `ticks`, which is tick *count*, not
+traded size. VWAP only needs relative weighting, so this is adequate, but it is
+not true volume and must not be described as such.
+
+## 12. The cost gate that overrides all of the above
+
+`check_stop_viability()` in [costs.py](../src/bybit_ai_exec/costs.py) is a hard,
+fail-closed gate applied after the spread gate and before the EV gate. It
+rejects any setup whose stop is too tight for the round-trip cost to stay under
+15% of risk.
+
+The derived minimum stop is **2.067% of price on the taker path** and **0.533%
+on the maker path**. Every rule family above produces a stop near **0.05%**.
+See [COST_REALITY.md](./COST_REALITY.md). No entry, target or win-rate
+improvement can rescue a rule whose cost exceeds its risk.

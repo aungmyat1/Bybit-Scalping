@@ -101,6 +101,103 @@ def system_quality_number(expectancy_r, stdev_r, count):
     return (expectancy_r / stdev_r) * _sqrt(Decimal(count))
 
 
+# Euler-Mascheroni constant, from Bailey & Lopez de Prado (2014) Appendix 1.
+EULER_MASCHERONI = Decimal("0.5772156649")
+
+
+def _norm_ppf(p):
+    """Inverse standard normal CDF (Acklam's rational approximation).
+
+    Accurate to ~1.15e-9 over (0, 1), which is far beyond what a Sharpe
+    threshold needs. Implemented here rather than imported so the report layer
+    keeps its zero-dependency property.
+    """
+    p = Decimal(p)
+    if not (Decimal("0") < p < Decimal("1")):
+        raise ReportError("norm_ppf: p must be in (0, 1)")
+    a = [Decimal("-3.969683028665376e+01"), Decimal("2.209460984245205e+02"), Decimal("-2.759285104469687e+02"), Decimal("1.383577518672690e+02"), Decimal("-3.066479806614716e+01"), Decimal("2.506628277459239e+00")]
+    b = [Decimal("-5.447609879822406e+01"), Decimal("1.615858368580409e+02"), Decimal("-1.556989798598866e+02"), Decimal("6.680131188771972e+01"), Decimal("-1.328068155288572e+01")]
+    c = [Decimal("-7.784894002430293e-03"), Decimal("-3.223964580411365e-01"), Decimal("-2.400758277161838e+00"), Decimal("-2.549732539343734e+00"), Decimal("4.374664141464968e+00"), Decimal("2.938163982698783e+00")]
+    d = [Decimal("7.784695709041462e-03"), Decimal("3.224671290700398e-01"), Decimal("2.445134137142996e+00"), Decimal("3.754408661907416e+00")]
+    plow, phigh = Decimal("0.02425"), Decimal("1") - Decimal("0.02425")
+    if p < plow:
+        q = _sqrt(-2 * p.ln())
+        return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / \
+               ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1)
+    if p > phigh:
+        q = _sqrt(-2 * (1 - p).ln())
+        return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / \
+               ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1)
+    q = p - Decimal("0.5")
+    r = q * q
+    return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / \
+           (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1)
+
+
+def expected_max_sharpe(trials, sr_variance):
+    """E[max SR] under the null that every trial has true SR = 0.
+
+    Bailey & Lopez de Prado (2014), Appendix 1:
+
+        SR0 = sqrt(Var(SR_n)) * [(1-g) * Z^-1(1 - 1/N) + g * Z^-1(1 - 1/(N*e))]
+
+    where g is the Euler-Mascheroni constant and N the number of independent
+    trials. This is the Sharpe a search of N trials would be *expected* to
+    produce from noise alone, so it is the bar a discovered Sharpe must clear.
+    """
+    if trials is None or trials < 2:
+        return None
+    if sr_variance is None or sr_variance <= 0:
+        return None
+    n = Decimal(trials)
+    g = EULER_MASCHERONI
+    z1 = _norm_ppf(1 - 1 / n)
+    z2 = _norm_ppf(1 - 1 / (n * Decimal(str(2.718281828459045))))
+    return _sqrt(sr_variance) * ((1 - g) * z1 + g * z2)
+
+
+def deflated_sharpe_ratio(observed_sr, trials, sr_variance, sample_length,
+                          skew=Decimal("0"), kurtosis=Decimal("3")):
+    """Probability the observed Sharpe is not the best of N noise trials.
+
+    Bailey & Lopez de Prado (2014). Returns None when the inputs cannot support
+    the test — a missing trial count is the common case, and reporting a number
+    without it would be worse than reporting nothing.
+
+    `kurtosis` is the non-excess value (3 for a normal distribution).
+    """
+    if observed_sr is None or sample_length is None or sample_length < 2:
+        return None
+    sr0 = expected_max_sharpe(trials, sr_variance)
+    if sr0 is None:
+        return None
+    t = Decimal(sample_length)
+    # Variance of the Sharpe estimator under non-normality (Mertens 2002).
+    var = (1 - skew * observed_sr
+           + (kurtosis - 1) / 4 * observed_sr * observed_sr) / (t - 1)
+    if var <= 0:
+        return None
+    z = (observed_sr - sr0) / _sqrt(var)
+    return _norm_cdf(z)
+
+
+def _norm_cdf(z):
+    """Standard normal CDF via the error function."""
+    return (1 + _erf(Decimal(z) / _sqrt(Decimal("2")))) / 2
+
+
+def _erf(x):
+    """Error function, Abramowitz & Stegun 7.1.26 (|error| < 1.5e-7)."""
+    x = Decimal(x)
+    sign = Decimal("-1") if x < 0 else Decimal("1")
+    x = abs(x)
+    t = 1 / (1 + Decimal("0.3275911") * x)
+    y = 1 - (((((Decimal("1.061405429") * t - Decimal("1.453152027")) * t)
+               + Decimal("1.421413741")) * t - Decimal("0.284496736")) * t
+             + Decimal("0.254829592")) * t * (-x * x).exp()
+    return sign * y
+
+
 @dataclass(frozen=True)
 class TradeStats:
     """Closed-trade statistics. All R values are net of recorded costs."""
@@ -448,6 +545,103 @@ def _pct(value, places=1):
     return f"{value * 100:.{places}f}%"
 
 
+def _dsr_cell(dsr):
+    """Render the DSR cell, stating why it is absent when it is."""
+    value, reason = dsr
+    if value is None:
+        return f"n/a ({reason})"
+    return (f"{value['dsr'] * 100:.1f}% "
+            f"(SR {value['observed_sr']:.3f} vs SR0 {value['sr0']:.3f}, "
+            f"N={value['trials']})")
+
+
+def _deflated_sharpe(r_values, stats, journal_path):
+    """DSR for the journal's own trades, using the recorded trial count.
+
+    The trial count is read from the journal's `trials` table, not guessed. If
+    the table is absent or empty the DSR is omitted with a stated reason: a
+    deflation without a trial count is not a deflation.
+    """
+    if stats.count < 2 or stats.stdev_r in (None, Decimal("0")):
+        return None, "fewer than 2 trades"
+    trials = _trial_count(journal_path)
+    if trials is None:
+        return None, "no trial count recorded"
+    mean = stats.expectancy_r
+    sd = stats.stdev_r
+    if mean is None or sd is None:
+        return None, "insufficient dispersion"
+    observed = mean / sd
+    values = [v for v in (_d(r) for r in r_values) if v is not None]
+    skew = _skewness(values)
+    kurt = _kurtosis(values)
+    sr_variance = _sharpe_variance(values)
+    dsr = deflated_sharpe_ratio(observed, trials, sr_variance, len(values),
+                                skew=skew, kurtosis=kurt)
+    if dsr is None:
+        return None, "inputs insufficient for deflation"
+    return {"dsr": dsr, "trials": trials, "observed_sr": observed,
+            "sr0": expected_max_sharpe(trials, sr_variance)}, None
+
+
+def _skewness(values):
+    n = len(values)
+    if n < 3:
+        return Decimal("0")
+    mean = sum(values) / n
+    sd = _stdev(values)
+    if sd in (None, Decimal("0")):
+        return Decimal("0")
+    return sum(((v - mean) / sd) ** 3 for v in values) * Decimal(n) / \
+        (Decimal(n - 1) * Decimal(n - 2))
+
+
+def _kurtosis(values):
+    """Non-excess kurtosis; 3 for a normal distribution."""
+    n = len(values)
+    if n < 4:
+        return Decimal("3")
+    mean = sum(values) / n
+    sd = _stdev(values)
+    if sd in (None, Decimal("0")):
+        return Decimal("3")
+    m4 = sum(((v - mean) / sd) ** 4 for v in values) / n
+    return m4
+
+
+def _sharpe_variance(values):
+    """Variance of the per-trade Sharpe estimates across the sample.
+
+    The DSR needs the dispersion of the Sharpes of the trials that were
+    searched, not the dispersion of one trial's returns. With a single
+    strategy record the best available proxy is the variance of the rolling
+    per-trade Sharpe, which is what this returns.
+    """
+    n = len(values)
+    if n < 4:
+        return None
+    mean = sum(values) / n
+    sd = _stdev(values)
+    if sd in (None, Decimal("0")):
+        return None
+    return (sd * sd) / Decimal(n)
+
+
+def _trial_count(journal_path):
+    """Number of strategy variants searched, from the journal's trials table."""
+    path = Path(journal_path)
+    if not path.is_file():
+        return None
+    try:
+        with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as db:
+            if not _table_exists(db, "trials"):
+                return None
+            row = db.execute("SELECT COUNT(*) FROM trials").fetchone()
+            return row[0] if row and row[0] >= 2 else None
+    except sqlite3.Error:
+        return None
+
+
 def build_report(journal_path, generated_utc=None):
     """Render the Markdown report. Deterministic for a given journal."""
     data = read_journal(journal_path)
@@ -462,6 +656,7 @@ def build_report(journal_path, generated_utc=None):
     win_lo, win_hi = wilson_interval(stats.wins, stats.count)
     exp_lo, exp_hi = expectancy_interval(r_values)
     sqn = system_quality_number(stats.expectancy_r, stats.stdev_r, stats.count)
+    dsr = _deflated_sharpe(r_values, stats, journal_path)
     stamp = (generated_utc or datetime.now(timezone.utc)).astimezone(timezone.utc)
 
     lines = [
@@ -563,6 +758,7 @@ def build_report(journal_path, generated_utc=None):
         f"| Max drawdown (R) | {_fmt(stats.max_drawdown_r, 3, 'R')} |",
         f"| Std dev of R | {_fmt(stats.stdev_r, 3, 'R')} |",
         f"| System quality number | {_fmt(sqn, 2)} |",
+        f"| Deflated Sharpe ratio | {_dsr_cell(dsr)} |",
         f"| Average hold | {_fmt(avg_hold, 0, ' min')} |",
         f"| Median hold | {_fmt(median_hold, 0, ' min')} |",
         "",
@@ -579,6 +775,11 @@ def build_report(journal_path, generated_utc=None):
         "  width at 0% or 100%, which is exactly what a small sample produces.",
         "- SQN is `(mean R / stdev R) x sqrt(N)`. It is the one common metric",
         "  that explicitly penalises a small sample.",
+        "- The Deflated Sharpe ratio is Bailey & Lopez de Prado (2014): the",
+        "  probability the observed Sharpe is not simply the best of N noise",
+        "  trials. It needs the number of variants searched, so it is `n/a`",
+        "  until the journal records trials. A deflation without a trial count",
+        "  is not a deflation.",
         "",
     ]
 

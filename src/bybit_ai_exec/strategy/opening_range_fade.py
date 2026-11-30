@@ -16,7 +16,13 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
-from ..costs import CostError, check_spread_gate, evaluate
+from ..costs import (
+    CostError,
+    check_spread_gate,
+    check_stop_viability,
+    evaluate,
+    round_trip_cost,
+)
 from ..scan import Decision, ReasonCode
 
 # Defaults from the source plan. Every one is a parameter, none is magic.
@@ -172,7 +178,7 @@ def range_is_tradeable(rng, atr_value,
     return True, f"range_to_atr={ratio:.3f}"
 
 
-def find_sweep(bars, rng, max_bars=REVERSAL_MAX_BARS):
+def find_sweep(bars, rng, max_bars=REVERSAL_MAX_BARS, range_bars=OPENING_RANGE_BARS):
     """Step 4-5: a bar that pierces the range and closes back inside it.
 
     Returns (side, sweep_extreme, bars_after_range, index) or None.
@@ -182,22 +188,25 @@ def find_sweep(bars, rng, max_bars=REVERSAL_MAX_BARS):
     fade is the mirror.
     """
     bars = list(bars)
-    if len(bars) <= OPENING_RANGE_BARS:
+    if len(bars) <= range_bars:
         return None
-    tail = bars[OPENING_RANGE_BARS:OPENING_RANGE_BARS + max_bars]
+    tail = bars[range_bars:range_bars + max_bars]
+    # Earliest first: a live runner acts on the first sweep it sees, and cannot
+    # know that a later one is coming. Scanning backwards would pick the most
+    # recent sweep in the window, which is look-ahead.
     for offset, bar in enumerate(tail):
         if bar.low < rng.low and bar.close > rng.low:
-            return "Buy", bar.low, offset + 1, OPENING_RANGE_BARS + offset
+            return "Buy", bar.low, offset + 1, range_bars + offset
         if bar.high > rng.high and bar.close < rng.high:
-            return "Sell", bar.high, offset + 1, OPENING_RANGE_BARS + offset
+            return "Sell", bar.high, offset + 1, range_bars + offset
     return None
 
 
-def build_setup(bars, rng, sweep, min_rr=MIN_RR):
+def build_setup(bars, rng, sweep, min_rr=MIN_RR, range_bars=OPENING_RANGE_BARS):
     """Step 6: stop beyond the sweep extreme, target 2R, reject a wide stop."""
     side, extreme, bars_to_reversal, _ = sweep
     bars = list(bars)
-    entry = bars[OPENING_RANGE_BARS + bars_to_reversal - 1].close
+    entry = bars[range_bars + bars_to_reversal - 1].close
     if side == "Buy":
         stop = extreme
         risk = entry - stop
@@ -220,31 +229,38 @@ def build_setup(bars, rng, sweep, min_rr=MIN_RR):
 
 def scan(bars, *, bid=None, ask=None, win_prob=None, atr_period=14,
          range_bars=OPENING_RANGE_BARS, max_bars=REVERSAL_MAX_BARS,
-         min_rr=MIN_RR, min_ratio=MIN_RANGE_TO_ATR, max_ratio=MAX_RANGE_TO_ATR):
+         min_rr=MIN_RR, min_ratio=MIN_RANGE_TO_ATR, max_ratio=MAX_RANGE_TO_ATR,
+         atr_value=None):
     """Run the full rule set over one session's bars.
 
     Returns a ScanResult carrying the same Decision/ReasonCode vocabulary the
     scan layer records, so a strategy verdict is journaled without translation.
+
+    `atr_value` lets a caller that holds more history than the session supply
+    the ATR it computed over that history. A live runner has the warmup bars, so
+    its ATR is not the session-only ATR; passing it in keeps the rule identical
+    between live and calibration.
     """
     bars = list(bars)
-    if len(bars) < range_bars + 2:
+    if len(bars) < range_bars + 1:
         return ScanResult(Decision.BLOCKED, ReasonCode.DATA_STALE,
                           "not enough closed bars")
 
     rng = opening_range(bars, range_bars)
-    atr_value = atr(bars, atr_period)
+    if atr_value is None:
+        atr_value = atr(bars, atr_period)
     ok, why = range_is_tradeable(rng, atr_value, min_ratio, max_ratio)
     if not ok:
-        code = (ReasonCode.DATA_STALE if why == "insufficient_data"
-                else ReasonCode.NO_SETUP)
-        return ScanResult(Decision.NO_SETUP, code, why)
+        if why == "insufficient_data":
+            return ScanResult(Decision.BLOCKED, ReasonCode.DATA_STALE, why)
+        return ScanResult(Decision.NO_SETUP, ReasonCode.NO_SETUP, why)
 
-    sweep = find_sweep(bars, rng, max_bars)
+    sweep = find_sweep(bars, rng, max_bars, range_bars)
     if sweep is None:
         return ScanResult(Decision.NO_SETUP, ReasonCode.NO_SETUP,
                           "no sweep of the opening range")
 
-    setup, why = build_setup(bars, rng, sweep, min_rr)
+    setup, why = build_setup(bars, rng, sweep, min_rr, range_bars)
     if setup is None:
         return ScanResult(Decision.NO_SETUP, ReasonCode.NO_SETUP, why)
 
@@ -253,6 +269,16 @@ def scan(bars, *, bid=None, ask=None, win_prob=None, atr_period=14,
         if not spread.allowed:
             return ScanResult(Decision.BLOCKED, ReasonCode.SPREAD_TOO_WIDE,
                               f"{spread.reason} ({spread.spread_pct_of_sl:.1f}% of SL)")
+
+    # The stop must be wide enough for the round-trip cost to be a minority of
+    # risk. This is checked before the EV gate because a stop that is too tight
+    # makes the EV gate meaningless: the cost alone exceeds the risk.
+    viability = check_stop_viability(setup.entry, setup.stop,
+                                     round_trip_cost(entry_is_maker=True,
+                                                     exit_is_maker=True))
+    if not viability.allowed:
+        return ScanResult(Decision.BLOCKED, ReasonCode.COST_TOO_HIGH,
+                          viability.reason)
 
     if win_prob is not None:
         try:

@@ -9,7 +9,9 @@ from bybit_ai_exec.journal import Journal
 from bybit_ai_exec.report import (
     MIN_MEANINGFUL_TRADES,
     build_report,
+    deflated_sharpe_ratio,
     expectancy_interval,
+    expected_max_sharpe,
     read_journal,
     system_quality_number,
     trade_stats,
@@ -250,3 +252,44 @@ def test_write_report_creates_the_file(tmp_path):
     write_report(path, out, generated_utc=NOW)
     assert out.is_file()
     assert "Decision-quality report" in out.read_text(encoding="utf-8")
+
+
+def test_expected_max_sharpe_matches_the_paper():
+    # Bailey & Lopez de Prado (2014) Exhibit 1: N=1000, sigma=1 -> ~3.26.
+    assert expected_max_sharpe(1000, Decimal("1")) == pytest.approx(
+        Decimal("3.2551"), abs=Decimal("0.001"))
+
+
+def test_expected_max_sharpe_rises_with_trials():
+    small = expected_max_sharpe(10, Decimal("1"))
+    large = expected_max_sharpe(1000, Decimal("1"))
+    assert large > small
+
+
+def test_expected_max_sharpe_needs_two_trials():
+    assert expected_max_sharpe(1, Decimal("1")) is None
+    assert expected_max_sharpe(100, None) is None
+    assert expected_max_sharpe(100, Decimal("0")) is None
+
+
+def test_deflated_sharpe_falls_as_trials_grow():
+    # The same observed Sharpe is less impressive the more variants were tried.
+    few = deflated_sharpe_ratio(Decimal("0.10"), 5, Decimal("0.0004"), 500)
+    many = deflated_sharpe_ratio(Decimal("0.10"), 500, Decimal("0.0004"), 500)
+    assert few > many
+
+
+def test_deflated_sharpe_is_none_without_a_trial_count():
+    assert deflated_sharpe_ratio(Decimal("0.10"), None, Decimal("0.0004"), 500) is None
+    assert deflated_sharpe_ratio(Decimal("0.10"), 1, Decimal("0.0004"), 500) is None
+
+
+def test_deflated_sharpe_is_none_without_a_sample():
+    assert deflated_sharpe_ratio(Decimal("0.10"), 10, Decimal("0.0004"), 1) is None
+
+
+def test_deflated_sharpe_rejects_a_sharpe_below_the_noise_bar():
+    # A Sharpe far below SR0 cannot be distinguished from the best of N noise
+    # trials, so the probability must be low.
+    value = deflated_sharpe_ratio(Decimal("0.01"), 1000, Decimal("0.01"), 500)
+    assert value < Decimal("0.5")

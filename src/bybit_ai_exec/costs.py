@@ -145,6 +145,66 @@ def min_gross_move(round_trip, multiple=MIN_GROSS_MULTIPLE):
     return rt * mult
 
 
+def min_viable_stop(round_trip, max_cost_r=MAX_FEE_R):
+    """Smallest stop distance, as a fraction of price, that can clear costs.
+
+    Derived, not chosen. If the round-trip cost is `c` of notional and the stop
+    is `s` of notional, the cost in R is `c / s`. Requiring that to stay at or
+    below `max_cost_r` gives `s >= c / max_cost_r`.
+
+    This is the number that decides whether a rule family is tradeable at all.
+    A rule whose stops are tighter than this cannot be rescued by a better
+    entry, a better target, or a higher win rate: the cost is charged per trade
+    and is larger than the risk.
+    """
+    rt = _d(round_trip, "round_trip")
+    cap = _d(max_cost_r, "max_cost_r")
+    if rt < 0:
+        raise CostError("round_trip must be non-negative")
+    if cap <= 0:
+        raise CostError("max_cost_r must be positive")
+    return rt / cap
+
+
+@dataclass(frozen=True)
+class StopVerdict:
+    """Whether a stop is wide enough for the cost to be a minority of risk."""
+
+    allowed: bool
+    stop_frac: Decimal
+    required_frac: Decimal
+    cost_r: Decimal
+    reason: str
+
+
+def check_stop_viability(entry, stop, round_trip, max_cost_r=MAX_FEE_R):
+    """Reject a setup whose stop is too tight for the round-trip cost.
+
+    Fail-closed: a stop at or below the required width is rejected, because the
+    cost in R is then at or above the cap.
+    """
+    entry_d = _d(entry, "entry")
+    stop_d = _d(stop, "stop")
+    if entry_d <= 0 or stop_d <= 0:
+        raise CostError("entry and stop must be positive")
+    stop_dist = abs(entry_d - stop_d)
+    if stop_dist == 0:
+        raise CostError("entry and stop must differ")
+    stop_frac = stop_dist / entry_d
+    required = min_viable_stop(round_trip, max_cost_r)
+    cost_r = cost_in_r(entry_d, stop_d, round_trip)
+    # Compare the cost directly rather than the derived width: the width is a
+    # rounded quotient, so a boundary case can land a digit either side.
+    if cost_r >= _d(max_cost_r, "max_cost_r"):
+        return StopVerdict(
+            False, stop_frac, required, cost_r,
+            f"STOP_TOO_TIGHT: stop {stop_frac * 100:.3f}% of price, "
+            f"needs {required * 100:.3f}% for cost to stay under "
+            f"{max_cost_r}R (cost is {cost_r:.2f}R)")
+    return StopVerdict(True, stop_frac, required, cost_r,
+                       f"stop {stop_frac * 100:.3f}% of price, cost {cost_r:.3f}R")
+
+
 @dataclass(frozen=True)
 class SpreadVerdict:
     allowed: bool

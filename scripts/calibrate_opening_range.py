@@ -53,7 +53,12 @@ TARGETS = (Decimal("1"), Decimal("1.5"), Decimal("2"), Decimal("3"))
 
 
 def load_bars(path):
-    """Read one CSV into chronological Bar objects. Skips malformed rows."""
+    """Read one CSV into chronological Bar objects. Skips malformed rows.
+
+    The `ticks` column is attached as `volume` when present. It is tick count,
+    not traded size, so it is a proxy for activity rather than true volume —
+    which is enough for VWAP, since VWAP only needs relative weighting.
+    """
     bars = []
     with open(path, newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
@@ -61,13 +66,17 @@ def load_bars(path):
                 stamp = datetime.fromisoformat(
                     row["bar_open_utc_candidate"].replace("Z", "+00:00")
                 ).astimezone(timezone.utc)
-                bars.append(Bar(
+                bar = Bar(
                     stamp,
                     Decimal(row["open_bid"]),
                     Decimal(row["high_bid"]),
                     Decimal(row["low_bid"]),
                     Decimal(row["close_bid"]),
-                ))
+                )
+                ticks = row.get("ticks")
+                if ticks not in (None, ""):
+                    object.__setattr__(bar, "volume", Decimal(ticks))
+                bars.append(bar)
             except (KeyError, ValueError, ArithmeticError):
                 continue
     bars.sort(key=lambda b: b.open_utc)
@@ -108,15 +117,19 @@ def evaluate_session(bars, warmup, target_r=MIN_RR, range_bars=RANGE_BARS,
     """
     if len(bars) < range_bars + 2:
         return "skip", "too_few_bars", None
-    context = warmup + bars
-    atr_value = atr(context, ATR_PERIOD)
     rng = opening_range(bars, range_bars)
-    ok, why = range_is_tradeable(rng, atr_value)
-    if not ok:
-        return "skip", why, None
     sweep = find_sweep(bars, rng, max_bars)
     if sweep is None:
         return "skip", "no_sweep", None
+    # ATR must be point-in-time: computed from the warmup plus the bars up to and
+    # including the sweep bar. Computing it over the whole session would let the
+    # tradeability gate read bars that had not happened when the decision was
+    # made, which is look-ahead.
+    decided_at = range_bars + sweep[2]
+    atr_value = atr(warmup + bars[:decided_at], ATR_PERIOD)
+    ok, why = range_is_tradeable(rng, atr_value)
+    if not ok:
+        return "skip", why, None
     setup, why = build_setup(bars, rng, sweep, target_r)
     if setup is None:
         return "skip", why, None
