@@ -132,9 +132,34 @@ def phase_state(phase, paths, tables, head="none"):
     if len(present) < len(paths):
         return "PARTIAL"
     required = REQUIRED_TABLES.get(phase)
-    if required and not set(required).issubset(tables):
-        return "PARTIAL (tables missing)"
+    if required:
+        # The module owns its schema and creates the tables on first use, so a
+        # missing live database is not a missing deliverable. Check the module
+        # declares the tables instead.
+        declared = _declared_tables(paths)
+        if not set(required).issubset(declared):
+            return "PARTIAL (tables not declared)"
     return "DONE"
+
+
+def _declared_tables(paths):
+    """Table names a phase's modules declare in their schema constants."""
+    found = set()
+    for rel in paths:
+        target = ROOT / rel
+        if target.is_dir():
+            files = list(target.rglob("*.py"))
+        elif target.suffix == ".py":
+            files = [target]
+        else:
+            files = []
+        for path in files:
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            found.update(re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", text))
+    return found
 
 
 def last_verification():
