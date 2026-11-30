@@ -1,0 +1,159 @@
+"""Decision-quality report tests."""
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+import pytest
+
+from bybit_ai_exec.alert import AlertLog
+from bybit_ai_exec.journal import Journal
+from bybit_ai_exec.report import (
+    MIN_MEANINGFUL_TRADES,
+    build_report,
+    read_journal,
+    trade_stats,
+    write_report,
+)
+from bybit_ai_exec.scan import Decision, DecisionRecord, ReasonCode, ScanStore
+from bybit_ai_exec.session import Session, SessionStore, WatchItem, window_utc
+
+UTC = timezone.utc
+NOW = datetime(2026, 11, 30, 13, 30, tzinfo=UTC)
+
+
+def test_trade_stats_on_empty_input():
+    stats = trade_stats([])
+    assert stats.count == 0
+    assert stats.expectancy_r is None
+    assert stats.profit_factor is None
+    assert stats.provisional is True
+
+
+def test_trade_stats_basic_ratios():
+    stats = trade_stats([Decimal("2"), Decimal("-1"), Decimal("2"), Decimal("-1")])
+    assert stats.count == 4
+    assert stats.wins == 2
+    assert stats.losses == 2
+    assert stats.win_rate == Decimal("0.5")
+    assert stats.expectancy_r == Decimal("0.5")
+    assert stats.profit_factor == Decimal("2")
+    assert stats.total_r == Decimal("2")
+
+
+def test_profit_factor_is_none_without_losses():
+    # Reporting infinity would misstate the sample.
+    stats = trade_stats([Decimal("1"), Decimal("2")])
+    assert stats.profit_factor is None
+
+
+def test_max_drawdown_is_peak_to_trough_on_cumulative_r():
+    # Cumulative: 2, 1, 3, 1 -> peak 3, trough 1 -> drawdown 2.
+    stats = trade_stats([Decimal("2"), Decimal("-1"), Decimal("2"), Decimal("-2")])
+    assert stats.max_drawdown_r == Decimal("2")
+
+
+def test_largest_win_and_loss():
+    stats = trade_stats([Decimal("3"), Decimal("-2"), Decimal("1")])
+    assert stats.largest_win_r == Decimal("3")
+    assert stats.largest_loss_r == Decimal("-2")
+
+
+def test_stats_are_provisional_below_the_threshold():
+    stats = trade_stats([Decimal("1")] * (MIN_MEANINGFUL_TRADES - 1))
+    assert stats.provisional is True
+    stats = trade_stats([Decimal("1")] * MIN_MEANINGFUL_TRADES)
+    assert stats.provisional is False
+
+
+def test_stdev_needs_two_values():
+    assert trade_stats([Decimal("1")]).stdev_r is None
+    assert trade_stats([Decimal("1"), Decimal("3")]).stdev_r is not None
+
+
+def test_read_journal_on_missing_file(tmp_path):
+    data = read_journal(tmp_path / "absent.db")
+    assert data["trades"] == []
+    assert data["decisions"] == []
+
+
+def _seed(tmp_path):
+    path = tmp_path / "t.db"
+    journal = Journal(path)
+    for pnl, risk in ((200, 100), (-100, 100), (150, 100)):
+        trade_id = journal.open_trade(
+            symbol="BTCUSDT", category="linear", side="Buy", qty="0.01",
+            entry="100", stop="99", target="102", risk_usd=risk,
+        )
+        journal.close_trade(trade_id, exit="101", pnl_usd=pnl)
+
+    sessions = SessionStore(path)
+    start, end = window_utc(NOW, 13, 17)
+    item = WatchItem("BTCUSDT", "linear", "ORF", start, end, "M5")
+    for i in range(2):
+        sid = f"sess-{i}"
+        s = Session(sid, NOW + timedelta(days=i), "bybit", "ai-sub",
+                    watch_items=(item,))
+        sessions.open_session(s)
+        sessions.close_session(sid, NOW + timedelta(days=i, hours=1))
+
+    scan = ScanStore(path)
+    scan.record_cycle([
+        DecisionRecord("sess-0", "BTCUSDT", "linear", "ORF", NOW,
+                       Decision.TICKET, ReasonCode.SETUP_FOUND, "scan-v1"),
+        DecisionRecord("sess-0", "ETHUSDT", "linear", "ORF", NOW,
+                       Decision.NO_SETUP, ReasonCode.NO_SETUP, "scan-v1"),
+        DecisionRecord("sess-0", "XRPUSDT", "linear", "ORF", NOW,
+                       Decision.BLOCKED, ReasonCode.SPREAD_TOO_WIDE, "scan-v1"),
+    ])
+    AlertLog(path)
+    return path
+
+
+def test_report_contains_every_section(tmp_path):
+    path = _seed(tmp_path)
+    text = build_report(path, generated_utc=NOW)
+    for heading in ("Operational record", "Decision record",
+                    "Closed-trade statistics", "What this report cannot tell you",
+                    "Reproducibility"):
+        assert heading in text
+
+
+def test_report_counts_decisions_by_reason(tmp_path):
+    path = _seed(tmp_path)
+    text = build_report(path, generated_utc=NOW)
+    assert "`SPREAD_TOO_WIDE`" in text
+    assert "`NO_SETUP`" in text
+    assert "`SETUP_FOUND`" in text
+
+
+def test_report_shows_the_fault_free_streak(tmp_path):
+    path = _seed(tmp_path)
+    text = build_report(path, generated_utc=NOW)
+    assert "2 / 10" in text
+
+
+def test_report_is_deterministic(tmp_path):
+    path = _seed(tmp_path)
+    first = build_report(path, generated_utc=NOW)
+    second = build_report(path, generated_utc=NOW)
+    assert first == second
+
+
+def test_report_marks_a_small_sample_provisional(tmp_path):
+    path = _seed(tmp_path)
+    text = build_report(path, generated_utc=NOW)
+    assert "Provisional" in text
+
+
+def test_report_never_claims_profit(tmp_path):
+    path = _seed(tmp_path)
+    text = build_report(path, generated_utc=NOW)
+    assert "does not claim profit" in text
+    assert "has an edge" in text
+
+
+def test_write_report_creates_the_file(tmp_path):
+    path = _seed(tmp_path)
+    out = tmp_path / "report.md"
+    write_report(path, out, generated_utc=NOW)
+    assert out.is_file()
+    assert "Decision-quality report" in out.read_text(encoding="utf-8")
