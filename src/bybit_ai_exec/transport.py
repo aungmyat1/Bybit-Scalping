@@ -6,7 +6,7 @@ worst failure this project could have, so the unsafe value has to be asked for
 explicitly rather than inherited by omission.
 """
 from __future__ import annotations
-import importlib.util, json, os, random, re, time
+import importlib.util, hmac, json, os, random, re, time
 import hashlib
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -73,20 +73,84 @@ def _signer():
     mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
     return mod
 
+
+def hmac_signature(secret, timestamp, api_key, recv_window, param_str):
+    """Bybit V5 HMAC-SHA256 signature.
+
+    The signed string is `timestamp + api_key + recv_window + param_str`, and
+    the result is the hex digest. This is the scheme Bybit Demo Trading keys
+    use; RSA keys use `X-BAPI-SIGN-TYPE: 2` instead.
+
+    Kept as a module function so it can be tested against a known vector
+    without constructing a transport.
+    """
+    if not secret:
+        raise RuntimeError("an HMAC secret is required for HMAC signing")
+    payload = f"{timestamp}{api_key}{recv_window}{param_str}".encode()
+    return hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
+
+
+def resolve_auth(env=None):
+    """Decide which signing scheme the configured credentials imply.
+
+    Returns `("rsa", private_key_path)` or `("hmac", secret)`. The choice is
+    driven by which credential is present, not by a separate switch, because a
+    switch that disagrees with the credential is a failure mode with no upside.
+
+    Raises when both or neither are configured: an ambiguous configuration must
+    not silently pick one.
+    """
+    env = os.environ if env is None else env
+    secret = str(env.get("BYBIT_API_SECRET", "")).strip()
+    key_path = str(env.get("BYBIT_API_PRIVATE_KEY_PATH", "")).strip()
+    if secret and key_path:
+        raise RuntimeError(
+            "both BYBIT_API_SECRET and BYBIT_API_PRIVATE_KEY_PATH are set; "
+            "configure exactly one signing scheme")
+    if secret:
+        return "hmac", secret
+    if key_path:
+        return "rsa", key_path
+    raise RuntimeError(
+        "no signing credential: set BYBIT_API_SECRET (HMAC) or "
+        "BYBIT_API_PRIVATE_KEY_PATH (RSA)")
+
 class BybitTransport:
     def __init__(self, api_key=None, private_key_path=None, recv_window=None, timeout=15,
                  opener=None, clock=time.time, sleep=time.sleep, random_uniform=random.uniform,
-                 base_url=None):
+                 base_url=None, api_secret=None, auth=None):
         self.api_key = api_key or os.getenv("BYBIT_API_KEY", "")
-        self.private_key_path = private_key_path or os.getenv("BYBIT_API_PRIVATE_KEY_PATH", "")
-        if not self.api_key or not self.private_key_path: raise RuntimeError("BYBIT_API_KEY and BYBIT_API_PRIVATE_KEY_PATH are required")
+        if not self.api_key: raise RuntimeError("BYBIT_API_KEY is required")
         self.base_url = base_url or resolve_base_url()
         assert_demo_isolation(self.base_url, self.api_key)
+        # The signing scheme follows the credential that is present. An
+        # explicit `auth` overrides it, which is what the tests use.
+        if auth is None:
+            if api_secret is not None or private_key_path is not None:
+                if api_secret is not None:
+                    auth = ("hmac", api_secret)
+                else:
+                    auth = ("rsa", private_key_path)
+            else:
+                auth = resolve_auth()
+        self.auth_kind, self.auth_material = auth
+        if self.auth_kind not in ("hmac", "rsa"):
+            raise RuntimeError(f"unknown auth kind: {self.auth_kind!r}")
+        self.private_key_path = self.auth_material if self.auth_kind == "rsa" else ""
         self.recv_window = int(recv_window or os.getenv("BYBIT_RECV_WINDOW", "5000"))
         self.timeout, self.opener, self.clock, self.sleep = timeout, opener or urlopen, clock, sleep
         self.random_uniform = random_uniform
         self._last_call, self._rate_errors, self._lock = 0.0, 0, Lock()
-        self.signer = _signer()
+        self.signer = _signer() if self.auth_kind == "rsa" else None
+
+    def _sign(self, timestamp, param_str):
+        """Sign one request with whichever scheme the credentials imply."""
+        if self.auth_kind == "hmac":
+            return hmac_signature(self.auth_material, timestamp, self.api_key,
+                                  str(self.recv_window), param_str), "2"
+        return (self.signer.sign_request(timestamp, self.api_key,
+                                         str(self.recv_window), param_str,
+                                         self.private_key_path), "2")
 
     @staticmethod
     def param_string(method, params=None):
@@ -117,9 +181,9 @@ class BybitTransport:
             headers = {"Content-Type":"application/json", "User-Agent":USER_AGENT}
             if private:
                 timestamp = str(int(self.clock()*1000))
-                signature = self.signer.sign_request(timestamp,self.api_key,str(self.recv_window),param_str,self.private_key_path)
+                signature, sign_type = self._sign(timestamp, param_str)
                 headers.update({"X-BAPI-API-KEY":self.api_key,"X-BAPI-TIMESTAMP":timestamp,"X-BAPI-SIGN":signature,
-                                "X-BAPI-RECV-WINDOW":str(self.recv_window),"X-BAPI-SIGN-TYPE":"2"})
+                                "X-BAPI-RECV-WINDOW":str(self.recv_window),"X-BAPI-SIGN-TYPE":sign_type})
             url = self.base_url + path; data = None
             if method == "GET":
                 if param_str: url += "?" + param_str

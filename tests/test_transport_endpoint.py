@@ -1,8 +1,13 @@
-"""Tests for endpoint isolation.
+"""Tests for endpoint isolation and signing-scheme selection.
 
 The failure this prevents is the worst one available to this project: a
 verification run that silently reaches mainnet. The default must be demo, and
 an unrecognised value must raise rather than fall back.
+
+The second failure is subtler and was found by running the checklist against
+the real demo account: the transport only spoke RSA, while the demo key is
+HMAC. Every private call returned 10004 "Error sign". The scheme now follows
+the credential that is present.
 """
 import pytest
 
@@ -11,6 +16,8 @@ from bybit_ai_exec.transport import (
     MAINNET_URL,
     EndpointError,
     assert_demo_isolation,
+    hmac_signature,
+    resolve_auth,
     resolve_base_url,
 )
 
@@ -48,3 +55,43 @@ def test_a_demo_key_against_demo_is_allowed():
 
 def test_a_live_key_against_mainnet_is_allowed():
     assert assert_demo_isolation(MAINNET_URL, "live-abc123")
+
+
+# -- signing scheme -------------------------------------------------------
+
+
+def test_an_hmac_secret_selects_hmac():
+    assert resolve_auth({"BYBIT_API_SECRET": "s3cret"}) == ("hmac", "s3cret")
+
+
+def test_a_private_key_path_selects_rsa():
+    assert resolve_auth({"BYBIT_API_PRIVATE_KEY_PATH": "/k.pem"}) == (
+        "rsa", "/k.pem")
+
+
+def test_both_credentials_raise_rather_than_picking_one():
+    # An ambiguous configuration must not silently choose a scheme.
+    with pytest.raises(RuntimeError, match="exactly one signing scheme"):
+        resolve_auth({"BYBIT_API_SECRET": "s", "BYBIT_API_PRIVATE_KEY_PATH": "/k"})
+
+
+def test_no_credential_raises():
+    with pytest.raises(RuntimeError, match="no signing credential"):
+        resolve_auth({})
+
+
+def test_hmac_signature_matches_the_documented_construction():
+    # Bybit signs timestamp + api_key + recv_window + param_str with HMAC-SHA256
+    # and hex-encodes the digest.
+    import hashlib
+    import hmac as hmac_mod
+    expected = hmac_mod.new(
+        b"secret", b"1700000000000key5000a=1&b=2",
+        hashlib.sha256).hexdigest()
+    assert hmac_signature("secret", "1700000000000", "key", "5000",
+                          "a=1&b=2") == expected
+
+
+def test_hmac_signature_requires_a_secret():
+    with pytest.raises(RuntimeError, match="HMAC secret"):
+        hmac_signature("", "1", "k", "5000", "")
