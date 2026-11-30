@@ -1,0 +1,80 @@
+---
+applyTo: "**"
+---
+
+# Project instructions — Bybit AI Manual Scalping System
+
+## 1. Objective and plan are the source of truth
+
+Read before any task, in this order:
+
+1. [docs/OBJECTIVE.md](../docs/OBJECTIVE.md) — what done means
+2. [docs/IMPLEMENTATION_PLAN.md](../docs/IMPLEMENTATION_PLAN.md) — phases P0–P7
+3. [docs/STATUS.md](../docs/STATUS.md) — generated; never hand-edit
+
+If a request conflicts with the objective, say so in one line and proceed with the objective.
+
+## 2. Speed rule: reuse before writing
+
+Before implementing anything, run this check and report the result in one line:
+
+| Step | Action |
+|---|---|
+| 1 | `grep` this repo for the capability — it may already exist |
+| 2 | Check [docs/REUSE.md](../docs/REUSE.md) for a known donor module |
+| 3 | Check the owner's GitHub repos listed in REUSE.md |
+| 4 | Only then write new code |
+
+Never write a module that duplicates an existing one. Never copy a donor module wholesale — port the specific function and cite the source in a comment.
+
+## 3. Token budget
+
+- Answer first, no preamble, no recap.
+- Batch independent tool calls in one turn.
+- Targeted reads only: `grep`, `view_range`, `Select-Object -First N`. Never dump a whole file or directory.
+- Do not re-read an unchanged file.
+- Report files changed + verification in ≤3 lines.
+- Never claim verification that was not run.
+
+## 4. Code rules
+
+- Smallest complete change in existing patterns.
+- Fail closed: raise, never degrade.
+- No new dependency without a stated reason.
+- Tests: add only for behaviour this change introduces. Prefer extending an existing test file.
+- Run `pytest tests -q` before claiming done.
+
+## 5. Safety invariants — never weaken
+
+| Invariant | Location |
+|---|---|
+| POST allowlist (4 paths only) | `transport.py` |
+| Literal `CONFIRM` gate | `workflow.py` |
+| Risk limits 1% / 3% / 1 pos / 10x / 3-loss halt | `risk/engine.py` |
+| Kill switch sentinel file | `risk/engine.py` |
+| No secrets in code, logs, or commits | everywhere |
+| `.env`, `*.db`, `*.jsonl` stay gitignored | `.gitignore` |
+
+Any change touching these requires an explicit statement of what changed and why.
+
+## 6. Status upkeep
+
+After any phase-advancing change:
+
+```
+.\.venv\Scripts\python.exe scripts\update_status.py
+```
+
+Commit the regenerated `docs/STATUS.md` with the change. Do not hand-edit it.
+
+## 7. Commit convention
+
+```
+<scope>: <what changed>
+
+<why, one or two lines>
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+```
+
+Scopes: `transport`, `risk`, `workflow`, `journal`, `session`, `scan`, `costs`, `strategy`, `alert`, `report`, `docs`, `test`.
