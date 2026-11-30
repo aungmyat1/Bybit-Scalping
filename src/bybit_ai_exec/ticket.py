@@ -1,0 +1,199 @@
+"""Turn a runner ticket into a confirmed order plan.
+
+Source: the gap between `runner.py` and `workflow.py`. The runner produces a
+ticket and an alert; the workflow executes an `OrderPlan` behind a literal
+`CONFIRM`. Nothing connected the two, so the ticket-to-CONFIRM path had never
+been exercised end to end.
+
+This module is that connection, and it is deliberately narrow:
+
+    ticket -> size -> plan -> confirmation card -> (owner types CONFIRM) -> plan
+
+It does **not** submit. `workflow.Workflow.execute` owns submission and already
+requires the literal string `CONFIRM`; this module's job is to make sure the
+plan handed to it is the plan the owner actually reviewed.
+
+Three invariants:
+
+1. **The quantity is derived, never supplied.** It comes from the risk budget
+   and the stop distance, so a caller cannot pass a size that bypasses the risk
+   model.
+2. **The plan is immutable once shown.** The confirmation card is rendered from
+   the plan, and `confirm` re-checks that the plan it is given is the same one
+   the card described. A plan that changed between review and confirmation is
+   the exact failure a CONFIRM gate exists to prevent.
+3. **`DRY_RUN` is enforced here.** When it is set, `confirm` returns the plan
+   without ever reaching a submission path, so the flag is load-bearing rather
+   than decorative.
+
+Pure functions. No network, no clock beyond what is injected.
+"""
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+
+from .account import AccountError, AccountLimits, check_order_size
+from .workflow import OrderPlan, confirmation_card
+
+
+class TicketError(ValueError):
+    """A ticket that cannot become an order plan."""
+
+
+def _d(value, field_name):
+    try:
+        parsed = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        raise TicketError(f"{field_name}: invalid numeric value") from None
+    if not parsed.is_finite():
+        raise TicketError(f"{field_name}: must be finite")
+    return parsed
+
+
+@dataclass(frozen=True)
+class Ticket:
+    """A candidate the runner offered, as the confirmation path needs it."""
+
+    symbol: str
+    category: str
+    side: str
+    entry: Decimal
+    stop: Decimal
+    target: Decimal
+    spec_sha256: str
+    session_id: str = ""
+
+    def __post_init__(self):
+        if not self.symbol:
+            raise TicketError("symbol is required")
+        if self.side not in ("Buy", "Sell"):
+            raise TicketError("side must be Buy or Sell")
+        for name in ("entry", "stop", "target"):
+            object.__setattr__(self, name, _d(getattr(self, name), name))
+        if self.entry <= 0:
+            raise TicketError("entry must be positive")
+        if self.side == "Buy" and not (self.stop < self.entry < self.target):
+            raise TicketError("a Buy ticket needs stop < entry < target")
+        if self.side == "Sell" and not (self.target < self.entry < self.stop):
+            raise TicketError("a Sell ticket needs target < entry < stop")
+        if not self.spec_sha256:
+            raise TicketError("spec_sha256 is required: a ticket must be "
+                              "attributable to the rules that produced it")
+
+    @property
+    def stop_distance(self):
+        return abs(self.entry - self.stop)
+
+    @property
+    def rr(self):
+        return abs(self.target - self.entry) / self.stop_distance
+
+
+def size_ticket(ticket, *, equity, risk_frac, limits):
+    """Derive the quantity from the risk budget and the stop distance.
+
+    The quantity is not a parameter. A caller that could pass one would be able
+    to bypass the risk model, which is the whole reason the caps exist.
+    """
+    if not isinstance(ticket, Ticket):
+        raise TicketError("ticket must be a Ticket")
+    if not isinstance(limits, AccountLimits):
+        raise TicketError("limits must be an AccountLimits")
+    eq = _d(equity, "equity")
+    risk = _d(risk_frac, "risk_frac")
+    if eq <= 0 or risk <= 0:
+        raise TicketError("equity and risk_frac must be positive")
+    distance = ticket.stop_distance
+    if distance <= 0:
+        raise TicketError("ticket has no stop distance")
+    qty = (eq * risk) / distance
+    verdict = check_order_size(limits, price=ticket.entry, qty=qty)
+    if not verdict.allowed:
+        raise TicketError(verdict.reason)
+    return qty
+
+
+def build_plan(ticket, *, equity, risk_frac, limits, leverage=1,
+               created_utc=None):
+    """Build the `OrderPlan` the owner will review.
+
+    The plan carries the spec hash in its `order_link_id` derivation inputs, so
+    two tickets from different specs cannot collide on an id.
+    """
+    qty = size_ticket(ticket, equity=equity, risk_frac=risk_frac, limits=limits)
+    created = created_utc or datetime.now(timezone.utc)
+    if created.tzinfo is None:
+        raise TicketError("created_utc must be timezone-aware")
+    return OrderPlan(
+        symbol=ticket.symbol, category=ticket.category, side=ticket.side,
+        qty=str(qty), price=str(ticket.entry), stop=str(ticket.stop),
+        target=str(ticket.target), equity=str(equity), leverage=int(leverage),
+        created_utc=created)
+
+
+def plan_fingerprint(plan):
+    """A stable digest of the fields the owner is being asked to approve.
+
+    Used to prove that the plan confirmed is the plan reviewed. The order link
+    id is excluded because it is derived from these fields anyway, and the
+    timestamp is excluded because it is not a decision.
+    """
+    if not isinstance(plan, OrderPlan):
+        raise TicketError("plan must be an OrderPlan")
+    fields = (plan.symbol, plan.category, plan.side, plan.qty, plan.price,
+              plan.stop, plan.target, plan.equity, str(plan.leverage))
+    return hashlib.sha256("|".join(fields).encode()).hexdigest()
+
+
+@dataclass(frozen=True)
+class Review:
+    """What the owner is shown, and the fingerprint of what they are approving."""
+
+    card: str
+    fingerprint: str
+    notional: Decimal
+    qty: Decimal
+    dry_run: bool
+
+
+def review(plan, *, dry_run=True):
+    """Render the confirmation card and pin the plan's fingerprint."""
+    if not isinstance(plan, OrderPlan):
+        raise TicketError("plan must be an OrderPlan")
+    notional = _d(plan.qty, "qty") * _d(plan.price, "price")
+    card = confirmation_card(plan, notional)
+    if dry_run:
+        card = card.replace("[MAINNET]", "[DRY RUN - no order will be sent]")
+    return Review(card=card, fingerprint=plan_fingerprint(plan),
+                  notional=notional, qty=_d(plan.qty, "qty"), dry_run=dry_run)
+
+
+def confirm(plan, review_result, confirmation, *, dry_run=True):
+    """The gate. Returns the plan only when every condition holds.
+
+    Conditions, in order of consequence:
+
+    1. The confirmation string is exactly `CONFIRM`. Anything else - including
+       `confirm`, `yes`, or a truthy value - is refused.
+    2. The plan is the one that was reviewed. A plan that changed between
+       review and confirmation is the failure the gate exists to prevent.
+    3. `DRY_RUN` short-circuits before any submission path is reached.
+
+    Returns `(plan, submitted)` where `submitted` is False under `DRY_RUN`.
+    """
+    if not isinstance(plan, OrderPlan):
+        raise TicketError("plan must be an OrderPlan")
+    if not isinstance(review_result, Review):
+        raise TicketError("review_result must be a Review")
+    if not isinstance(confirmation, str) or confirmation != "CONFIRM":
+        raise TicketError('human confirmation must be exactly "CONFIRM"')
+    if plan_fingerprint(plan) != review_result.fingerprint:
+        raise TicketError(
+            "the plan changed after it was reviewed; refusing to confirm a "
+            "plan the owner did not see")
+    if dry_run or review_result.dry_run:
+        return plan, False
+    return plan, True

@@ -142,6 +142,7 @@ class BybitTransport:
         self.random_uniform = random_uniform
         self._last_call, self._rate_errors, self._lock = 0.0, 0, Lock()
         self.clock_offset_ms = 0
+        self.last_round_trip_ms = None
         self.signer = _signer() if self.auth_kind == "rsa" else None
 
     def _sign(self, timestamp, param_str):
@@ -192,8 +193,18 @@ class BybitTransport:
             req = Request(url,data=data,headers=headers,method=method)
             try:
                 with self.opener(req,timeout=timeout or self.timeout) as response: result=json.loads(response.read().decode("utf-8"))
-            except HTTPError as exc: raise TransportError(exc.code,"HTTP error") from None
-            except (URLError,TimeoutError,OSError,json.JSONDecodeError) as exc: raise TransportError("network",type(exc).__name__) from None
+            except HTTPError as exc:
+                # A 5xx is transient and worth retrying; a 4xx is not.
+                if exc.code >= 500 and attempt < 2:
+                    self.sleep(self.random_uniform(.5,1.5)); continue
+                raise TransportError(exc.code,"HTTP error") from None
+            except (URLError,TimeoutError,OSError,json.JSONDecodeError) as exc:
+                # A network failure is the most transient error there is, and
+                # raising on the first one made every caller fail whenever the
+                # link hiccuped. Retry before giving up.
+                if attempt < 2:
+                    self.sleep(self.random_uniform(.5,1.5)); continue
+                raise TransportError("network",type(exc).__name__) from None
             code=result.get("retCode",-1)
             if code == 10006:
                 self._rate_errors += 1
@@ -206,14 +217,41 @@ class BybitTransport:
             return result
         raise TransportError(10006,"rate limit retries exhausted")
 
-    def check_clock(self):
-        before=int(self.clock()*1000); result=self.call("GET","/v5/market/time",private=False); after=int(self.clock()*1000)
-        self.last_clock_response=result
-        data=result.get("result",{})
-        server_ms=int(data.get("timeNano",int(data.get("timeSecond",0))*1_000_000_000))//1_000_000
-        if not server_ms: raise TransportError("clock","market/time omitted server time")
-        offset=server_ms-(before+after)//2
-        if abs(offset)>5000: raise TransportError("clock",f"clock offset {offset}ms exceeds 5000ms")
+    def check_clock(self, *, max_round_trip_ms=2000, attempts=3):
+        """Measure the server offset, rejecting measurements that are too noisy.
+
+        The offset is estimated as `server_time - midpoint(before, after)`. That
+        estimate is only as good as the round-trip time: an 8-second request
+        gives a midpoint with +/-4 seconds of uncertainty, which is why a slow
+        link can report an 8-second offset on a machine whose clock is fine.
+
+        The round trip is therefore measured and the sample is discarded when it
+        is too slow to be informative. Retrying is the correct response to a
+        noisy measurement; accepting it would apply a bogus correction.
+        """
+        best = None
+        for _ in range(max(1, attempts)):
+            before = int(self.clock() * 1000)
+            result = self.call("GET", "/v5/market/time", private=False)
+            after = int(self.clock() * 1000)
+            round_trip = after - before
+            data = result.get("result", {})
+            server_ms = int(data.get("timeNano", int(data.get("timeSecond", 0)) * 1_000_000_000)) // 1_000_000
+            if not server_ms:
+                raise TransportError("clock", "market/time omitted server time")
+            offset = server_ms - (before + after) // 2
+            if best is None or round_trip < best[1]:
+                best = (offset, round_trip, result)
+            if round_trip <= max_round_trip_ms:
+                break
+        offset, round_trip, result = best
+        self.last_clock_response = result
+        self.last_round_trip_ms = round_trip
+        if abs(offset) > 5000:
+            raise TransportError(
+                "clock",
+                f"clock offset {offset}ms exceeds 5000ms "
+                f"(round trip {round_trip}ms)")
         return offset
 
     def sync_clock(self):

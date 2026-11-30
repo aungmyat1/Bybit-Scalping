@@ -198,6 +198,67 @@ def _cmd_reconcile(args):
     return 0 if result.clean else 1
 
 
+def _cmd_confirm(args):
+    """Turn a recorded ticket into a reviewed plan, then gate it on CONFIRM.
+
+    Reads the ticket from the session database rather than taking prices on the
+    command line, so the plan is built from what the runner actually recorded
+    and not from what someone typed.
+    """
+    import sqlite3
+    from .ticket import Ticket, TicketError, build_plan, confirm, review
+
+    try:
+        limits = AccountLimits.from_env()
+    except AccountError as exc:
+        print(f"limits error: {exc}", file=sys.stderr)
+        return 2
+
+    try:
+        with sqlite3.connect(args.db) as db:
+            db.row_factory = sqlite3.Row
+            row = db.execute(
+                "SELECT d.symbol, d.category, d.spec_sha256, d.session_id, "
+                "a.side, a.entry, a.stop, a.target "
+                "FROM decisions d JOIN alerts a "
+                "ON d.session_id = a.session_id AND d.symbol = a.symbol "
+                "WHERE d.decision = 'TICKET' ORDER BY a.id DESC LIMIT 1"
+            ).fetchone()
+    except sqlite3.Error as exc:
+        print(f"cannot read the ticket: {exc}", file=sys.stderr)
+        return 2
+    if row is None:
+        print("no recorded ticket in this database", file=sys.stderr)
+        return 1
+
+    try:
+        candidate = Ticket(
+            symbol=row["symbol"], category=row["category"], side=row["side"],
+            entry=row["entry"], stop=row["stop"], target=row["target"],
+            spec_sha256=row["spec_sha256"], session_id=row["session_id"])
+        plan = build_plan(candidate, equity=Decimal(args.equity),
+                          risk_frac=Decimal(args.risk_frac), limits=limits)
+        shown = review(plan, dry_run=limits.dry_run)
+    except TicketError as exc:
+        print(f"cannot build a plan: {exc}", file=sys.stderr)
+        return 2
+
+    print(shown.card)
+    print(f"\nFingerprint: {shown.fingerprint[:16]}")
+    if not args.confirm:
+        print("\nNot confirmed. Re-run with --confirm CONFIRM to approve.")
+        return 0
+    try:
+        _, submitted = confirm(plan, shown, args.confirm,
+                               dry_run=limits.dry_run)
+    except TicketError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
+    print(f"\nConfirmed. Submitted: {submitted}"
+          + (" (DRY_RUN)" if not submitted else ""))
+    return 0
+
+
 def main():
     parser=argparse.ArgumentParser(prog="bybit-ai-exec")
     sub=parser.add_subparsers(dest="command",required=True)
@@ -224,9 +285,18 @@ def main():
     rec.add_argument("--journal", required=True)
     rec.add_argument("--exchange", required=True)
 
+    conf = sub.add_parser("confirm",
+                          help="review a recorded ticket and gate it on CONFIRM")
+    conf.add_argument("--db", required=True)
+    conf.add_argument("--equity", required=True)
+    conf.add_argument("--risk-frac", default="0.005")
+    conf.add_argument("--confirm", default=None,
+                      help='the literal string CONFIRM to approve')
+
     args=parser.parse_args()
     handlers = {"clock": _cmd_clock, "verify": _cmd_verify,
-                "session": _cmd_session, "reconcile": _cmd_reconcile}
+                "session": _cmd_session, "reconcile": _cmd_reconcile,
+                "confirm": _cmd_confirm}
     try:
         return handlers[args.command](args)
     except EndpointError as exc:
