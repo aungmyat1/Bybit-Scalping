@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "spec_id": "orf-btcusdt-m15-v1",
+  "strategy": "opening_range_fade",
+  "category": "linear",
+  "symbol": "BTCUSDT",
+  "timeframe": "M15",
+  "params": {
+    "range_bars": 1,
+    "max_bars": 10,
+    "min_rr": "2",
+    "min_range_to_atr": "0.15",
+    "max_range_to_atr": "0.85"
+  },
+  "cost": {
+    "min_stop_frac": "0.006",
+    "max_cost_r": "0.15",
+    "entry_is_maker": true,
+    "exit_is_maker": true
+  },
+  "windows": [
+    "london_open",
+    "us_equity_open"
+  ]
+}

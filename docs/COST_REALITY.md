@@ -228,3 +228,34 @@ and make the viability gate mandatory for every emitted ticket."* Both are done.
 
 F3, F5 and F6 remain the blockers for R1 and R2, and they are the same
 underlying gap: there is no runner.
+
+## 13. Audit findings F3, F5, F6, F10 applied
+
+| ID | Finding | Status |
+|---|---|---|
+| F3 | No session runner | **fixed** — `runner.py` owns the lifecycle |
+| F5 | Strategies have no operational caller | **fixed** — the runner calls `rule_for(strategy)` |
+| F6 | No frozen, versioned strategy spec | **fixed** — `spec.py` + `specs/orf-btcusdt-m15-v1.json` |
+| F10 | R1 does not define a fault | **fixed** — `faults.py` closed vocabulary |
+
+The runner's qualification rule is now: **no faults AND at least one recorded
+decision**. Both conditions are required. The decision condition is the one the
+audit found missing — ten empty sessions could otherwise satisfy R1 without
+anything being watched.
+
+### What is still not done
+
+R1, R2 and R3 are now *reachable* but not *reached*:
+
+- **R1** needs 10 real sessions against live BTCUSDT data. The runner exists and
+  is tested with injected bars, but no live bar source is wired, because no
+  crypto bars exist on this machine.
+- **R2** needs 20 tickets compared against the frozen spec. The spec exists and
+  is hash-pinned; the comparison harness does not.
+- **R3** needs a populated journal. The report is now deterministic and reads
+  only the journal, but the journal is empty.
+
+The blocker is unchanged and is not code: **there is no BTCUSDT bar data**. The
+next action is still to fetch it and measure the stop-size distribution, because
+if the median stop is below 0.533% the runner will correctly block every
+candidate and R1 will record ten fault-free sessions with zero tickets.

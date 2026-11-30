@@ -365,3 +365,107 @@ to clear costs, which on the maker path means at least 0.53% of price.
 **Order of work is therefore unchanged:** measure the stop-size distribution on
 BTCUSDT M15 first. The execution framework is ready for when that measurement
 says a viable stop exists.
+
+## 17. Trade management — partial at 1:1, breakeven on the remainder
+
+Source: the BTCUSDT scalp walkthrough, steps 6-7. Module:
+[management.py](../src/bybit_ai_exec/management.py).
+
+| Step | Rule |
+|---|---|
+| 1 | At 1:1 R:R, close 50% and bank the gain |
+| 2 | Move the stop on the remainder to breakeven **plus the round-trip cost** |
+| 3 | Let the remainder run to target or a trail |
+
+**Why the buffer matters.** A stop at the entry price is not breakeven: the
+round-trip fee is already spent, so a stop at entry still loses the fee. The
+buffer must cover it. `breakeven_price()` takes the round-trip cost for exactly
+this reason.
+
+**Order of checks.** A stop is evaluated before a target, because a bar that
+touches both must resolve to the stop. That is the same conservative rule the
+calibration uses, and it is the difference between a believable result and a
+flattering one.
+
+**A gap straight to target still takes the partial first.** Skipping it would
+skip the management step entirely, which is the step this module exists to
+enforce.
+
+**Cost is charged on both legs.** The partial and the remainder each pay the
+round-trip cost. Charging it once would overstate the result of exactly the
+strategy being measured.
+
+## 18. Correlated exposure — correlated pairs are one bet
+
+Source: "BTC Manual Scalping System", section 1. Module:
+[exposure.py](../src/bybit_ai_exec/exposure.py).
+
+The runner scans a watch list, and a list of BTCUSDT, ETHUSDT and SOLUSDT looks
+like three independent opportunities. It is not: in a risk-off move all three
+fall together, so three "1% risk" positions are one 3% bet on the same thing.
+
+| Cap | Default | Catches |
+|---|---|---|
+| Per correlation group | 2% of equity | Three correlated longs stacking |
+| Total across groups | 3% of equity | Too many positions overall |
+
+Groups are **declared, not estimated**. An estimated correlation from a short
+window is itself unstable and would make the cap flicker, which is worse than a
+slightly wrong constant.
+
+An unknown symbol gets its own group but still counts against the total cap. It
+is treated as *unclassified*, not as uncorrelated with everything.
+
+The runner calls the exposure check before offering a ticket. A ticket that
+would stack a third correlated position is a portfolio problem, not a setup
+problem, so it is blocked with `RISK_LIMIT` rather than silently offered.
+
+## 19. The frozen spec and the runner
+
+Source: audit findings F3, F5, F6, F10.
+
+**[spec.py](../src/bybit_ai_exec/spec.py)** — a spec is a JSON document whose
+identity is the SHA-256 of its canonical form. Any edit changes the hash. A
+ticket carries the hash of the spec that produced it, so a conformance run can
+prove every ticket was judged against one version. Loading a spec whose hash
+does not match its pin **raises**; it never warns and continues.
+
+The shipped spec is [specs/orf-btcusdt-m15-v1.json](../specs/orf-btcusdt-m15-v1.json).
+Its `min_stop_frac` is 0.6%, which clears the 0.533% maker floor. A spec that
+claims a floor the cost model does not support is rejected by
+`check_viability_floor()`, because it would make the runner look broken rather
+than mis-specified.
+
+**[faults.py](../src/bybit_ai_exec/faults.py)** — the closed vocabulary R1
+needed. A **fault** resets the streak; a **non-execution outcome** does not.
+
+| Faults (reset the streak) | Outcomes (do not) |
+|---|---|
+| `transport_error`, `journal_io_error` | `no_setup`, `cost_blocked` |
+| `spec_mismatch`, `unhandled_exception` | `outside_session`, `spread_blocked` |
+| `risk_check_error`, `data_unavailable` | `ticket_expired`, `ticket_rejected` |
+| `clock_unverified` | `owner_declined` |
+
+Conflating the two would make R1 unachievable in a quiet market (every
+`NO_SETUP` would look like a fault) or meaningless in a broken one (a transport
+failure would look like a quiet market).
+
+**[runner.py](../src/bybit_ai_exec/runner.py)** — the single operational caller.
+It owns the lifecycle nothing else owned: verify pin → open session → per cycle
+classify window, fetch bars, run the rule, route through `finalise()`, record
+the decision, alert → close session → record faults → qualify.
+
+Two invariants it cannot break, by construction:
+
+1. **`finalise()` is the only path to a TICKET.** The runner calls the strategy
+   `scan()`, which already routes through `finalise()`. The runner never
+   constructs a `ScanResult` itself.
+2. **The runner never submits an order.** It produces a ticket and an alert.
+   Submission stays behind the workflow's literal `CONFIRM` gate, which the
+   owner supplies. A runner that could submit would make the objective's
+   "owner confirms every trade" false.
+
+A session qualifies for R1 only when it has **no faults** and **at least one
+recorded decision**. The decision requirement is the one the audit found
+missing: ten empty sessions could otherwise satisfy R1 without anything being
+watched.
