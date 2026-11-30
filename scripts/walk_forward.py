@@ -34,7 +34,7 @@ from bybit_ai_exec.strategy.hourly_box_sweep import (  # noqa: E402
     has_space,
     previous_box,
 )
-from bybit_ai_exec.strategy.opening_range_fade import atr  # noqa: E402
+from bybit_ai_exec.strategy.opening_range_fade import atr_series  # noqa: E402
 from bybit_ai_exec.walkforward import (  # noqa: E402
     FoldResult,
     holdout_digest,
@@ -69,13 +69,17 @@ def measure(bars, box_bars, target_r, rt_cost):
     """
     if len(bars) <= WARMUP_BARS + box_bars + 2:
         return None, 0
+    # The ATR is recursive, so it is computed once for the whole window rather
+    # than recomputed per bar. Recomputing made the walk-forward O(n^2) and a
+    # full M15 scan took minutes.
+    atrs = atr_series(bars, ATR_PERIOD)
     results = []
     for index in range(WARMUP_BARS + box_bars, len(bars) - 1):
         context = bars[:index + 1]
         box = previous_box(context, box_bars)
         if box is None:
             continue
-        atr_value = atr(context, ATR_PERIOD)
+        atr_value = atrs[index]
         if atr_value is None or atr_value <= 0:
             continue
         reclaim = find_reclaim(context, box, atr_value)
@@ -208,9 +212,9 @@ def render(folds, summary, data_path, train_days, test_days):
         "- It does not prove the box rule is worthless. It proves this parameter",
         "  grid, on this timeframe, over this period, has no edge after the maker",
         "  round-trip. A different grid is a different hypothesis.",
-        "- It does not test the sweep→continuation family. Every rule built here",
-        "  fades the sweep; the research says a swept level predicts continuation",
-        "  in 65 of 66 folds. That family is untested, not refuted.",
+        "- It does not test the sweep-to-continuation family. Every rule built",
+        "  here fades the sweep; the research says a swept level predicts",
+        "  continuation in 65 of 66 folds. That family is untested, not refuted.",
         "",
         "What it does establish: **no rule family in this project has positive",
         "net expectancy on real BTCUSDT bars.** The infrastructure is sound —",

@@ -10,11 +10,14 @@ from bybit_ai_exec.strategy.opening_range_fade import (
     ScanResult,
     StrategyError,
     atr,
+    atr_series,
+    atr_step,
     build_setup,
     find_sweep,
     opening_range,
     range_is_tradeable,
     scan,
+    true_range,
 )
 
 UTC = timezone.utc
@@ -76,6 +79,56 @@ def test_atr_computes_on_enough_bars():
     bars = [bar(i, 100, 101 + i, 99 - i, 100) for i in range(20)]
     value = atr(bars, 14)
     assert value is not None and value > 0
+
+
+# -- incremental ATR ------------------------------------------------------
+
+
+def test_atr_series_matches_a_full_recomputation_at_every_bar():
+    # Wilder smoothing is recursive, so the series must agree with the
+    # from-scratch value at every index, not just the last one.
+    bars = [bar(i, 100, 105, 95, 100 + (i % 3)) for i in range(60)]
+    series = atr_series(bars, 14)
+    for index in range(14, len(bars)):
+        assert series[index] == atr(bars[:index + 1], 14)
+
+
+def test_atr_series_is_none_before_there_is_enough_history():
+    bars = [bar(i, 100, 101, 99, 100) for i in range(20)]
+    series = atr_series(bars, 14)
+    # The seed needs `period` true ranges, so the first value lands at index
+    # `period`, not `period + 1`.
+    assert series[13] is None
+    assert series[14] is not None
+
+
+def test_atr_series_returns_all_none_when_too_short():
+    bars = [bar(i, 100, 101, 99, 100) for i in range(5)]
+    assert atr_series(bars, 14) == [None] * 5
+
+
+def test_atr_step_advances_one_bar():
+    bars = [bar(i, 100, 105, 95, 100 + (i % 3)) for i in range(30)]
+    previous = atr(bars[:20], 14)
+    stepped = atr_step(previous, bars[19], bars[20], 14)
+    assert stepped == atr(bars[:21], 14)
+
+def test_atr_step_returns_none_without_a_previous_value():
+    bars = [bar(i, 100, 101, 99, 100) for i in range(3)]
+    assert atr_step(None, bars[0], bars[1], 14) is None
+
+
+def test_true_range_uses_the_previous_close():
+    previous = bar(0, 100, 101, 99, 100)
+    current = bar(1, 110, 120, 110, 115)
+    # The gap up means |high - prev close| = 20 dominates the bar's own range
+    # of 10 and the |low - prev close| of 10.
+    assert true_range(previous, current) == Decimal("20")
+
+
+def test_atr_series_rejects_a_non_positive_period():
+    with pytest.raises(StrategyError):
+        atr_series([bar(i, 100, 101, 99, 100) for i in range(20)], 0)
 
 
 def test_range_is_tradeable_rejects_tight_range():

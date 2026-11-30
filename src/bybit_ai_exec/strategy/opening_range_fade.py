@@ -154,6 +154,52 @@ def atr(bars, period=14):
     return value
 
 
+def true_range(prev, cur):
+    """One bar's true range. The unit `atr` and `atr_step` both build on."""
+    return max(cur.high - cur.low,
+               abs(cur.high - prev.close),
+               abs(cur.low - prev.close))
+
+
+def atr_step(previous_atr, prev, cur, period=14):
+    """Advance a Wilder ATR by one bar.
+
+    Wilder smoothing is recursive, so the value at bar N depends only on the
+    value at bar N-1 and the new true range. Recomputing the whole series for
+    every bar is O(n) per bar and O(n^2) over a walk-forward, which is why a
+    full-history scan of M15 bars took minutes instead of seconds.
+
+    `previous_atr` must be the ATR at `prev`, not at `cur`.
+    """
+    if period <= 0:
+        raise StrategyError("period must be positive")
+    if previous_atr is None:
+        return None
+    return (previous_atr * (period - 1) + true_range(prev, cur)) / period
+
+
+def atr_series(bars, period=14):
+    """The ATR at every bar index, computed once in O(n).
+
+    Index `i` holds the ATR as of `bars[i]`, or None where there is not yet
+    enough history. A caller that needs the ATR at many points should use this
+    rather than calling `atr` repeatedly.
+    """
+    if period <= 0:
+        raise StrategyError("period must be positive")
+    bars = list(bars)
+    out = [None] * len(bars)
+    if len(bars) < period + 1:
+        return out
+    ranges = [true_range(prev, cur) for prev, cur in zip(bars, bars[1:])]
+    value = sum(ranges[:period]) / period
+    out[period] = value
+    for index in range(period + 1, len(bars)):
+        value = (value * (period - 1) + ranges[index - 1]) / period
+        out[index] = value
+    return out
+
+
 def opening_range(bars, count=OPENING_RANGE_BARS):
     """High/low of the first `count` closed bars of the session."""
     if count <= 0:
