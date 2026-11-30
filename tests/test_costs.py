@@ -5,6 +5,7 @@ import pytest
 
 from bybit_ai_exec.costs import (
     CostError,
+    check_spread_gate,
     cost_in_r,
     evaluate,
     fee_in_r,
@@ -110,3 +111,30 @@ def test_taker_entry_costs_more_than_maker():
     taker = evaluate(100, 98.5, reward_r=2, win_prob=Decimal("0.55"),
                      entry_is_maker=False)
     assert taker.fee_r > maker.fee_r
+
+
+def test_spread_gate_allows_a_tight_book():
+    verdict = check_spread_gate(bid=61490, ask=61500, sl_distance=150)
+    assert verdict.allowed is True
+    assert verdict.reason == "ok"
+    assert verdict.spread == Decimal("10")
+
+
+def test_spread_gate_blocks_a_wide_book():
+    # 20-point spread on a 100-point stop is 20% of R, above the 15% gate.
+    verdict = check_spread_gate(bid=61490, ask=61510, sl_distance=100)
+    assert verdict.allowed is False
+    assert verdict.reason == "spread_too_wide"
+    assert verdict.spread_pct_of_sl == Decimal("20")
+
+
+def test_spread_gate_rejects_crossed_book():
+    verdict = check_spread_gate(bid=61510, ask=61490, sl_distance=100)
+    assert verdict.allowed is False
+    assert verdict.reason == "invalid_book"
+
+
+def test_spread_gate_rejects_zero_stop_distance():
+    verdict = check_spread_gate(bid=61490, ask=61500, sl_distance=0)
+    assert verdict.allowed is False
+    assert verdict.reason == "invalid_sl_distance"

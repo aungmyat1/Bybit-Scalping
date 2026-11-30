@@ -30,6 +30,11 @@ MAX_FEE_R = Decimal("0.15")
 MIN_NET_EV_R = Decimal("0")
 MIN_GROSS_MULTIPLE = Decimal("3")
 
+# Never scalp when the bid-ask spread exceeds this share of the stop distance.
+# A 100-point stop with a 20-point spread has already lost 20% of its R before
+# price moves.
+MAX_SPREAD_RATIO = Decimal("0.15")
+
 
 class CostError(ValueError):
     pass
@@ -138,6 +143,46 @@ def min_gross_move(round_trip, multiple=MIN_GROSS_MULTIPLE):
     if mult <= 0:
         raise CostError("multiple must be positive")
     return rt * mult
+
+
+@dataclass(frozen=True)
+class SpreadVerdict:
+    allowed: bool
+    spread: Decimal
+    max_spread: Decimal
+    spread_pct_of_sl: Decimal
+    reason: str
+
+
+def check_spread_gate(bid, ask, sl_distance, max_spread_ratio=MAX_SPREAD_RATIO):
+    """Block a scalp when the live spread is too large a share of the stop.
+
+    Uses top-of-book, not last price: last trade price does not show how wide
+    the quote gap is when liquidity thins. Check immediately before submission,
+    because spreads widen in a fraction of a second during news or liquidation
+    cascades.
+    """
+    try:
+        bid_d = _d(bid, "bid")
+        ask_d = _d(ask, "ask")
+        sl_d = _d(sl_distance, "sl_distance")
+        ratio = _d(max_spread_ratio, "max_spread_ratio")
+    except CostError as exc:
+        return SpreadVerdict(False, Decimal("0"), Decimal("0"), Decimal("0"), str(exc))
+    if bid_d <= 0 or ask_d <= 0 or ask_d < bid_d:
+        return SpreadVerdict(False, Decimal("0"), Decimal("0"), Decimal("0"), "invalid_book")
+    if sl_d <= 0:
+        return SpreadVerdict(False, Decimal("0"), Decimal("0"), Decimal("0"), "invalid_sl_distance")
+    if ratio <= 0:
+        return SpreadVerdict(False, Decimal("0"), Decimal("0"), Decimal("0"), "invalid_ratio")
+    spread = ask_d - bid_d
+    max_spread = sl_d * ratio
+    pct = spread / sl_d * 100
+    allowed = spread <= max_spread
+    return SpreadVerdict(
+        allowed, spread, max_spread, pct,
+        "ok" if allowed else "spread_too_wide",
+    )
 
 
 @dataclass(frozen=True)
