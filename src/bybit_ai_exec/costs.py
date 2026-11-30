@@ -99,22 +99,17 @@ def fee_in_r(entry, stop, round_trip):
 
 
 def cost_in_r(entry, stop, round_trip):
-    """Cost in R with the stop clamped to MIN_STOP_FRAC of entry.
+    """Cost in R: round-trip cost divided by the stop distance, in R.
 
-    Clamped, never waived: a stop tighter than the floor is the case where cost
-    is largest, so it must not report a smaller number than a normal stop.
+    No clamping. An earlier version floored the stop at MIN_STOP_FRAC, which
+    made a tight stop report a *smaller* cost than it really has — the opposite
+    of conservative. A 0.048% stop against a 0.310% round-trip is 6.46R, not
+    the 3.10R the clamp reported.
+
+    A tight stop is exactly the case where cost is largest, so the honest
+    number is the unclamped one.
     """
-    entry_d = _d(entry, "entry")
-    stop_d = _d(stop, "stop")
-    if entry_d <= 0 or stop_d <= 0:
-        raise CostError("entry and stop must be positive")
-    stop_dist = abs(entry_d - stop_d)
-    if stop_dist == 0:
-        raise CostError("entry and stop must differ")
-    floor = entry_d * MIN_STOP_FRAC
-    return fee_in_r(entry_d, stop_d, round_trip) if stop_dist >= floor else (
-        _d(round_trip, "round_trip") / MIN_STOP_FRAC
-    )
+    return fee_in_r(entry, stop, round_trip)
 
 
 def net_ev_r(win_prob, reward_r, fee_r, funding_r=Decimal("0")):

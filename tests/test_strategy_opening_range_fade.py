@@ -201,3 +201,43 @@ def test_scan_blocks_a_stop_too_tight_for_the_round_trip_cost():
         assert result.decision is Decision.BLOCKED
         assert result.reason_code is ReasonCode.COST_TOO_HIGH
         assert "STOP_TOO_TIGHT" in result.detail
+
+
+def test_every_strategy_routes_through_the_shared_gate():
+    # The audit found four of five strategies could return a TICKET without the
+    # stop-viability gate. Each must now call finalise() from its scan().
+    import inspect
+    from bybit_ai_exec.strategy import (
+        ema_pullback, failed_daily_level, hourly_box_sweep,
+        opening_range_fade, vwap_bounce,
+    )
+    for module in (ema_pullback, failed_daily_level, hourly_box_sweep,
+                   opening_range_fade, vwap_bounce):
+        scan_source = inspect.getsource(module.scan)
+        assert "finalise(" in scan_source, module.__name__
+        # scan() must not construct a TICKET result directly; only finalise may.
+        assert "Decision.TICKET" not in scan_source, module.__name__
+
+
+def test_a_tight_stop_is_blocked_by_every_strategy():
+    # A 0.05% stop cannot clear the maker round-trip, so no strategy may emit a
+    # ticket for one. This is the property the audit said was missing.
+    from bybit_ai_exec.strategy.opening_range_fade import Setup, finalise
+    setup = Setup(side="Buy", entry=Decimal("90000"),
+                  stop=Decimal("89955"), target=Decimal("90090"),
+                  sweep_extreme=Decimal("89955"), range_high=Decimal("90100"),
+                  range_low=Decimal("89900"), bars_to_reversal=1)
+    result = finalise(setup)
+    assert result.decision is Decision.BLOCKED
+    assert result.reason_code is ReasonCode.COST_TOO_HIGH
+    assert "STOP_TOO_TIGHT" in result.detail
+
+
+def test_a_wide_stop_passes_the_shared_gate():
+    from bybit_ai_exec.strategy.opening_range_fade import Setup, finalise
+    setup = Setup(side="Buy", entry=Decimal("90000"),
+                  stop=Decimal("89000"), target=Decimal("92000"),
+                  sweep_extreme=Decimal("89000"), range_high=Decimal("90100"),
+                  range_low=Decimal("89900"), bars_to_reversal=1)
+    result = finalise(setup)
+    assert result.decision is Decision.TICKET

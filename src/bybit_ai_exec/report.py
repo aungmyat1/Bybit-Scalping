@@ -642,6 +642,40 @@ def _trial_count(journal_path):
         return None
 
 
+def _journal_stamp(data):
+    """Latest timestamp present in the journal, or None when it is empty.
+
+    Used as the report's default stamp so two runs over the same journal
+    produce identical text. A wall-clock default would make the report
+    non-reproducible, which R3 forbids.
+    """
+    candidates = []
+    for trade in data.get("trades") or ():
+        for key in ("closed_utc", "opened_utc"):
+            value = trade.get(key)
+            if value:
+                candidates.append(value)
+    for decision in data.get("decisions") or ():
+        value = decision.get("decided_utc")
+        if value:
+            candidates.append(value)
+    for session in data.get("sessions") or ():
+        for key in ("ended_utc", "started_utc"):
+            value = session.get(key)
+            if value:
+                candidates.append(value)
+    if not candidates:
+        return None
+    latest = max(candidates)
+    try:
+        parsed = datetime.fromisoformat(str(latest).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
 def build_report(journal_path, generated_utc=None):
     """Render the Markdown report. Deterministic for a given journal."""
     data = read_journal(journal_path)
@@ -657,12 +691,16 @@ def build_report(journal_path, generated_utc=None):
     exp_lo, exp_hi = expectancy_interval(r_values)
     sqn = system_quality_number(stats.expectancy_r, stats.stdev_r, stats.count)
     dsr = _deflated_sharpe(r_values, stats, journal_path)
-    stamp = (generated_utc or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    # Deterministic by default: the stamp is derived from the journal's own last
+    # close, not from the wall clock. R3 requires the report to be reproducible
+    # from the journal alone, and a wall-clock stamp breaks byte equality.
+    stamp = generated_utc or _journal_stamp(data)
+    stamp = stamp.astimezone(timezone.utc) if stamp else None
 
     lines = [
         "# Decision-quality report",
         "",
-        f"Generated: {stamp.strftime('%Y-%m-%d %H:%M UTC')}",
+        f"Generated: {stamp.strftime('%Y-%m-%d %H:%M UTC') if stamp else 'n/a (empty journal)'}",
         f"Journal: `{Path(journal_path).name}`",
         f"Sample: {stats.sample_note}",
         "",

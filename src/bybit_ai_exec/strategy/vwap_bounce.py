@@ -22,6 +22,7 @@ from decimal import Decimal
 
 from ..scan import Decision, ReasonCode
 from .opening_range_fade import Bar, ScanResult, Setup, StrategyError, atr
+from .opening_range_fade import finalise
 
 MIN_RR = Decimal("1.5")
 MAX_STOP_ATR = Decimal("2.0")
@@ -173,6 +174,4 @@ def scan(bars, *, bid=None, ask=None, win_prob=None, atr_period=14,
     if setup is None:
         return ScanResult(Decision.NO_SETUP, ReasonCode.NO_SETUP, why)
 
-    return ScanResult(Decision.TICKET, ReasonCode.SETUP_FOUND,
-                      f"{side} VWAP bounce at {vwap:.5f}, RR {setup.rr:.2f}",
-                      setup)
+    return finalise(setup, bid=bid, ask=ask, win_prob=win_prob)

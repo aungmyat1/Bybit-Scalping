@@ -25,6 +25,7 @@ from decimal import Decimal
 
 from ..scan import Decision, ReasonCode
 from .opening_range_fade import Bar, ScanResult, Setup, StrategyError, atr
+from .opening_range_fade import finalise
 
 MIN_PENETRATION_ATR = Decimal("0.10")   # a poke, not a real break
 MIN_RECLAIM_ATR = Decimal("0.05")       # must close meaningfully back inside
@@ -175,6 +176,4 @@ def scan(bars, *, bid=None, ask=None, win_prob=None, atr_period=14,
     if setup is None:
         return ScanResult(Decision.NO_SETUP, ReasonCode.NO_SETUP, why)
 
-    return ScanResult(Decision.TICKET, ReasonCode.SETUP_FOUND,
-                      f"{setup.side} failed break, day {day.low}-{day.high}, "
-                      f"RR {setup.rr:.2f}", setup)
+    return finalise(setup, bid=bid, ask=ask, win_prob=win_prob)

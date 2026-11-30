@@ -39,14 +39,13 @@ def test_maker_round_trip_cost_is_cheaper_than_taker():
     assert round_trip_cost(True, False) < round_trip_cost(False, False)
 
 
-def test_cost_in_r_caps_a_stop_tighter_than_the_floor():
-    # A 0.01% stop is below MIN_STOP_FRAC (0.1%). The stop is clamped to the
-    # floor, which CAPS the reported cost instead of letting it explode to 4R.
-    # Clamped, never waived: the result is still far above zero.
-    clamped = cost_in_r(100, 99.99, Decimal("0.0004"))
-    assert clamped == Decimal("0.0004") / Decimal("0.001")
-    assert clamped < fee_in_r(100, 99.99, Decimal("0.0004"))
-    assert clamped > 0
+def test_cost_in_r_does_not_clamp_a_tight_stop():
+    # A 0.01% stop is the case where cost is largest. Clamping it to a floor
+    # would report a smaller cost than the trade really has, so the unclamped
+    # value is the honest one.
+    tight = cost_in_r(100, 99.99, Decimal("0.0004"))
+    assert tight == fee_in_r(100, 99.99, Decimal("0.0004"))
+    assert tight == pytest.approx(Decimal("4.0"))
 
 
 def test_cost_in_r_matches_fee_in_r_above_the_floor():
@@ -159,7 +158,7 @@ def test_check_stop_viability_rejects_a_tight_stop():
                                    Decimal("0.0031"))
     assert not verdict.allowed
     assert "STOP_TOO_TIGHT" in verdict.reason
-    assert verdict.cost_r == pytest.approx(Decimal("3.1"), abs=Decimal("0.01"))
+    assert verdict.cost_r == pytest.approx(Decimal("6.2"), abs=Decimal("0.01"))
 
 
 def test_check_stop_viability_accepts_a_wide_stop():
@@ -185,3 +184,21 @@ def test_check_stop_viability_is_fail_closed_at_the_boundary():
 def test_check_stop_viability_rejects_identical_prices():
     with pytest.raises(CostError):
         check_stop_viability(Decimal("100"), Decimal("100"), Decimal("0.0031"))
+
+
+def test_cost_in_r_is_not_clamped_at_a_tight_stop():
+    # The audit found the clamp made a tight stop report a SMALLER cost than it
+    # has. A 0.048% stop against a 0.310% round-trip is 6.46R, not 3.10R.
+    entry = Decimal("90000")
+    stop = entry * (1 - Decimal("0.00048"))
+    rt = Decimal("0.0031")
+    assert cost_in_r(entry, stop, rt) == pytest.approx(
+        Decimal("6.4583"), abs=Decimal("0.001"))
+
+
+def test_cost_in_r_equals_fee_in_r_for_every_stop_width():
+    rt = Decimal("0.0031")
+    for frac in ("0.0001", "0.00048", "0.001", "0.01", "0.05"):
+        entry = Decimal("90000")
+        stop = entry * (1 - Decimal(frac))
+        assert cost_in_r(entry, stop, rt) == fee_in_r(entry, stop, rt)

@@ -150,3 +150,37 @@ def test_open_session_does_not_break_the_streak(tmp_path):
     store.open_session(_session(session_id="sess-1",
                                 started_utc=DAY + timedelta(days=1)))
     assert store.fault_free_streak() == 1
+
+
+def test_fault_free_streak_ignores_sessions_with_no_decisions(tmp_path):
+    # The audit found ten open/close calls with the default fault_count=0 would
+    # produce a ten-session streak without anything being scanned.
+    store = SessionStore(tmp_path / "t.db")
+    for i in range(3):
+        start = DAY + timedelta(hours=i)
+        sid = make_session_id(start, "bybit", "demo")
+        store.open_session(Session(sid, start, "bybit", "demo"))
+        store.close_session(sid, start + timedelta(minutes=30))
+    assert store.fault_free_streak() == 3
+    # With coverage required and no decisions recorded, nothing qualifies.
+    assert store.fault_free_streak(decisions=lambda sid: 0) == 0
+
+
+def test_fault_free_streak_counts_covered_sessions(tmp_path):
+    store = SessionStore(tmp_path / "t.db")
+    for i in range(3):
+        start = DAY + timedelta(hours=i)
+        sid = make_session_id(start, "bybit", "demo")
+        store.open_session(Session(sid, start, "bybit", "demo"))
+        store.close_session(sid, start + timedelta(minutes=30))
+    assert store.fault_free_streak(decisions=lambda sid: 5) == 3
+
+
+def test_coverage_reports_an_empty_session_as_uncovered(tmp_path):
+    store = SessionStore(tmp_path / "t.db")
+    sid = make_session_id(DAY, "bybit", "demo")
+    store.open_session(Session(sid, DAY, "bybit", "demo"))
+    store.close_session(sid, DAY + timedelta(minutes=30))
+    report = store.coverage(sid, decisions=lambda s: 0)
+    assert report["watch_items"] == 0
+    assert not report["covered"]

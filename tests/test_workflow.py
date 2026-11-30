@@ -88,3 +88,37 @@ def test_successful_order_link_id_is_persisted(tmp_path):
     w=Workflow(c,journal,passing,passing,passing,passing,validator,final_checks())
     w.prepare(p); w.execute(p,"CONFIRM")
     assert journal.get_by_order_link_id(p.order_link_id) is not None
+
+
+def test_final_risk_recheck_fails_closed_on_none():
+    # The audit found a callback returning None passed, because only an explicit
+    # False was rejected. A kill switch that returns None must block the order.
+    c,w=make(); p=plan(); w.prepare(p)
+    w.final_risk_checks=(passing,lambda _:None,passing)
+    with pytest.raises(WorkflowError,match="did not pass"): w.execute(p,"CONFIRM")
+    assert not c.calls
+
+
+def test_final_risk_recheck_fails_closed_on_a_truthy_non_true():
+    # 1 is truthy but is not True. Only an explicit True may pass.
+    c,w=make(); p=plan(); w.prepare(p)
+    w.final_risk_checks=(passing,lambda _:1,passing)
+    with pytest.raises(WorkflowError,match="did not pass"): w.execute(p,"CONFIRM")
+    assert not c.calls
+
+
+def test_final_risk_recheck_fails_closed_when_a_check_raises():
+    c,w=make(); p=plan(); w.prepare(p)
+    def boom(_): raise RuntimeError("kill switch unreadable")
+    w.final_risk_checks=(passing,boom,passing)
+    with pytest.raises(WorkflowError,match="raised"): w.execute(p,"CONFIRM")
+    assert not c.calls
+
+
+def test_linear_order_sets_mark_price_stop_trigger():
+    # Bybit defaults slTriggerBy to LastPrice, which stops out on a wick.
+    c=Client(); p=OrderPlan("BTCUSDT","linear","Buy","1","100","90","120","100")
+    w=Workflow(c,None,passing,passing,passing,passing,validator,final_checks())
+    w.prepare(p); w.execute(p,"CONFIRM"); params=c.calls[0][0][2]
+    assert params["slTriggerBy"]=="MarkPrice"
+    assert params["tpTriggerBy"]=="LastPrice"

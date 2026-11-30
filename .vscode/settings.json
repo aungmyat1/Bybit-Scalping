@@ -19,5 +19,6 @@
     "**/*.egg-info": true
   },
   "editor.formatOnSave": false,
-  "files.eol": "\n"
+  "files.eol": "\n",
+  "python.terminal.useEnvFile": true
 }

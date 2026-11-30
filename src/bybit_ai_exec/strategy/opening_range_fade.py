@@ -227,6 +227,48 @@ def build_setup(bars, rng, sweep, min_rr=MIN_RR, range_bars=OPENING_RANGE_BARS):
     return setup, "ok"
 
 
+def finalise(setup, *, bid=None, ask=None, win_prob=None,
+             entry_is_maker=True, exit_is_maker=True):
+    """The mandatory gate every strategy must pass before emitting a TICKET.
+
+    Extracted so no strategy can return a ticket without it. A strategy that
+    builds its own ScanResult can forget the gate; one that calls this cannot.
+
+    Order matters: the spread gate first (it is a market condition), then the
+    stop-viability gate (it is a structural property of the setup), then the
+    EV gate (which is meaningless if the cost alone exceeds the risk).
+    """
+    if bid is not None and ask is not None:
+        spread = check_spread_gate(bid, ask, setup.stop_distance)
+        if not spread.allowed:
+            return ScanResult(Decision.BLOCKED, ReasonCode.SPREAD_TOO_WIDE,
+                              f"{spread.reason} "
+                              f"({spread.spread_pct_of_sl:.1f}% of SL)")
+
+    viability = check_stop_viability(
+        setup.entry, setup.stop,
+        round_trip_cost(entry_is_maker=entry_is_maker,
+                        exit_is_maker=exit_is_maker))
+    if not viability.allowed:
+        return ScanResult(Decision.BLOCKED, ReasonCode.COST_TOO_HIGH,
+                          viability.reason)
+
+    if win_prob is not None:
+        try:
+            verdict = evaluate(setup.entry, setup.stop, setup.rr, win_prob)
+        except CostError as exc:
+            return ScanResult(Decision.BLOCKED, ReasonCode.COST_TOO_HIGH, str(exc))
+        if not verdict.passed:
+            code = (ReasonCode.COST_TOO_HIGH
+                    if verdict.reason.startswith("FEE_FLOOR")
+                    else ReasonCode.NET_EV_NEGATIVE)
+            return ScanResult(Decision.BLOCKED, code, verdict.reason)
+
+    return ScanResult(Decision.TICKET, ReasonCode.SETUP_FOUND,
+                      f"{setup.side} {setup.rr:.2f}R, cost "
+                      f"{viability.cost_r:.2f}R", setup)
+
+
 def scan(bars, *, bid=None, ask=None, win_prob=None, atr_period=14,
          range_bars=OPENING_RANGE_BARS, max_bars=REVERSAL_MAX_BARS,
          min_rr=MIN_RR, min_ratio=MIN_RANGE_TO_ATR, max_ratio=MAX_RANGE_TO_ATR,
@@ -264,32 +306,4 @@ def scan(bars, *, bid=None, ask=None, win_prob=None, atr_period=14,
     if setup is None:
         return ScanResult(Decision.NO_SETUP, ReasonCode.NO_SETUP, why)
 
-    if bid is not None and ask is not None:
-        spread = check_spread_gate(bid, ask, setup.stop_distance)
-        if not spread.allowed:
-            return ScanResult(Decision.BLOCKED, ReasonCode.SPREAD_TOO_WIDE,
-                              f"{spread.reason} ({spread.spread_pct_of_sl:.1f}% of SL)")
-
-    # The stop must be wide enough for the round-trip cost to be a minority of
-    # risk. This is checked before the EV gate because a stop that is too tight
-    # makes the EV gate meaningless: the cost alone exceeds the risk.
-    viability = check_stop_viability(setup.entry, setup.stop,
-                                     round_trip_cost(entry_is_maker=True,
-                                                     exit_is_maker=True))
-    if not viability.allowed:
-        return ScanResult(Decision.BLOCKED, ReasonCode.COST_TOO_HIGH,
-                          viability.reason)
-
-    if win_prob is not None:
-        try:
-            verdict = evaluate(setup.entry, setup.stop, setup.rr, win_prob)
-        except CostError as exc:
-            return ScanResult(Decision.BLOCKED, ReasonCode.COST_TOO_HIGH, str(exc))
-        if not verdict.passed:
-            code = (ReasonCode.COST_TOO_HIGH if verdict.reason.startswith("FEE_FLOOR")
-                    else ReasonCode.NET_EV_NEGATIVE)
-            return ScanResult(Decision.BLOCKED, code, verdict.reason)
-
-    return ScanResult(Decision.TICKET, ReasonCode.SETUP_FOUND,
-                      f"{setup.side} fade, {setup.bars_to_reversal} bars, "
-                      f"RR {setup.rr:.2f}", setup)
+    return finalise(setup, bid=bid, ask=ask, win_prob=win_prob)

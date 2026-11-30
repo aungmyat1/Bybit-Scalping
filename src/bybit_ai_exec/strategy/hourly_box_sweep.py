@@ -22,6 +22,7 @@ from decimal import Decimal
 
 from ..scan import Decision, ReasonCode
 from .opening_range_fade import Bar, ScanResult, Setup, StrategyError, atr
+from .opening_range_fade import finalise
 
 # Defaults from the source plan. Every one is a parameter, none is magic.
 BAR_MINUTES = 15              # the data this project holds is M15
@@ -176,6 +177,4 @@ def scan(bars, *, bid=None, ask=None, win_prob=None, atr_period=14,
         return ScanResult(Decision.NO_SETUP, ReasonCode.NO_SETUP,
                           "no room to 1R before the opposite box edge")
 
-    return ScanResult(Decision.TICKET, ReasonCode.SETUP_FOUND,
-                      f"{setup.side} reclaim, box {box.low}-{box.high}, "
-                      f"RR {setup.rr:.2f}", setup)
+    return finalise(setup, bid=bid, ask=ask, win_prob=win_prob)

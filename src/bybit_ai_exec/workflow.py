@@ -88,7 +88,15 @@ class Workflow:
                            "tpOrderType":"Market","slOrderType":"Market"})
         else: raise WorkflowError("unsupported order category")
         for check in self.final_risk_checks:
-            if check(plan) is False: raise WorkflowError("final risk re-check failed")
+            # Fail closed: only an explicit True passes. A callback that returns
+            # None, or raises, must not be read as "no objection" — that is how
+            # a kill switch silently stops being a kill switch.
+            try:
+                verdict=check(plan)
+            except Exception as exc:
+                raise WorkflowError(f"final risk re-check raised: {exc}") from None
+            if verdict is not True:
+                raise WorkflowError(f"final risk re-check did not pass (returned {verdict!r})")
         result=self.client.call("POST","/v5/order/create",params,private=True)
         if self.journal is not None:
             try:

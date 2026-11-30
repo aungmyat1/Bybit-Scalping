@@ -293,3 +293,26 @@ def test_deflated_sharpe_rejects_a_sharpe_below_the_noise_bar():
     # trials, so the probability must be low.
     value = deflated_sharpe_ratio(Decimal("0.01"), 1000, Decimal("0.01"), 500)
     assert value < Decimal("0.5")
+
+
+def test_report_is_byte_identical_across_runs(tmp_path):
+    # The audit found the default stamp came from the wall clock, so two runs
+    # over the same journal produced different text. R3 requires reproducibility.
+    path = _seed(tmp_path)
+    first = build_report(path)
+    second = build_report(path)
+    assert first == second
+
+
+def test_report_stamp_comes_from_the_journal_not_the_clock(tmp_path):
+    path = _seed(tmp_path)
+    text = build_report(path)
+    assert "Generated: n/a (empty journal)" not in text
+    assert "Generated: 20" in text
+
+
+def test_an_empty_journal_reports_no_stamp(tmp_path):
+    path = tmp_path / "empty.db"
+    Journal(path)
+    text = build_report(path)
+    assert "Generated: n/a (empty journal)" in text

@@ -148,7 +148,10 @@ def test_scan_finds_a_bearish_pullback():
     zone_low = min(ema(closes, 9)[-1], ema(closes, 21)[-1])
     zone_high = max(ema(closes, 9)[-1], ema(closes, 21)[-1])
     bars.append(_pullback_bar(60, zone_low, zone_high, "Sell"))
-    result = scan(bars)
+    # The stop must clear the cost gate, so the ATR buffer is widened here.
+    # A 0.31% stop is blocked because the round-trip cost would be 0.26R.
+    result = scan(bars, stop_buffer_atr=Decimal("3"),
+                  max_stop_atr=Decimal("5"))
     assert result.decision is Decision.TICKET, result.detail
     assert result.setup.side == "Sell"
     assert result.setup.target < result.setup.entry < result.setup.stop

@@ -213,22 +213,44 @@ class SessionStore:
             ).fetchall()
         return [dict(r) for r in rows]
 
-    def fault_free_streak(self):
-        """Consecutive closed, fault-free sessions, newest first.
+    def fault_free_streak(self, decisions=None):
+        """Consecutive closed, fault-free, *covered* sessions, newest first.
 
         A fault resets the count to zero. An open session does not count and
         does not break the streak — it simply has not finished yet.
+
+        A session with no recorded decision is not a qualifying session. Without
+        this, ten open/close calls with the default `fault_count=0` would
+        produce a ten-session streak without anything ever being scanned, which
+        would make R1 satisfiable by doing nothing. `decisions` is a callable
+        taking a session_id and returning the number of decisions recorded for
+        it; when omitted, coverage is not checked and the caller is trusting
+        itself.
         """
         with self._db() as db:
             rows = db.execute(
-                "SELECT ended_utc,fault_count FROM sessions ORDER BY started_utc DESC"
+                "SELECT session_id,ended_utc,fault_count FROM sessions "
+                "ORDER BY started_utc DESC"
             ).fetchall()
         streak = 0
-        for ended, faults in rows:
+        for session_id, ended, faults in rows:
             if ended is None:
                 continue
-            if faults == 0:
-                streak += 1
-            else:
+            if faults != 0:
                 break
+            if decisions is not None and decisions(session_id) <= 0:
+                break
+            streak += 1
         return streak
+
+    def coverage(self, session_id, decisions=None):
+        """What a session actually did, for the R1 record.
+
+        Returns the watch-item count and the decision count, so a session that
+        watched nothing is visibly empty rather than silently passing.
+        """
+        items = self.watch_items(session_id)
+        count = decisions(session_id) if decisions is not None else None
+        return {"session_id": session_id, "watch_items": len(items),
+                "decisions": count,
+                "covered": bool(items) and (count is None or count > 0)}

@@ -164,3 +164,67 @@ The loss is identical. Leverage only changes how much equity is locked, and
 therefore how far price can move before a stop-out. Sizing must come from risk
 per trade, never from available margin. Implemented in
 [sizing.py](../src/bybit_ai_exec/sizing.py).
+
+## 11. Correction — the cost-in-R figures were understated
+
+An independent audit found that the table in section 2 was wrong. `cost_in_r`
+clamped the stop distance to a 0.1% floor, so a stop *tighter* than the floor
+reported a **smaller** cost than it really has — the opposite of conservative.
+The clamp has been removed and the numbers below are the unclamped values.
+
+| Rule | Median stop | Cost in R (taker) | Cost in R (maker) |
+|---|---|---|---|
+| Opening Range Fade | 0.048% | **6.46R** | **1.67R** |
+| EMA Pullback | 0.087% | **3.56R** | **0.92R** |
+| Hourly Box Sweep | 0.047% | **6.60R** | **1.70R** |
+| Failed Daily Level | 0.048% | **6.46R** | **1.67R** |
+| VWAP Bounce | 0.053% | **5.85R** | **1.51R** |
+
+The earlier figures (3.10R / 0.80R) were the clamped values. The conclusion is
+unchanged and in fact stronger: the cost exceeds the risk by a factor of 3.6 to
+6.6 on the taker path and 0.9 to 1.7 on the maker path.
+
+Breakeven win rate at a 1R target, corrected:
+
+| Rule | Taker | Maker |
+|---|---|---|
+| Opening Range Fade | 373% | 133% |
+| EMA Pullback | 228% | 96% |
+| Hourly Box Sweep | 380% | 135% |
+| Failed Daily Level | 373% | 133% |
+| VWAP Bounce | 343% | 126% |
+
+No win rate above 100% is achievable, so on the taker path every family is
+impossible by arithmetic alone. On the maker path the best case (EMA at 96%)
+is still above the 51.4% best measured hit rate.
+
+The derived minimum stop is unchanged, because it was computed from the
+round-trip percentage rather than from the clamped cost: **2.067% of price on
+the taker path, 0.533% on the maker path**.
+
+## 12. Audit findings applied
+
+An independent audit of this repository produced 13 findings. The status of
+each:
+
+| ID | Severity | Finding | Status |
+|---|---|---|---|
+| F1 | BLOCKER | Cost-in-R understated by the `MIN_STOP_FRAC` clamp | **fixed** — clamp removed, section 11 |
+| F2 | BLOCKER | Cost gate only in Opening Range Fade | **fixed** — `finalise()` is now the only path to a TICKET |
+| F3 | HIGH | No session runner | **open** — the next build item |
+| F4 | HIGH | R1 can count empty sessions | **fixed** — `fault_free_streak(decisions=...)` requires coverage |
+| F5 | HIGH | Strategies have no operational caller | **open** — depends on F3 |
+| F6 | HIGH | No frozen, versioned strategy spec | **open** |
+| F7 | HIGH | Report not reproducible (wall-clock stamp) | **fixed** — stamp derives from the journal |
+| F8 | HIGH | Journal records no cost paid per ticket | **fixed** — `fee_usd`, `slippage_usd`, `funding_usd` |
+| F9 | HIGH | Final safety callbacks fail open on `None` | **fixed** — only an explicit `True` passes |
+| F10 | MEDIUM | R1 does not define a fault | **open** — needs fault categories |
+| F11 | MEDIUM | Profit/edge language outside the non-claim framing | **partly** — section 11 scopes the claims to dataset and venue |
+| F12 | MEDIUM | Tests assert worked-example constants | **accepted** — they are regression checks, not coverage |
+| F13 | MEDIUM | Objective-dependent behaviours untested | **partly** — gate reachability, fail-closed callbacks and report determinism now have tests |
+
+The audit's own summary of the one thing to fix was: *"Fix the cost accounting
+and make the viability gate mandatory for every emitted ticket."* Both are done.
+
+F3, F5 and F6 remain the blockers for R1 and R2, and they are the same
+underlying gap: there is no runner.

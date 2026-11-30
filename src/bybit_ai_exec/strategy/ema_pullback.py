@@ -16,6 +16,7 @@ from decimal import Decimal
 
 from ..scan import Decision, ReasonCode
 from .opening_range_fade import Bar, StrategyError, _d
+from .opening_range_fade import finalise
 
 # Defaults from the source plan. Every one is a parameter.
 FAST_EMA = 9
@@ -123,7 +124,8 @@ def atr(bars, period=14):
 
 def scan(bars, *, min_rr=MIN_RR, fast=FAST_EMA, slow=SLOW_EMA,
          bias_period=BIAS_EMA, rsi_period=RSI_PERIOD,
-         stop_buffer_atr=STOP_BUFFER_ATR, max_stop_atr=MAX_STOP_ATR):
+         stop_buffer_atr=STOP_BUFFER_ATR, max_stop_atr=MAX_STOP_ATR,
+         bid=None, ask=None, win_prob=None):
     """Run the rule over one session's bars.
 
     Gates, in order:
@@ -211,6 +213,4 @@ def scan(bars, *, min_rr=MIN_RR, fast=FAST_EMA, slow=SLOW_EMA,
     if setup.stop_distance > atr_value * max_stop_atr:
         return ScanResult(Decision.NO_SETUP, ReasonCode.NO_SETUP,
                           f"stop_too_wide ({setup.stop_distance / atr_value:.2f} ATR)")
-    return ScanResult(Decision.TICKET, ReasonCode.SETUP_FOUND,
-                      f"{side} pullback, RSI {rsi_now:.1f}, RR {setup.rr:.2f}",
-                      setup)
+    return finalise(setup, bid=bid, ask=ask, win_prob=win_prob)

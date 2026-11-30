@@ -18,6 +18,12 @@ class Journal:
             # the only way to answer "were the winners ever underwater?".
             if "mae_r" not in columns: db.execute("ALTER TABLE trades ADD COLUMN mae_r REAL")
             if "mfe_r" not in columns: db.execute("ALTER TABLE trades ADD COLUMN mfe_r REAL")
+            # Realised cost per ticket. R3 requires "cost paid" per ticket, and
+            # without these columns the report can only estimate it from the
+            # fee schedule rather than record what was actually charged.
+            if "fee_usd" not in columns: db.execute("ALTER TABLE trades ADD COLUMN fee_usd REAL")
+            if "slippage_usd" not in columns: db.execute("ALTER TABLE trades ADD COLUMN slippage_usd REAL")
+            if "funding_usd" not in columns: db.execute("ALTER TABLE trades ADD COLUMN funding_usd REAL")
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_trades_order_link_id ON trades(order_link_id) WHERE order_link_id IS NOT NULL")
     def _db(self): return sqlite3.connect(self.path)
     def open_trade(self,*,symbol,category,side,qty,entry,stop,target,risk_usd,reason="",notes="",order_link_id=None):
@@ -43,14 +49,17 @@ class Journal:
             row=db.execute("SELECT * FROM trades WHERE order_link_id=?",(order_link_id,)).fetchone()
         return dict(row) if row else None
     def close_trade(self,trade_id,*,exit,pnl_usd,reason="",mistake_tag="",notes="",
-                    mae_r=None,mfe_r=None):
+                    mae_r=None,mfe_r=None,fee_usd=None,slippage_usd=None,funding_usd=None):
         with self._db() as db:
             row=db.execute("SELECT risk_usd FROM trades WHERE id=? AND closed_utc IS NULL",(trade_id,)).fetchone()
             if row is None: raise ValueError("open trade not found")
             risk=row[0]
-            db.execute("UPDATE trades SET closed_utc=?,exit=?,pnl_usd=?,r_multiple=?,reason=?,mistake_tag=?,notes=?,mae_r=?,mfe_r=? WHERE id=?",
+            db.execute("UPDATE trades SET closed_utc=?,exit=?,pnl_usd=?,r_multiple=?,reason=?,mistake_tag=?,notes=?,mae_r=?,mfe_r=?,fee_usd=?,slippage_usd=?,funding_usd=? WHERE id=?",
                        (datetime.now(timezone.utc).isoformat(),str(exit),float(pnl_usd),float(pnl_usd)/risk if risk else None,reason,mistake_tag,notes,
-                        None if mae_r is None else float(mae_r),None if mfe_r is None else float(mfe_r),trade_id))
+                        None if mae_r is None else float(mae_r),None if mfe_r is None else float(mfe_r),
+                        None if fee_usd is None else float(fee_usd),
+                        None if slippage_usd is None else float(slippage_usd),
+                        None if funding_usd is None else float(funding_usd),trade_id))
     def metrics(self):
         # Ordered by close time, not insertion id: an equity curve is a function
         # of when trades closed, and trades can close out of insertion order.
