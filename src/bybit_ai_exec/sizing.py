@@ -1,7 +1,7 @@
 """Position sizing and margin arithmetic.
 
 Source: "BTC Margin Calculation" (VT Markets / MT5 worked examples), recorded
-in docs/PLAYBOOK.md §13.
+in docs/archive/PLAYBOOK.md §13.
 
 The one idea this module exists to enforce: **leverage does not change risk.**
 Leverage changes how much equity is locked as margin, and therefore how far

@@ -22,7 +22,7 @@ faked: a **partial fill** needs a size large enough to sit in the book, and a
 **timeout after submit** needs the exchange to be slow. Both are recorded as
 NOT RUN with the reason.
 
-Every scenario writes a JSON line to `docs/lifecycle-evidence.jsonl` with the
+Every scenario writes a JSON line to `docs/evidence/lifecycle-evidence.jsonl` with the
 redacted request, the redacted response, and a verdict. The file is the evidence
 the gate asks for; a passing test is not.
 
@@ -43,7 +43,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-EVIDENCE = ROOT / "docs" / "lifecycle-evidence.jsonl"
+EVIDENCE = ROOT / "docs" / "evidence" / "lifecycle-evidence.jsonl"
 
 # The redaction set. Anything whose key matches is replaced before a response is
 # written to the evidence file, because the file is committed.

@@ -8,8 +8,8 @@ applyTo: "**"
 
 Read before any task, in this order:
 
-1. [docs/OBJECTIVE.md](../docs/OBJECTIVE.md) — what done means
-2. [docs/IMPLEMENTATION_PLAN.md](../docs/IMPLEMENTATION_PLAN.md) — phases P0–P8
+1. [docs/01-charter/OBJECTIVE.md](../docs/OBJECTIVE.md) — what done means
+2. [docs/archive/IMPLEMENTATION_PLAN.md](../docs/IMPLEMENTATION_PLAN.md) — phases P0–P8
 3. [docs/STATUS.md](../docs/STATUS.md) — generated; never hand-edit
 
 If a request conflicts with the objective, say so in one line and proceed with the objective.
@@ -21,7 +21,7 @@ Before implementing anything, run this check and report the result in one line:
 | Step | Action |
 |---|---|
 | 1 | `grep` this repo for the capability — it may already exist |
-| 2 | Check [docs/REUSE.md](../docs/REUSE.md) for a known donor module |
+| 2 | Check [docs/archive/REUSE.md](../docs/REUSE.md) for a known donor module |
 | 3 | Check the owner's GitHub repos listed in REUSE.md |
 | 4 | Only then write new code |
 
@@ -29,7 +29,7 @@ Never write a module that duplicates an existing one. Never copy a donor module 
 
 ## 2a. Research rule: cite, verify, record
 
-When a task needs outside knowledge, follow [docs/RESEARCH_WORKFLOW.md](../docs/RESEARCH_WORKFLOW.md):
+When a task needs outside knowledge, follow [docs/03-methodology/RESEARCH_WORKFLOW.md](../docs/RESEARCH_WORKFLOW.md):
 
 1. Prefer primary sources — official docs, papers with DOIs, actual source files.
 2. Read the file, not the README.

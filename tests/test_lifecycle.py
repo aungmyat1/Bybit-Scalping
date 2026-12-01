@@ -1,7 +1,7 @@
 """Lifecycle scenarios, as automated tests where they can be simulated.
 
 Source: the Stage 1 readiness task, T4. The live runs are recorded in
-`docs/lifecycle-evidence.jsonl` and summarised in
+`docs/evidence/lifecycle-evidence.jsonl` and summarised in
 [LIFECYCLE_EVIDENCE.md](../docs/LIFECYCLE_EVIDENCE.md). This file is the part
 that must not depend on a live exchange: the refusals, the duplicate-order
 defence, the orphan detection and the flatten plan.
@@ -140,7 +140,7 @@ def test_a_partial_fill_is_not_simulated_because_it_cannot_be():
     reason. This test exists so the omission is deliberate and visible rather
     than an oversight.
     """
-    evidence = Path(__file__).resolve().parents[1] / "docs" / "lifecycle-evidence.jsonl"
+    evidence = Path(__file__).resolve().parents[1] / "docs" / "evidence" / "lifecycle-evidence.jsonl"
     if not evidence.is_file():
         pytest.skip("no live evidence recorded yet")
     import json
@@ -318,7 +318,7 @@ def test_the_live_kill_drill_evidence_shows_every_step_passing():
     """
     import json
 
-    evidence = (Path(__file__).resolve().parents[1] / "docs"
+    evidence = (Path(__file__).resolve().parents[1] / "docs" / "evidence"
                 / "live-kill-evidence.jsonl")
     if not evidence.is_file():
         pytest.skip("the live kill drill has not been run")

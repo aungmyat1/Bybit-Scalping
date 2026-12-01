@@ -4,7 +4,7 @@ A session is the unit R1 counts: ten consecutive fault-free sessions. Without a
 session object there is nothing to count, and without a watch list there is no
 record of what was supposed to be watched.
 
-Session windows come from docs/PLAYBOOK.md section 4. They are UTC and assume
+Session windows come from docs/archive/PLAYBOOK.md section 4. They are UTC and assume
 winter time; the DST shift is applied by the caller, not guessed here.
 """
 from __future__ import annotations

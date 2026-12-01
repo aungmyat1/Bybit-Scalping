@@ -133,7 +133,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--live", action="store_true",
                         help="read the demo account's real positions")
-    parser.add_argument("--out", default=str(ROOT / "docs" / "KILL_DRILL.md"))
+    parser.add_argument("--out", default=str(ROOT / "docs" / "evidence" / "KILL_DRILL.md"))
     args = parser.parse_args()
 
     results = []

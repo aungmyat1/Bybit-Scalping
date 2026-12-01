@@ -34,8 +34,8 @@ BASE = (55, 20, 200)
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", default=str(ROOT / "data" / "BTCUSDT_240m_bars.csv"))
-    parser.add_argument("--out", default=str(ROOT / "docs" / "B1_GRID.md"))
-    parser.add_argument("--ledger", default=str(ROOT / "docs" / "trials.jsonl"))
+    parser.add_argument("--out", default=str(ROOT / "docs" / "evidence" / "B1_GRID.md"))
+    parser.add_argument("--ledger", default=str(ROOT / "docs" / "evidence" / "trials.jsonl"))
     args = parser.parse_args()
 
     bars = load_bars(args.data)

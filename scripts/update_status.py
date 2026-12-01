@@ -25,7 +25,7 @@ PHASES = [
     ("P5", "Alert surface", ["src/bybit_ai_exec/alert.py"]),
     ("P6", "Decision-quality report", ["src/bybit_ai_exec/report.py"]),
     ("P7", "R1 qualification run", []),
-    ("P8", "Strategy viability verdict", ["docs/SCALPING_REALITY.md"]),
+    ("P8", "Strategy viability verdict", ["docs/archive/SCALPING_REALITY.md"]),
 ]
 
 # What an agent should do next, per phase. Kept here so the generated status is
@@ -50,10 +50,10 @@ NEXT_ACTION = {
     "P7": "Run ten consecutive fault-free sessions against the demo feed. "
           "The readiness harness replays historical bars with a simulated "
           "clock, which is an integration check, not the objective's R1 gate. "
-          "See docs/READINESS.md.",
+          "See docs/05-operations/READINESS.md.",
     "P8": "The search is closed on the evidence: six rule families measured, "
           "all negative net and all negative gross, and the flip control "
-          "shows the sign is not inverted. Read docs/SCALPING_REALITY.md "
+          "shows the sign is not inverted. Read docs/archive/SCALPING_REALITY.md "
           "section 11 before reopening it. A new family must be scored by the "
           "same walk-forward harness and the same cost arithmetic to count.",
 }
@@ -206,7 +206,7 @@ def render():
         "scans, analyses and proposes; the owner confirms every trade. Success is",
         "measured in decision quality and operational reliability, not profit.",
         "",
-        "Full text: [OBJECTIVE.md](./OBJECTIVE.md)",
+        "Full text: [OBJECTIVE.md](./01-charter/OBJECTIVE.md)",
         "",
         "## Expected result",
         "",

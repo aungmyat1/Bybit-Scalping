@@ -5,7 +5,7 @@ Source: "Bybit AI Exec: Two-Stage Optimization and Implementation Plan"
 
 Usage:
     python scripts/verify_data.py
-    python scripts/verify_data.py --out docs/DATASET.md
+    python scripts/verify_data.py --out docs/evidence/DATASET.md
 
 The command never repairs a file. A verifier that silently fixes data is a
 verifier that hides the defect it exists to find.
@@ -38,7 +38,7 @@ DATASETS = (
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--out", default=str(ROOT / "docs" / "DATASET.md"))
+    parser.add_argument("--out", default=str(ROOT / "docs" / "evidence" / "DATASET.md"))
     args = parser.parse_args()
 
     reports = []

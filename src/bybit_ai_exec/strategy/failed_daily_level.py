@@ -1,7 +1,7 @@
 """Failed New High/Low of the Day — daily-level liquidity fade.
 
 Rule source: "I Never Shared This Scalping Trading Strategy Course, Time to
-Reveal All!" (The Secret Mindset), Setup 1. Recorded in docs/PLAYBOOK.md §11.
+Reveal All!" (The Secret Mindset), Setup 1. Recorded in docs/archive/PLAYBOOK.md §11.
 
 Why this one and not the other four in that video: Setups 2 and 5 are a
 structure-break pullback and a Fibonacci-zone pullback, which are the same

@@ -1,7 +1,7 @@
 """Session and volatility windows for BTC scalping.
 
 Source: the optimised Bybit BTCUSDT scalping action plan, section 3. Recorded
-in docs/PLAYBOOK.md §15.
+in docs/archive/PLAYBOOK.md §15.
 
 BTC trades 24/7, so a session window is an *overlay*, not an open and close.
 The plan's claim is narrower and testable: liquidity is not equal across the

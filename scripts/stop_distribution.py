@@ -1,6 +1,6 @@
 """Measure the stop-size distribution on real BTCUSDT bars.
 
-Source: docs/COST_REALITY.md section 7 — "the one measurement that decides the
+Source: docs/evidence/COST_REALITY.md section 7 — "the one measurement that decides the
 project". Every rule family tested so far produced a ~0.05% stop on FX M15,
 which is 6.46R of cost against Bybit's taker round-trip. The question this
 script answers is whether BTCUSDT produces stops wide enough to clear the
@@ -189,7 +189,7 @@ def render(stops, rt_taker, rt_maker):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", default=str(DEFAULT_DATA))
-    parser.add_argument("--out", default=str(ROOT / "docs" / "STOP_DISTRIBUTION.md"))
+    parser.add_argument("--out", default=str(ROOT / "docs" / "evidence" / "STOP_DISTRIBUTION.md"))
     args = parser.parse_args()
 
     bars = load_bars(args.data)

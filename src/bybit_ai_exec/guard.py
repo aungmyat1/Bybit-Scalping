@@ -1,7 +1,7 @@
 """Session guard: the hard stops that end a trading day.
 
 Source: the optimised Bybit BTCUSDT scalping action plan, section 4 step 6 and
-section 5. Recorded in docs/PLAYBOOK.md §15.
+section 5. Recorded in docs/archive/PLAYBOOK.md §15.
 
 The plan's rule is blunt: stop trading immediately on a daily loss cap or on two
 consecutive rule violations. This module makes that mechanical, because a

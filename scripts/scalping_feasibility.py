@@ -59,7 +59,7 @@ from bybit_ai_exec.strategy.hourly_box_sweep import (  # noqa: E402
 from stop_distribution import load_bars  # noqa: E402
 
 REGISTRATION_PATH = ROOT / "specs" / "scalping-feasibility-v1.json"
-MEMO_PATH = ROOT / "docs" / "SCALPING_CLOSURE.md"
+MEMO_PATH = ROOT / "docs" / "04-strategies" / "SCALPING_CLOSURE.md"
 
 # The three timeframes, with the file each lives in. The common window is
 # applied so the comparison is like-for-like (D6).
@@ -323,7 +323,7 @@ def main():
                         help="write the pre-registration and its hash")
     parser.add_argument("--run", action="store_true",
                         help="verify the registration, then run the test")
-    parser.add_argument("--ledger", default=str(ROOT / "docs" / "trials.jsonl"),
+    parser.add_argument("--ledger", default=str(ROOT / "docs" / "evidence" / "trials.jsonl"),
                         help="the append-only trial ledger the DSR reads")
     parser.add_argument("--no-ledger", action="store_true",
                         help="do not record these cells as trials")

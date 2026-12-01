@@ -190,7 +190,7 @@ def main():
     parser.add_argument("--live", action="store_true",
                         help="reconcile against the demo account's positions")
     parser.add_argument("--out",
-                        default=str(ROOT / "docs" / "PROCESS_KILL_DRILL.md"))
+                        default=str(ROOT / "docs" / "evidence" / "PROCESS_KILL_DRILL.md"))
     args = parser.parse_args()
 
     from bybit_ai_exec.reconcile import Position

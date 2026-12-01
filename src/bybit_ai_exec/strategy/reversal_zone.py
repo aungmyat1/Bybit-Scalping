@@ -1,6 +1,6 @@
 """Reversal Zone — the rule set from "Scalping Trading For Beginners".
 
-Rule source: the course transcript recorded in `docs/PLAYBOOK.md` §20. The
+Rule source: the course transcript recorded in `docs/archive/PLAYBOOK.md` §20. The
 method is a three-step checklist, not a single trigger:
 
 1. **Reversal zone.** Price reaches a higher-timeframe support or resistance
@@ -18,7 +18,7 @@ method rather than a single pattern. It also targets 2R rather than 1R, which
 matters because the cost is charged once per trade regardless of target - a 2R
 target halves the cost drag in R terms.
 
-The honest caveat, recorded in `docs/SCALPING_REALITY.md`: the course trades
+The honest caveat, recorded in `docs/archive/SCALPING_REALITY.md`: the course trades
 CME ES/NQ futures, where the round-trip cost is 0.03-0.08R. On BTCUSDT perps at
 VIP0 the same stop distance costs 0.47R. The rule set is being tested on an
 instrument whose cost structure is 6-15x worse than the one it was designed for.

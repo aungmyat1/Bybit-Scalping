@@ -1,7 +1,7 @@
 """Hourly Box Sweep & Reclaim — previous-hour high/low liquidity fade.
 
 Rule source: "My Incredibly Easy Scalping Strategy To Grow Small Accounts FAST",
-System 1. Recorded in docs/PLAYBOOK.md §10.
+System 1. Recorded in docs/archive/PLAYBOOK.md §10.
 
 Why this family is worth testing when the opening-range fade was not: the box
 is a *rolling* previous-hour high/low, so it needs no session anchor. Crypto

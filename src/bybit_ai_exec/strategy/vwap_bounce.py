@@ -1,7 +1,7 @@
 """VWAP Bounce with Engulfing Candle — equilibrium rejection.
 
 Rule source: "I Never Shared This Scalping Trading Strategy Course, Time to
-Reveal All!" (The Secret Mindset), Setup 3. Recorded in docs/PLAYBOOK.md §11.
+Reveal All!" (The Secret Mindset), Setup 3. Recorded in docs/archive/PLAYBOOK.md §11.
 
 VWAP is the one anchor in that video that is neither a swing level nor a
 breakout, so it is a genuinely different mechanism from everything measured so

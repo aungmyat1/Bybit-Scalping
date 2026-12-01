@@ -1,7 +1,7 @@
 """Trade management: partial at 1:1, breakeven on the remainder.
 
 Source: the BTCUSDT scalp walkthrough (steps 6-7), recorded in
-docs/PLAYBOOK.md §17.
+docs/archive/PLAYBOOK.md §17.
 
 The rule is simple and it is the one thing that turns a scalp from a
 binary bet into a managed position:

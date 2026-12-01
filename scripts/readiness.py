@@ -271,7 +271,7 @@ def main():
     parser.add_argument("--cycles", type=int, default=1)
     parser.add_argument("--interval-minutes", type=int, default=15)
     parser.add_argument("--out",
-                        default=str(ROOT / "docs" / "READINESS.generated.md"))
+                        default=str(ROOT / "docs" / "evidence" / "READINESS.generated.md"))
     args = parser.parse_args()
 
     report, spec = run(spec_path=args.spec, bars_path=args.bars,

@@ -263,7 +263,7 @@ def test_the_three_status_documents_state_the_demo_only_position():
     root = Path(__file__).resolve().parents[1]
     required = ("demo-ready plumbing", "live is not authorized",
                 "no strategy is approved")
-    for name in ("README.md", "docs/OBJECTIVE.md", "docs/TWO_STAGE_STATUS.md"):
+    for name in ("README.md", "docs/01-charter/OBJECTIVE.md", "docs/archive/TWO_STAGE_STATUS.md"):
         text = (root / name).read_text(encoding="utf-8").lower()
         for phrase in required:
             assert phrase in text, f"{name} does not say {phrase!r}"
@@ -276,7 +276,7 @@ def test_the_cost_docs_record_the_fee_direction_correctly():
     correction is recorded in COSTS.md and must not drift back.
     """
     root = Path(__file__).resolve().parents[1]
-    text = (root / "docs" / "COSTS.md").read_text(encoding="utf-8")
+    text = (root / "docs" / "evidence" / "COSTS.md").read_text(encoding="utf-8")
     low = text.lower()
     assert "0.0220%" in text and "0.0605%" in text
     assert "understates" in low

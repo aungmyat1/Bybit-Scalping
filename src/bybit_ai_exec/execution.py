@@ -1,13 +1,13 @@
 """Execution plan: which Bybit order type to use, and why.
 
-Source: "Bybit BTC Scalping Guide", recorded in docs/PLAYBOOK.md §14.
+Source: "Bybit BTC Scalping Guide", recorded in docs/archive/PLAYBOOK.md §14.
 
 The guide's central claim is that a scalper's profit is decided before the
 entry by two choices: whether each leg pays maker or taker, and whether the
 stop is triggered on Mark Price or Last Price. This module makes both choices
 explicit and testable rather than leaving them to whoever writes the payload.
 
-The fee arithmetic that motivates it is in docs/COST_REALITY.md: at VIP 0 a
+The fee arithmetic that motivates it is in docs/evidence/COST_REALITY.md: at VIP 0 a
 maker round-trip is 0.080% of notional and a taker round-trip is 0.310%, so the
 maker/taker choice is worth 0.230% per trade — several times the entire edge
 any measured rule family has.

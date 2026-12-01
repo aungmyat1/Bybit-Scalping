@@ -1,7 +1,7 @@
 """Opening Range Fade — liquidity sweep of the session opening range.
 
 Rule source: "This Liquidity Scalping Strategy Will Transform Your Day Trading"
-(The Secret Mindset / Trade FX), steps 1-6. Recorded in docs/PLAYBOOK.md §9.
+(The Secret Mindset / Trade FX), steps 1-6. Recorded in docs/archive/PLAYBOOK.md §9.
 
 The thesis: most opening-range breakouts fail. Price pushes out of the range
 into a nearby liquidity pool, fails to hold, and rotates back inside. The trade

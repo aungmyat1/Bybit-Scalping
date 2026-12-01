@@ -319,7 +319,7 @@ def main():
     parser.add_argument("--rule", choices=RULES, default="fade",
                         help="which rule family to score")
     parser.add_argument("--out",
-                        default=str(ROOT / "docs" / "WALK_FORWARD.md"))
+                        default=str(ROOT / "docs" / "evidence" / "walk-forward" / "WALK_FORWARD.md"))
     parser.add_argument("--anchored", action="store_true",
                         help="expanding train window instead of a sliding one")
     parser.add_argument("--min-train-days", type=int, default=None,

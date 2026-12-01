@@ -190,8 +190,8 @@ def bootstrap_lower(values, *, draws=2000, seed=7):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", default=str(DEFAULT_DATA))
-    parser.add_argument("--out", default=str(ROOT / "docs" / "BACKTEST_TREND.md"))
-    parser.add_argument("--ledger", default=str(ROOT / "docs" / "trials.jsonl"),
+    parser.add_argument("--out", default=str(ROOT / "docs" / "evidence" / "BACKTEST_TREND.md"))
+    parser.add_argument("--ledger", default=str(ROOT / "docs" / "evidence" / "trials.jsonl"),
                         help="the append-only trial ledger the DSR reads")
     parser.add_argument("--no-ledger", action="store_true",
                         help="do not record this run as a trial")
@@ -335,7 +335,7 @@ def main():
         "  asserted by the caller, not measured here, so treat the regime claim",
         "  as an assumption rather than as evidence.",
         f"- The Deflated Sharpe is computed over {trials} trial(s) in",
-        "  `docs/trials.jsonl`. That count is only as honest as the ledger: a",
+        "  `docs/evidence/trials.jsonl`. That count is only as honest as the ledger: a",
         "  grid cell that was run and never recorded is a trial the deflation",
         "  does not see, and the DSR would then be too generous.",
         "- V3 reads neighbour cells from the trial ledger. Run",

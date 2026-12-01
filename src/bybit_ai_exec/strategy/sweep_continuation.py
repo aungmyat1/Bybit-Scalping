@@ -1,6 +1,6 @@
 """Sweep Continuation — the sign-inverted sibling of every other rule here.
 
-Rule source: the research finding recorded in `docs/BACKTEST.md`. Every rule
+Rule source: the research finding recorded in `docs/evidence/BACKTEST.md`. Every rule
 family built in this project **fades** a sweep: price pierces a level, closes
 back inside, and the rule bets on the reversal. Three independent detectors
 across 65 of 66 folds found the opposite — a swept level predicts

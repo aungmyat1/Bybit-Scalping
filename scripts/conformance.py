@@ -98,7 +98,7 @@ def main():
     parser.add_argument("--interval-minutes", type=int, default=15)
     parser.add_argument("--tick", default=None,
                         help="instrument price step; prices compare to it")
-    parser.add_argument("--out", default=str(ROOT / "docs" / "CONFORMANCE.md"))
+    parser.add_argument("--out", default=str(ROOT / "docs" / "evidence" / "CONFORMANCE.md"))
     args = parser.parse_args()
 
     spec = load_spec(args.spec)

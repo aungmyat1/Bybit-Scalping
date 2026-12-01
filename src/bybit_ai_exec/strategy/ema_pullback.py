@@ -1,6 +1,6 @@
 """EMA Trend Pullback with RSI filter.
 
-Rule source: docs/PLAYBOOK.md section 1, strategy S2.
+Rule source: docs/archive/PLAYBOOK.md section 1, strategy S2.
 
 Thesis: in a clean intraday trend, a pullback into the 9/21 EMA zone that is not
 exhausted will resume in the trend direction. This is a continuation rule, the

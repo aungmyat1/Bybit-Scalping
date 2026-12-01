@@ -5,7 +5,7 @@ Source: "Bybit AI Exec: Two-Stage Optimization and Implementation Plan"
 
 Usage:
     python scripts/measure_costs.py --fills fills.jsonl
-    python scripts/measure_costs.py --from-exchange --out docs/COSTS.md
+    python scripts/measure_costs.py --from-exchange --out docs/evidence/COSTS.md
 
 Two sources:
 
@@ -134,7 +134,7 @@ def main():
     parser.add_argument("--from-exchange", action="store_true",
                         help="read the demo account's execution history")
     parser.add_argument("--limit", type=int, default=100)
-    parser.add_argument("--out", default=str(ROOT / "docs" / "COSTS.md"))
+    parser.add_argument("--out", default=str(ROOT / "docs" / "evidence" / "COSTS.md"))
     args = parser.parse_args()
 
     if args.fills:

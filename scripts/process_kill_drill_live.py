@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 CHILD = ROOT / "scripts" / "_live_kill_child.py"
-EVIDENCE = ROOT / "docs" / "live-kill-evidence.jsonl"
+EVIDENCE = ROOT / "docs" / "evidence" / "live-kill-evidence.jsonl"
 
 
 def _record(step, verdict, detail, extra=None):
@@ -91,7 +91,7 @@ def _inspect(db_path):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--db", default=str(ROOT / "drill_live.db"))
-    parser.add_argument("--out", default=str(ROOT / "docs" / "LIVE_KILL_DRILL.md"))
+    parser.add_argument("--out", default=str(ROOT / "docs" / "evidence" / "LIVE_KILL_DRILL.md"))
     args = parser.parse_args()
 
     from bybit_ai_exec.environment import load_dotenv, resolve_environment
