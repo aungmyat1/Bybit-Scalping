@@ -203,13 +203,22 @@ realised risk fraction is systematically *below* the configured one, so a
 ## 5. The decision
 
 **Adopt none, today.** B1 now has a real sample and a positive net result on
-three symbols, and it still fails V2 on two of them and cannot be evaluated on
-the third.
+three symbols. It passes V0, V1 and V2 on BTCUSDT and fails V2 on ETHUSDT and
+SOLUSDT. It cannot be adopted on that record, for three separate reasons:
 
-The distinction is the whole point of the gate sequence. Method A was tested and
-failed on every timeframe. Method B1 was tested and failed on two of three
-symbols, with the third undetermined for a structural reason. Reporting those as
-the same outcome would be as wrong as reporting B1 as a success.
+1. **Two of three symbols fail the deflation gate.** A rule that works on one
+   symbol out of three is a rule about that symbol until proven otherwise.
+2. **V3 has never been evaluated.** One parameter cell has no neighbourhood, so
+   there is no evidence the result is a plateau rather than a lucky point.
+3. **It is not sizeable on this account.** At 984.39 USDT equity and 0.5% risk,
+   one BTCUSDT step risks 6.00 USDT against a 4.92 USDT budget, so the position
+   floors to zero. See section 4a.
+
+The distinction from Method A is the whole point of the gate sequence. Method A
+was tested and failed on every timeframe, including the one where cost was not
+the binding constraint. Method B1 was tested and passed the first three gates on
+one symbol. Reporting those as the same outcome would be as wrong as reporting
+B1 as a success.
 
 ## 6. What would change this memo
 
@@ -224,8 +233,8 @@ the same outcome would be as wrong as reporting B1 as a success.
 ## 7. What this memo does not claim
 
 - It does not claim B1 has an edge. It claims B1 has a positive net measurement
-  on three symbols over a full cycle, which fails the deflation gate on two of
-  them and cannot be deflated on the third.
+  on three symbols over a full cycle, passes the first three gates on one of
+  them, and is not sizeable on the account it would trade.
 - It does not claim scalping is impossible. It claims this rule family, on this
   venue, at this fee tier, at these stop sizes, has no edge — and that the
   evidence is in [SCALPING_REALITY.md](./SCALPING_REALITY.md).
