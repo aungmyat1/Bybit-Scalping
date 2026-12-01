@@ -215,3 +215,66 @@ def test_the_leverage_cap_comes_from_the_limits_module():
     # Not redefined here: a second definition is how the two risk modules
     # drifted apart in the first place.
     assert DEFAULT_MAX_LEVERAGE == Decimal("10")
+
+
+# -- Step rounding against the live instrument filters ---------------------
+#
+# These are the real Bybit linear filters, read from
+# /v5/market/instruments-info on demo. They are pinned here because a change to
+# them changes whether a strategy is tradeable at all, which is not something
+# that should be discovered at order time.
+
+BTC_STEP = Decimal("0.001")
+ETH_STEP = Decimal("0.01")
+SOL_STEP = Decimal("0.1")
+
+
+def test_round_to_step_never_rounds_up():
+    """Rounding up would risk more than the budget, which is the unsafe side."""
+    assert round_to_step(Decimal("0.00082"), BTC_STEP) == Decimal("0.000")
+    assert round_to_step(Decimal("0.0019"), BTC_STEP) == Decimal("0.001")
+    assert round_to_step(Decimal("0.021494"), ETH_STEP) == Decimal("0.02")
+
+
+def test_a_budget_below_one_step_floors_to_zero_rather_than_over_risking():
+    """The BTCUSDT case on a 984 USDT account at 0.5% risk.
+
+    One step at a 9.792% stop risks 6.00 USDT. A 0.5% budget on 984.39 USDT is
+    4.92 USDT, which is less than one step, so the correct answer is zero and a
+    refusal, not a rounded-up 0.001 that risks 1.22x the budget.
+    """
+    equity = Decimal("984.388855")
+    price = Decimal("61276.30")
+    stop = price * (1 - Decimal("0.09792"))
+    verdict = size_position(equity, price, stop, leverage=Decimal("1"),
+                            risk_pct=Decimal("0.005"), step=BTC_STEP)
+    assert verdict.qty == 0
+    assert not verdict.allowed
+    assert "SIZE_BELOW_STEP" in verdict.reason
+
+
+def test_the_same_budget_is_tradeable_once_equity_clears_the_step():
+    """The threshold is arithmetic: 6.00 USDT of step risk / 0.005 = 1,200."""
+    price = Decimal("61276.30")
+    stop = price * (1 - Decimal("0.09792"))
+    verdict = size_position(Decimal("1200.04"), price, stop,
+                            leverage=Decimal("1"),
+                            risk_pct=Decimal("0.005"), step=BTC_STEP)
+    assert verdict.qty == Decimal("0.001")
+    assert verdict.allowed
+
+
+def test_flooring_keeps_realised_risk_at_or_below_the_budget():
+    """Flooring can only under-risk, never over-risk."""
+    for equity, price, stop_frac, step in (
+            (Decimal("984.388855"), Decimal("1710.71"), Decimal("0.13386"),
+             ETH_STEP),
+            (Decimal("984.388855"), Decimal("73.64"), Decimal("0.17567"),
+             SOL_STEP),
+            (Decimal("5000"), Decimal("61276.30"), Decimal("0.09792"),
+             BTC_STEP)):
+        stop = price * (1 - stop_frac)
+        verdict = size_position(equity, price, stop, leverage=Decimal("1"),
+                                risk_pct=Decimal("0.005"), step=step)
+        assert verdict.allowed
+        assert verdict.risk_amount <= equity * Decimal("0.005")

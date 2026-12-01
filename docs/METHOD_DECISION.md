@@ -130,6 +130,60 @@ For B1 to become adoptable it needs, in this order:
 Item 2 is now the highest-value next step, because it is the only one that
 converts an *undetermined* gate into a decided one.
 
+## 4a. A sizing blocker that no gate catches
+
+The reviewer asked for the instrument filter to be checked, because with a
+median stop near 10-18% the positions are tiny and step rounding can swing
+realised risk a lot. It does, and on this account it is decisive.
+
+Live filters, read from `/v5/market/instruments-info` on demo:
+
+| Symbol | minOrderQty | qtyStep | minNotional |
+|---|---:|---:|---:|
+| BTCUSDT | 0.001 | 0.001 | 5 USDT |
+| ETHUSDT | 0.01 | 0.01 | 5 USDT |
+| SOLUSDT | 0.1 | 0.1 | 5 USDT |
+
+`sizing.round_to_step` floors rather than rounds up, which is the safe
+direction: it can only ever risk less than the budget, never more. Flooring
+BTCUSDT at the current equity, however, produces **zero**:
+
+| Symbol | Price | Ideal qty | Floored | Notional | Realised risk | % of equity |
+|---|---:|---:|---:|---:|---:|---:|
+| BTCUSDT | 61,276.30 | 0.000820 | **0.000** | - | - | **SIZE_BELOW_STEP** |
+| ETHUSDT | 1,710.71 | 0.021494 | 0.020 | 34.21 | 4.5799 | 0.465% |
+| SOLUSDT | 73.64 | 0.380474 | 0.300 | 22.09 | 3.8809 | 0.394% |
+
+One step of BTCUSDT at a 9.792% stop risks 6.00 USDT. A 0.5% budget on
+984.39 USDT equity is 4.92 USDT, which is **less than one step**. So B1 on
+BTCUSDT is not merely small on this account, it is untradeable, and the
+sizing code correctly refuses rather than silently over-risking.
+
+The threshold is arithmetic, not opinion:
+
+| Risk per trade | Minimum equity for one BTCUSDT step |
+|---|---:|
+| 0.5% | 1,200.04 USDT |
+| 1.0% | 600.02 USDT |
+| 1.5% | 400.01 USDT |
+| 2.0% | 300.01 USDT |
+
+Two consequences, and they point in opposite directions:
+
+- **For demo validation of B1 on BTCUSDT**, either the equity must rise above
+  ~1,200 USDT or the risk fraction must rise to ~1%. Neither is a code change,
+  and both are owner decisions (O5).
+- **For the live system**, this is a real constraint that no gate in V0-V7
+  tests. A rule can pass every statistical gate and still be unsizeable on the
+  account it is meant to trade. That belongs in the gate sequence as a
+  pre-condition, not as a surprise at order time.
+
+ETHUSDT and SOLUSDT are tradable at 0.5% but land at 0.465% and 0.394% of
+equity rather than 0.500%, because flooring to the step discards up to one
+step of risk. That is the safe direction and it is small, but it means the
+realised risk fraction is systematically *below* the configured one, so a
+0.5% setting behaves like 0.39-0.47% on this account.
+
 ## 5. The decision
 
 **Adopt none, today.** B1 now has a real sample and a positive net result on
