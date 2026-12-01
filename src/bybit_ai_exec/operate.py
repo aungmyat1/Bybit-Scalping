@@ -50,6 +50,7 @@ from .strategy.opening_range_fade import atr as orf_atr
 from .strategy.opening_range_fade import scan as orf_scan
 from .strategy.reversal_zone import scan as zone_scan
 from .strategy.sweep_continuation import scan as cont_scan
+from .strategy.trend_following import scan as trend_scan
 from .strategy.vwap_bounce import scan as vwap_scan
 
 
@@ -72,6 +73,7 @@ RULES = {
     "vwap_bounce": vwap_scan,
     "sweep_continuation": cont_scan,
     "reversal_zone": zone_scan,
+    "trend_following": trend_scan,
 }
 
 # Spec parameter name -> strategy keyword name, per strategy. The spec is the
