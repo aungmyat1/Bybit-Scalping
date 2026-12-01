@@ -2,8 +2,10 @@ from decimal import Decimal
 
 import pytest
 
+from bybit_ai_exec.limits import DEFAULT_MAX_LEVERAGE
 from bybit_ai_exec.sizing import (
     SizingError,
+    assert_leverage,
     margin_utilisation,
     notional,
     required_margin,
@@ -192,3 +194,24 @@ def test_size_position_rejects_non_positive_equity():
     with pytest.raises(SizingError):
         size_position(Decimal("0"), Decimal("80000"), Decimal("79000"),
                       Decimal("100"))
+
+
+def test_leverage_above_the_isolated_cap_is_refused():
+    # The one check that survived from the deleted risk/engine.py. It lives in
+    # sizing because leverage is margin arithmetic, and because two risk
+    # modules with disagreeing constants is how a limit gets changed in the
+    # wrong file.
+    assert assert_leverage(10) == Decimal("10")
+    assert assert_leverage(1) == Decimal("1")
+    with pytest.raises(SizingError, match="exceeds"):
+        assert_leverage(11)
+    with pytest.raises(SizingError, match="positive"):
+        assert_leverage(0)
+    with pytest.raises(SizingError, match="positive"):
+        assert_leverage(-3)
+
+
+def test_the_leverage_cap_comes_from_the_limits_module():
+    # Not redefined here: a second definition is how the two risk modules
+    # drifted apart in the first place.
+    assert DEFAULT_MAX_LEVERAGE == Decimal("10")

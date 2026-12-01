@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from .account import AccountError, AccountLimits
+from .environment import EnvironmentError, load_dotenv, resolve_environment
 from .operate import (
     AccountState,
     OperateError,
@@ -32,7 +33,28 @@ def redact_for_report(obj):
     return obj
 
 
+def _print_banner():
+    """Print the resolved target account before any command does anything.
+
+    Source: the two-stage plan S1-02. Which account a command touches must
+    never be ambiguous, so the banner is printed on every run rather than only
+    on the ones that mutate state. A command that cannot resolve its
+    environment prints the reason and returns 2 without contacting the
+    exchange.
+    """
+    try:
+        load_dotenv()
+        resolved = resolve_environment()
+    except EnvironmentError as exc:
+        print(f"environment error: {exc}", file=sys.stderr)
+        return None
+    print(resolved.banner())
+    return resolved
+
+
 def _cmd_clock(args):
+    if _print_banner() is None:
+        return 2
     client=BybitTransport()
     offset=client.check_clock()
     print("market_time="+json.dumps(client.last_clock_response,separators=(",",":")))
@@ -41,6 +63,8 @@ def _cmd_clock(args):
 
 
 def _cmd_verify(args):
+    if _print_banner() is None:
+        return 2
     client=BybitTransport()
     offset=client.sync_clock()
     print("market_time="+json.dumps(client.last_clock_response,separators=(",",":")))
@@ -93,6 +117,8 @@ def _cmd_session(args):
     Equity is read from the exchange unless `--equity` overrides it, which is
     only appropriate for an offline run.
     """
+    if not args.no_limits and _print_banner() is None:
+        return 2
     try:
         spec = load_spec(args.spec)
     except SpecError as exc:
@@ -379,6 +405,9 @@ def main():
         return handlers[args.command](args)
     except EndpointError as exc:
         print(f"endpoint error: {exc}", file=sys.stderr)
+        return 2
+    except EnvironmentError as exc:
+        print(f"environment error: {exc}", file=sys.stderr)
         return 2
 
 

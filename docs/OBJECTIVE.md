@@ -54,10 +54,12 @@ A clean R1 proves the plumbing. It says nothing about the advice. Keep the two j
 
 ## 4. Hard limits (non-negotiable, as actually enforced)
 
-Two risk modules exist. `risk/engine.py` is the original and is **almost entirely
-dead code**: only `assert_leverage` is called. Its `check_daily_loss`,
-`check_consecutive_losses`, `check_kill_switch` and `size` have zero call sites.
-The live limits are in `guard.py`, `account.py` and `.env`.
+There is one risk module. The original `risk/engine.py` was deleted: only
+`assert_leverage` was ever called, and its other constants (`MAX_RISK_PCT=1.0`,
+`MAX_DAILY_LOSS_PCT=3.0`, `MAX_OPEN_POSITIONS=1`, `MAX_CONSEC_LOSSES=3`)
+disagreed with the live system. `assert_leverage` now lives in `sizing.py`,
+where the margin arithmetic is. The live limits are in `guard.py`, `account.py`
+and `.env`.
 
 | Guard | Limit | Enforced by | Live? |
 |---|---:|---|---|
@@ -70,19 +72,16 @@ The live limits are in `guard.py`, `account.py` and `.env`.
 | Symbol allowlist | BTCUSDT, ETHUSDT, SOLUSDT | `account.py` `check_symbol` | ✅ |
 | Consecutive violations | 2 → halt | `guard.py` | ✅ |
 | Trades per session | 10 → halt | `guard.py` | ✅ |
-| Leverage | 10x, isolated only | `risk/engine.py` `assert_leverage` | ✅ |
+| Leverage | 10x, isolated only | `sizing.py` `assert_leverage` | ✅ |
 | Notional warning | > 20% of equity | `validate.py` | ✅ |
 | Notional rejection | > 100% of equity | `validate.py` | ✅ |
 | Kill switch | `HALT` file halts submission | `submit.py` | ✅ |
 | Human confirmation | literal `CONFIRM` after printed card | `workflow.py` + `ticket.py` | ✅ |
 | Dry run | blocks submission before the workflow exists | `ticket.py` + `submit.py` | ✅ |
 
-**Known inconsistency.** `risk/engine.py` declares `MAX_RISK_PCT=1.0`,
-`MAX_DAILY_LOSS_PCT=3.0`, `MAX_OPEN_POSITIONS=1`, `MAX_CONSEC_LOSSES=3`. The
-live system uses 0.5% risk, a 30 USDT daily cap, 3 positions and 2 violations.
-The dead module's numbers are not the enforced ones. Either delete it or make it
-the single source of truth; leaving two disagreeing risk modules is how a limit
-gets silently changed in the wrong one.
+**Resolved.** The two-module inconsistency is gone: `risk/engine.py` was
+deleted and its one live function moved to `sizing.py`. Every limit in the table
+above now has exactly one definition.
 
 ## 5. Scalping-specific design rules
 

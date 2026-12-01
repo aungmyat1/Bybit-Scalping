@@ -9,7 +9,7 @@ applyTo: "**"
 Read before any task, in this order:
 
 1. [docs/OBJECTIVE.md](../docs/OBJECTIVE.md) — what done means
-2. [docs/IMPLEMENTATION_PLAN.md](../docs/IMPLEMENTATION_PLAN.md) — phases P0–P7
+2. [docs/IMPLEMENTATION_PLAN.md](../docs/IMPLEMENTATION_PLAN.md) — phases P0–P8
 3. [docs/STATUS.md](../docs/STATUS.md) — generated; never hand-edit
 
 If a request conflicts with the objective, say so in one line and proceed with the objective.
@@ -62,10 +62,16 @@ A source that changes no decision is not a finding. Never copy GPL code — read
 |---|---|
 | POST allowlist (4 paths only) | `transport.py` |
 | Literal `CONFIRM` gate | `workflow.py` |
-| Risk limits 1% / 3% / 1 pos / 10x / 3-loss halt | `risk/engine.py` |
-| Kill switch sentinel file | `risk/engine.py` |
+| Every risk limit, defined once | `limits.py` |
+| Endpoint resolution, demo by default | `environment.py` |
+| Kill switch sentinel file | `submit.py` |
 | No secrets in code, logs, or commits | everywhere |
 | `.env`, `*.db`, `*.jsonl` stay gitignored | `.gitignore` |
+
+`limits.py` is the only place a limit is defined. `account.py`, `guard.py`,
+`sizing.py` and the CLI read from a `Limits` instance; none of them declares a
+constant of its own, and `tests/test_limits.py` asserts that by scanning the
+package. Adding a limit anywhere else is the defect that already happened once.
 
 Any change touching these requires an explicit statement of what changed and why.
 

@@ -25,6 +25,7 @@ PHASES = [
     ("P5", "Alert surface", ["src/bybit_ai_exec/alert.py"]),
     ("P6", "Decision-quality report", ["src/bybit_ai_exec/report.py"]),
     ("P7", "R1 qualification run", []),
+    ("P8", "Strategy viability verdict", ["docs/SCALPING_REALITY.md"]),
 ]
 
 # What an agent should do next, per phase. Kept here so the generated status is
@@ -46,11 +47,15 @@ NEXT_ACTION = {
           "entry, stop, target, expiry. An alert is not a ticket.",
     "P6": "Create `src/bybit_ai_exec/report.py`. Reads the journal only; "
           "regenerates identically from the same data.",
-    "P7": "Fetch BTCUSDT M15 bars, then measure the distribution of "
-          "stop_distance/entry. If the median is below 0.53% no maker-path "
-          "scalp is possible and the timeframe must rise. See "
-          "docs/COST_REALITY.md section 7. Only after that: run 10 "
-          "consecutive fault-free sessions.",
+    "P7": "Run ten consecutive fault-free sessions against the demo feed. "
+          "The readiness harness replays historical bars with a simulated "
+          "clock, which is an integration check, not the objective's R1 gate. "
+          "See docs/READINESS.md.",
+    "P8": "The search is closed on the evidence: six rule families measured, "
+          "all negative net and all negative gross, and the flip control "
+          "shows the sign is not inverted. Read docs/SCALPING_REALITY.md "
+          "section 11 before reopening it. A new family must be scored by the "
+          "same walk-forward harness and the same cost arithmetic to count.",
 }
 
 REQUIRED_TABLES = {

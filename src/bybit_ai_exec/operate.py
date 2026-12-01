@@ -48,6 +48,8 @@ from .strategy.failed_daily_level import scan as daily_scan
 from .strategy.hourly_box_sweep import scan as box_scan
 from .strategy.opening_range_fade import atr as orf_atr
 from .strategy.opening_range_fade import scan as orf_scan
+from .strategy.reversal_zone import scan as zone_scan
+from .strategy.sweep_continuation import scan as cont_scan
 from .strategy.vwap_bounce import scan as vwap_scan
 
 
@@ -68,6 +70,8 @@ RULES = {
     "hourly_box_sweep": box_scan,
     "failed_daily_level": daily_scan,
     "vwap_bounce": vwap_scan,
+    "sweep_continuation": cont_scan,
+    "reversal_zone": zone_scan,
 }
 
 # Spec parameter name -> strategy keyword name, per strategy. The spec is the

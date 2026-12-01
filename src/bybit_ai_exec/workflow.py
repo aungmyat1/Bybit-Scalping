@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
 from enum import IntEnum
-from .risk.engine import assert_leverage
+from .sizing import assert_leverage
 from .transport import _validate_link_id, make_order_link_id
 class WorkflowError(RuntimeError): pass
 class Stage(IntEnum):

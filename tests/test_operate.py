@@ -44,6 +44,19 @@ def test_every_implemented_strategy_is_dispatchable():
         assert callable(rule_for(name))
 
 
+def test_every_strategy_module_on_disk_is_dispatchable():
+    """A strategy that exists but is not registered is a spec mismatch at run
+    time, discovered only when a spec names it. Catch it here instead."""
+    from pathlib import Path
+
+    import bybit_ai_exec.strategy as pkg
+
+    on_disk = {p.stem for p in Path(pkg.__file__).parent.glob("*.py")
+               if not p.stem.startswith("_")
+               and p.stem not in ("rule_adapters", "rule_harness_types")}
+    assert on_disk <= set(RULES), sorted(on_disk - set(RULES))
+
+
 def test_an_unknown_strategy_raises_rather_than_falling_back():
     with pytest.raises(OperateError, match="unknown strategy"):
         rule_for("does_not_exist")

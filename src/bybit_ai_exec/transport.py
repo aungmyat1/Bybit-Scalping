@@ -386,7 +386,7 @@ class BybitTransport:
         return True
 
     def set_isolated(self, symbol, leverage, category="linear"):
-        from .risk.engine import assert_leverage
+        from .sizing import assert_leverage
         assert_leverage(leverage)
         lev=str(leverage)
         account=self.call("GET","/v5/account/info",private=True).get("result",{})

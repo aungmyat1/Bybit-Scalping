@@ -1,6 +1,6 @@
 # Bybit AI Exec
 
-Mainnet-only Bybit V5 toolkit for an AI subaccount. It ships with a read-only verification CLI and a guarded order workflow. No orders are sent during verify, tests, or setup. The order path is separate and requires the workflow's ordered gates plus an exact human CONFIRM.
+Bybit V5 toolkit for an AI subaccount, **demo by default**. It ships with a read-only verification CLI and a guarded order workflow. No orders are sent during verify, tests, or setup. The order path is separate and requires the workflow's ordered gates plus an exact human CONFIRM.
 
 ## Setup
 
@@ -11,7 +11,24 @@ Python 3.10 or newer is required. From this directory:
     python -m pip install -e ".[test]"
     Copy-Item .env.example .env
 
-Set BYBIT_API_KEY and BYBIT_API_PRIVATE_KEY_PATH in the process environment or an untracked .env loaded by your shell. Set BYBIT_RSA_SIGNER_PATH only if the supplied signer is not at ~/.copilot/skills/bybit-trading/rsa_signer.py. The application does not print key material. The URL is fixed to https://api.bybit.com; there is no testnet/demo configuration.
+Set `BYBIT_API_KEY` plus exactly one signing credential ? `BYBIT_API_SECRET` for HMAC or `BYBIT_API_PRIVATE_KEY_PATH` for RSA ? in the process environment or an untracked `.env`, which the CLI loads automatically. Setting both or neither raises. Set `BYBIT_RSA_SIGNER_PATH` only if the supplied signer is not at `~/.copilot/skills/bybit-trading/rsa_signer.py`. The application does not print key material.
+
+### Which account a command touches
+
+`BYBIT_ENV` decides the endpoint, and **unset means demo**. Every command prints the resolved target before doing anything:
+
+```
+env=demo endpoint=https://api-demo.bybit.com auth=hmac uid=557736168 key=...nkXm
+```
+
+| `BYBIT_ENV` | Endpoint | Note |
+|---|---|---|
+| unset | `https://api-demo.bybit.com` | the default must never reach mainnet |
+| `demo`, `testnet` | `https://api-demo.bybit.com` | |
+| `mainnet`, `live`, `prod` | `https://api.bybit.com` | must be asked for by name |
+| anything else | ? | raises; a typo must not decide |
+
+A demo key against mainnet raises, and so does a live key against demo. `BYBIT_EXPECTED_DEMO_UID` is required: without an identity pin there is nothing to verify the account against. See [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
 
 ## CLI
 
@@ -23,15 +40,21 @@ verify checks clock, API-key identity, unified wallet balance, linear positions,
 
 ## Risk limits
 
-| Guard | Limit |
-|---|---:|
-| Risk per trade | 1% of equity maximum |
-| Daily realized loss | 3% of equity maximum |
-| Open positions | 1 |
-| Leverage | 10x maximum, isolated only |
-| Consecutive losses | 3, then halt for 24 hours |
-| Notional warning | Above 20% of equity |
-| Notional rejection | Above 100% of equity |
+Every limit is declared once, in `src/bybit_ai_exec/limits.py`. Nothing else defines one; a test asserts that. The instance carries a SHA-256 that is logged at every session open, so a session record can be tied to the exact configuration in force.
+
+| Guard | Default | Note |
+|---|---:|---|
+| Risk per trade | 0.5% of equity | `RISK_FRAC` |
+| Daily realized loss | lower of `MAX_DAILY_LOSS_USDT` and 3% of equity | a fixed USDT cap is a different fraction at every balance |
+| Open positions | 1 | `MAX_OPEN_POSITIONS` |
+| Leverage | 10x maximum, isolated only | `MAX_LEVERAGE` |
+| Consecutive losses | 3, then halt for 24 hours | `MAX_CONSECUTIVE_LOSSES` |
+| Consecutive guard violations | 2, then halt | `MAX_CONSECUTIVE_VIOLATIONS` |
+| Trades per session | 10, then halt | `MAX_TRADES` |
+| Notional warning | Above 20% of equity | `validate.py` |
+| Notional rejection | Above 100% of equity | `validate.py` |
+
+Where the two former risk modules disagreed, the default is the **stricter** of the pair. An explicit environment value wins, because the owner's declaration is a decision and a default is not.
 
 Position size is based on stop distance and rounded down to the quantity step. If the venue's minimum quantity exceeds the risk budget, sizing fails. A kill switch is a sentinel file whose existence halts operation. Leverage changes margin requirements, not risk per trade.
 

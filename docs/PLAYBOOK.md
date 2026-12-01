@@ -105,7 +105,7 @@ This is why the objective requires a time stop and a partial-exit rule per setup
 | Broker/platform comparisons (VT Markets vs Bybit vs MEXC) | Out of scope; this project is Bybit-only |
 | Splitting entry into 3 tranches (60,880 / 60,605 / 60,415) | Violates OBJECTIVE §5 "one position at a time, no pyramiding" |
 | DCA / averaging into a loser | Forbidden by OBJECTIVE §5 |
-| Leverage recommendations | Capped at 10x isolated by `risk/engine.py` |
+| Leverage recommendations | Capped at 10x isolated by `sizing.assert_leverage` |
 
 ## 8. Mapping to build phases
 

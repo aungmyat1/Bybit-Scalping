@@ -79,12 +79,28 @@ def test_from_env_refuses_without_a_symbol_allowlist():
 
 
 @pytest.mark.parametrize("name", ["MAX_ORDER_USDT", "MAX_ORDER_QTY_BTC",
-                                  "MAX_OPEN_POSITIONS", "MAX_DAILY_LOSS_USDT"])
+                                  "MAX_DAILY_LOSS_USDT"])
 def test_from_env_refuses_to_guess_a_missing_limit(name):
+    # These three have no defensible default: any number would be a guess about
+    # how much money is at risk.
     env = dict(ENV)
     env.pop(name)
     with pytest.raises(AccountError, match="refusing to guess"):
         AccountLimits.from_env(env)
+
+
+def test_a_missing_position_cap_falls_back_to_the_stricter_default():
+    # The two old risk modules disagreed (1 position vs 3). The plan's rule is
+    # to default to the stricter of the pair, so a missing declaration means 1,
+    # not "unlimited" and not the looser 3.
+    env = dict(ENV)
+    env.pop("MAX_OPEN_POSITIONS")
+    assert AccountLimits.from_env(env).max_open_positions == 1
+
+
+def test_an_explicit_position_cap_wins_over_the_default():
+    # The owner's declaration is a decision; a default is not.
+    assert AccountLimits.from_env(ENV).max_open_positions == 3
 
 
 def test_from_env_strips_quotes():

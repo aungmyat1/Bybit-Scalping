@@ -84,41 +84,42 @@ class AccountLimits:
                            int(self.max_open_positions))
 
     @classmethod
+    def from_limits(cls, limits):
+        """Project the single source of truth onto the account guards.
+
+        `limits.py` owns every declared limit. This class is the subset the
+        account guards need, kept as its own type because the guards should not
+        be able to read a cost or leverage limit they have no business acting
+        on. There is no second definition: this is a projection, not a copy.
+        """
+        from .limits import Limits
+
+        if not isinstance(limits, Limits):
+            raise AccountError("limits must be a limits.Limits")
+        return cls(
+            expected_uid=limits.expected_uid,
+            allowed_symbols=limits.allowed_symbols,
+            max_order_usdt=limits.max_order_usdt,
+            max_order_qty=limits.max_order_qty,
+            max_open_positions=limits.max_open_positions,
+            max_daily_loss_usdt=limits.max_daily_loss_usdt,
+            dry_run=limits.dry_run,
+        )
+
+    @classmethod
     def from_env(cls, env=None):
         """Read the limits from the environment, refusing to invent any.
 
-        The variable names match the `bybit_connector` configuration so the
-        same `.env` can drive both projects without translation.
+        Delegates to `limits.Limits.from_env`, which is the only place a limit
+        is defined. The variable names match the `bybit_connector`
+        configuration so the same `.env` can drive both projects.
         """
-        expected_uid = _env(env, "BYBIT_EXPECTED_DEMO_UID") or _env(
-            env, "EXPECTED_DEMO_UID")
-        if not expected_uid:
-            raise AccountError(
-                "BYBIT_EXPECTED_DEMO_UID is not set; refusing to run without "
-                "an account identity pin")
-        raw_symbols = _env(env, "ALLOWED_SYMBOLS")
-        if not raw_symbols:
-            raise AccountError(
-                "ALLOWED_SYMBOLS is not set; refusing to run without a symbol "
-                "allowlist")
-        symbols = tuple(s for s in raw_symbols.split(",") if s.strip())
+        from .limits import Limits, LimitsError
 
-        def required(name):
-            value = _env(env, name)
-            if value is None:
-                raise AccountError(f"{name} is not set; refusing to guess a limit")
-            return value
-
-        dry_run = str(_env(env, "DRY_RUN", "true")).lower() in ("1", "true", "yes")
-        return cls(
-            expected_uid=expected_uid,
-            allowed_symbols=symbols,
-            max_order_usdt=required("MAX_ORDER_USDT"),
-            max_order_qty=required("MAX_ORDER_QTY_BTC"),
-            max_open_positions=int(required("MAX_OPEN_POSITIONS")),
-            max_daily_loss_usdt=required("MAX_DAILY_LOSS_USDT"),
-            dry_run=dry_run,
-        )
+        try:
+            return cls.from_limits(Limits.from_env(env))
+        except LimitsError as exc:
+            raise AccountError(str(exc)) from None
 
 
 def verify_account(limits, *, actual_uid):

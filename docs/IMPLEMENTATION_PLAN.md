@@ -18,6 +18,13 @@ Assumes one developer working part-time. Dates are targets, not commitments. Eac
 | **P5** | Alert surface | Week 9 | Alert delivered with time, pair, entry |
 | **P6** | Decision-quality reporting | Week 10 | Report reproducible from journal alone |
 | **P7** | R1 qualification run | Week 11–12 | 10 consecutive fault-free sessions |
+| **P8** | Strategy viability verdict | Week 13+ | Every rule family measured out of sample, or the search formally closed |
+
+P8 was not in the original plan. It exists because P4's exit gate (R2, 20
+tickets at 100% agreement) proves a rule is *implemented faithfully*, not that it
+has an edge. The walk-forward showed every family measured so far is negative out
+of sample, so the plan needs a phase whose job is to say so and stop, rather than
+to keep adding families.
 
 P0 is not optional. Without a commit baseline there is no way to tell a regression from a rewrite.
 
@@ -104,6 +111,28 @@ New module `src/bybit_ai_exec/report.py`.
 - `NO_SETUP` is a valid session; skipped coverage is not.
 
 **Exit:** R1 holds and the record is reproducible from the journal.
+
+### P8 - Strategy viability verdict
+
+Not a build phase. Its deliverable is a decision, recorded.
+
+- Every rule family is scored by the same walk-forward harness, on the same
+  bars, with the same cost arithmetic. A family scored by a different method is
+  not comparable and does not count.
+- The sign is tested, not assumed: a `flip` control inverts only the side and
+  keeps every other input identical. If the flip is not strongly positive, the
+  edge is absent rather than inverted.
+- The gross/net decomposition is reported. A negative net result with a positive
+  gross result is a cost problem; negative gross is an edge problem. They have
+  different remedies and must not be conflated.
+- The phase closes when either a family shows positive net out-of-sample
+  expectancy, or the search is formally closed with the evidence recorded.
+
+**Exit:** [SCALPING_REALITY.md](./SCALPING_REALITY.md) states which families were
+measured, what each returned, and whether the search continues.
+
+**Current state: closed on the evidence.** Six families measured, all negative
+net and all negative gross. See section 11 of that document.
 
 ## 3. Live status
 

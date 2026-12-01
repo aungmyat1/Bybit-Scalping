@@ -30,9 +30,28 @@ MAX_MARGIN_UTILISATION = Decimal("0.30")
 # Risk per trade as a share of equity. 1% is the strict end of the usual range.
 DEFAULT_RISK_PCT = Decimal("0.01")
 
-
 class SizingError(ValueError):
     pass
+
+
+def assert_leverage(leverage, max_leverage=None):
+    """Refuse leverage outside (0, max_leverage].
+
+    The only risk check that survived from the original `risk/engine.py`. It
+    lives here because leverage is margin arithmetic, and because keeping a
+    second risk module whose other constants disagreed with the live system was
+    how a limit gets changed in the wrong file.
+    """
+    from .limits import DEFAULT_MAX_LEVERAGE
+
+    lev = _d(leverage, "leverage")
+    cap = _d(DEFAULT_MAX_LEVERAGE if max_leverage is None else max_leverage,
+             "max_leverage")
+    if lev <= 0:
+        raise SizingError("leverage must be positive")
+    if lev > cap:
+        raise SizingError(f"leverage {lev} exceeds the {cap}x isolated limit")
+    return lev
 
 
 def _d(value, field):

@@ -20,7 +20,7 @@ Bybit BTCUSDT 15m SMC bot. Closest structural match to this project — same exc
 | `tests/test_forex_cost.py` | `tests/test_costs.py` | P3 | Fee-floor assertions. |
 | `tests/test_ast_guard.py` | `tests/test_import_guard.py` | P4 | AST guard proving strategy modules import no executor/network. Worth copying — it is the mechanism that keeps P4 pure. |
 
-**Not to port:** `bot.py`, `executor.py`, `data.py`, `confirmation.py`, `risk.py`. This repo already has stronger equivalents (`workflow.py`, `transport.py`, `risk/engine.py`).
+**Not to port:** `bot.py`, `executor.py`, `data.py`, `confirmation.py`, `risk.py`. This repo already has stronger equivalents (`workflow.py`, `transport.py`, `sizing.py`, `guard.py`).
 
 ## Secondary donor: `aungmyat1/session-smc-trading-bot`
 
