@@ -77,3 +77,25 @@ Build and qualify, on Bybit Demo, a supervised AI-assisted trading system that p
 
 ## Honest expectation
 Best realistic outcome: a slow, uneven edge on BTC trend following (~23 trades/yr), possibly none. Forward evidence takes 6-12 months for a meaningful sample.
+
+## Audit amendments (2026-12-02)
+
+An external audit of this plan was checked against the repository. Valid findings change the plan as follows.
+
+| Finding | Check against the repo | Amendment |
+|---|---|---|
+| Backtest and forward card may differ (P0) | **Valid.** `scripts/backtest_trend.py` enters at the signal bar's close and charges maker fees both ways. A LIMIT-first ticket is a different execution | Freeze order semantics in the card. Replicate them in a backtest variant, `b1-h4-close-entry` (baseline) vs `b1-h4-limit-entry` (variant), and report the missed-fill rate. LIMIT-first is a separate variant, not B1 |
+| Evidence rules underspecified (P0) | **Valid.** Plan says "continue / retire / extend" with no thresholds | Pre-register before the first forward signal: primary endpoint (mean net R per closed trade), horizon (calendar and trade count), 90% bootstrap with a fixed seed, decision thresholds, and what happens to unfilled and expired signals. Interim checkpoints are descriptive only, with no stopping rule |
+| Cost protocol too thin (P1) | **Valid** | Stratify fills by order type, entry vs exit, with spread, slippage, fee and funding recorded, plus cancelled/unfilled counts. State units. Demo costs are Demo estimates, not live |
+| Replication conflicts with cost update (P1) | **Valid** | Keep the original baseline (data, code, cost snapshot): 149 trades, +0.221R. Report revised-cost and revised-execution results as separate rows with named causes |
+| Pooled trial already exposed (P1) | **Valid** | Label the pooled run retrospective. Prospective forward data is the only unseen evidence |
+| PBO may not be computable (other) | **Valid.** The ledger stores per-trial summaries, not aligned per-block returns | Report PBO as unavailable unless the grid script also saves aligned per-block returns for every cell |
+| Replication independence (other) | **Valid** | Re-implement from the frozen spec. Compare signals, timestamps, fills, exits, fees and per-trade R, not just the aggregate |
+| Log every eligible signal (other) | **Valid** | Journal every signal including expired, unfilled and skipped. Report signal performance separately from owner-executed performance |
+| H4 vs daily scan cadence (other) | **Valid** | Scan on each closed H4 bar (six per day), not once daily. The "daily" deliverable is the daily summary |
+| Timeline optimistic (other) | **Valid** | 20 trades take about 10 months and are too few for a precise estimate. Treat 6-12 months as preliminary only |
+| Journal integrity (other) | **Valid.** `journal.py` is mutable SQLite and uses `UPDATE` on closed trades | Add an append-only signal log with a hash chain, separate from the trades table. Corrections are new rows |
+| Preflight failure behaviour (other) | **Mostly met.** `preflight` already exits non-zero on its nine checks | Document that scan and submit are skipped when it fails, and test that |
+| Order-safety controls missing (P0) | **Largely already built.** Demo lock (`orderpath.assert_demo_environment`), UID pin, `HALT` kill switch, unique `orderLinkId`, owner `CONFIRM`, per-order size caps | No new build. Add two tests: a ticket past its expiry is rejected, and a duplicate `orderLinkId` is refused. Owner sets the limits; the code enforces them |
+
+Gate order is now: (1) freeze and reproduce the baseline, (2) specify the exact forward card, (3) measure Demo costs and re-backtest those exact semantics, (4) pre-register the prospective evaluation, (5) operational safeguards and scheduler, (6) forward Demo qualification. Phases 1 and 2 above map to steps 1-4; Phase 3 to step 5; Phase 4 to step 6.
