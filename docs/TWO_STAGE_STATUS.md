@@ -29,7 +29,7 @@ confirms a ticket, or places an order.
 | S1-14 sizing tests | **done** | `test_sizing.py`, 26 tests |
 | S1-2 order lifecycle on Demo | **partial** | 7 of 9 scenarios pass live (`docs/lifecycle-evidence.jsonl`); partial fill and timeout-after-submit not reproducible on demand |
 | S1-3 measured execution costs | **partial** | `execution_costs.py` + `scripts/measure_costs.py`; 20 fills measured, below the 50-order floor |
-| S1-4 data foundation | **partial** | `dataset.py` + `scripts/verify_data.py`; BTCUSDT only, 1.4 years, no funding or open interest |
+| S1-4 data foundation | **partial** | `dataset.py` + `scripts/verify_data.py`; BTCUSDT, ETHUSDT and SOLUSDT H1/H4 from 2020/2021, plus funding history. Open interest is still missing |
 | S1-5 operations and observability | **partial** | signer vendored, real process-kill drill passes ([PROCESS_KILL_DRILL.md](./PROCESS_KILL_DRILL.md)), [RUNBOOK.md](./RUNBOOK.md) written; no external alert sink, no scheduler |
 | S1-6 qualification | **partial** | R2 harness built (`conformance.py`); R1 not run live; R3 has no fills |
 
@@ -106,7 +106,7 @@ kill drill are done and tested. What remains is *evidence* — fills, lifecycle
 scenarios, and data — not construction.
 
 Stage 2 has produced one clear negative (Method A, retired on a pre-registered
-test) and one unclear positive (B1, +0.158R on 30 trades). Neither is adoptable.
+test) and one positive measurement (B1, +0.221R on 149 trades over 6.4 years, failing V2 on two of three symbols). Neither is adoptable.
 The project's most valuable output so far is the demonstration that the scalping
 family cannot work here, with the arithmetic and an independent replication
 behind it.
