@@ -52,19 +52,37 @@ R3 is **reporting, not a profit claim**. It answers "was the advice sound?" — 
 
 A clean R1 proves the plumbing. It says nothing about the advice. Keep the two judgements separate.
 
-## 4. Hard limits (non-negotiable, already enforced)
+## 4. Hard limits (non-negotiable, as actually enforced)
 
-| Guard | Limit | Source |
-|---|---:|---|
-| Risk per trade | 1% of equity | `risk/engine.py` |
-| Daily realized loss | 3% of equity | `risk/engine.py` |
-| Open positions | 1 | `risk/engine.py` |
-| Leverage | 10x, isolated only | `risk/engine.py` |
-| Consecutive losses | 3 → 24h halt | `risk/engine.py` |
-| Notional warning | > 20% of equity | `validate.py` |
-| Notional rejection | > 100% of equity | `validate.py` |
-| Kill switch | sentinel file halts operation | `risk/engine.py` |
-| Human confirmation | literal `CONFIRM` after printed card | `workflow.py` |
+Two risk modules exist. `risk/engine.py` is the original and is **almost entirely
+dead code**: only `assert_leverage` is called. Its `check_daily_loss`,
+`check_consecutive_losses`, `check_kill_switch` and `size` have zero call sites.
+The live limits are in `guard.py`, `account.py` and `.env`.
+
+| Guard | Limit | Enforced by | Live? |
+|---|---:|---|---|
+| Risk per trade | 0.5% of equity | `.env` `--risk-frac` default | ✅ |
+| Daily realised loss | 30 USDT (3.05% of 984 USDT equity) | `account.py` + `guard.py` | ✅ |
+| Open positions | 3 | `account.py` `MAX_OPEN_POSITIONS` | ✅ |
+| Order notional | 1000 USDT | `account.py` `MAX_ORDER_USDT` | ✅ |
+| Order quantity | 0.01 BTC | `account.py` `MAX_ORDER_QTY_BTC` | ✅ |
+| Account identity | UID 557736168 | `account.py` `verify_account` | ✅ |
+| Symbol allowlist | BTCUSDT, ETHUSDT, SOLUSDT | `account.py` `check_symbol` | ✅ |
+| Consecutive violations | 2 → halt | `guard.py` | ✅ |
+| Trades per session | 10 → halt | `guard.py` | ✅ |
+| Leverage | 10x, isolated only | `risk/engine.py` `assert_leverage` | ✅ |
+| Notional warning | > 20% of equity | `validate.py` | ✅ |
+| Notional rejection | > 100% of equity | `validate.py` | ✅ |
+| Kill switch | `HALT` file halts submission | `submit.py` | ✅ |
+| Human confirmation | literal `CONFIRM` after printed card | `workflow.py` + `ticket.py` | ✅ |
+| Dry run | blocks submission before the workflow exists | `ticket.py` + `submit.py` | ✅ |
+
+**Known inconsistency.** `risk/engine.py` declares `MAX_RISK_PCT=1.0`,
+`MAX_DAILY_LOSS_PCT=3.0`, `MAX_OPEN_POSITIONS=1`, `MAX_CONSEC_LOSSES=3`. The
+live system uses 0.5% risk, a 30 USDT daily cap, 3 positions and 2 violations.
+The dead module's numbers are not the enforced ones. Either delete it or make it
+the single source of truth; leaving two disagreeing risk modules is how a limit
+gets silently changed in the wrong one.
 
 ## 5. Scalping-specific design rules
 
@@ -79,26 +97,37 @@ A clean R1 proves the plumbing. It says nothing about the advice. Keep the two j
 
 ## 6. What exists vs what must be built
 
-| Capability | State |
-|---|---|
-| Signed V5 transport, POST allowlist, rate-limit backoff | ✅ exists |
-| Clock-offset guard, margin/position-mode verification | ✅ exists |
-| Risk engine, sizing, kill switch | ✅ exists |
-| Instrument/tick/notional validation, PostOnly price check | ✅ exists |
-| 7-stage workflow, confirmation card, `CONFIRM` gate | ✅ exists |
-| SQLite journal, deterministic `orderLinkId`, close reconciliation | ✅ exists |
-| Read-only `verify` / `clock` CLI | ✅ exists |
-| **Session object + watch list (symbols, windows)** | ❌ missing |
-| **Scan → decision record (`NO_SETUP` / `BLOCKED` / `TICKET`)** | ❌ missing |
-| **Signal generation (scalping setups)** | ❌ missing |
-| **Alert surface (time, pair, entry)** | ❌ missing |
-| **Cost model (fees, funding, slippage)** | ❌ missing |
-| **Decision-quality reporting** | ❌ missing |
-| **R1 session audit record** | ❌ missing |
+Updated 2026-12-01 against the actual code. Every capability the original table
+listed as missing now exists.
 
-Build order: session + watch list → scan/decision record → cost model → signal generation → alert surface → decision-quality reporting.
+| Capability | State | Module |
+|---|---|---|
+| Signed V5 transport, POST allowlist, rate-limit backoff | ✅ exists | `transport.py` |
+| Clock-offset measurement **and application** | ✅ exists | `transport.py` |
+| Margin/position-mode verification | ✅ exists | `transport.py` |
+| Instrument/tick/notional validation, PostOnly price check | ✅ exists | `validate.py` |
+| 7-stage workflow, confirmation card, `CONFIRM` gate | ✅ exists | `workflow.py` |
+| SQLite journal, deterministic `orderLinkId` | ✅ exists | `journal.py` |
+| Session object + watch list (symbols, windows) | ✅ exists | `session.py` |
+| Scan → decision record (`NO_SETUP` / `BLOCKED` / `TICKET`) | ✅ exists | `scan.py` |
+| Signal generation (5 rule families) | ✅ exists | `strategy/` |
+| Alert surface (time, pair, entry) | ✅ exists | `alert.py` |
+| Cost model (fees, funding, slippage) | ✅ exists | `costs.py` |
+| Decision-quality reporting | ✅ exists | `report.py` |
+| R1 session audit record | ✅ exists | `runner.py`, `scripts/readiness.py` |
+| Frozen, hash-pinned rule spec | ✅ exists | `spec.py`, `specs/` |
+| Closed fault vs outcome vocabulary | ✅ exists | `faults.py` |
+| Trade management (partial, fee-buffered breakeven) | ✅ exists | `management.py` |
+| Correlated exposure caps | ✅ exists | `exposure.py` |
+| Account identity + order-size caps | ✅ exists | `account.py` |
+| State reconciliation + flatten plan | ✅ exists | `reconcile.py` |
+| Ticket → CONFIRM → submission | ✅ exists | `ticket.py`, `submit.py` |
+| Walk-forward evaluation | ✅ exists | `walkforward.py` |
+| **A rule family with positive net expectancy** | ❌ **missing** | — |
+| **A filled position, hence R3 outcomes** | ❌ **missing** | — |
 
-Session and decision record come first because a system that cannot record `NO_SETUP` can never satisfy R1, and R1 is the only tier that is a hard gate.
+The build order in the original table is complete. What remains is not
+construction: it is the two rows at the bottom, and neither is a coding task.
 
 ## 7. Non-goals
 

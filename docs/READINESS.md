@@ -9,12 +9,23 @@ and conflating the two is how a broken system gets funded.
 
 | Question | Answered by | Current answer |
 |---|---|---|
-| Can the system be operated safely? | `scripts/readiness.py` | **Yes** - R1, R2, R3 all pass |
+| Does the plumbing work end to end? | `scripts/readiness.py` | **Yes** - simulated integration pass |
 | Does the rule make money? | `scripts/walk_forward.py` | **No** - out-of-sample negative |
+| Are the objective's R1/R2/R3 gates met? | this document | **No** - see below |
 
-Both are true at once. The infrastructure is sound and the strategy layer has
-no measured edge. Nothing in the operational sign-off depends on the second
-answer, and nothing in the backtest can substitute for the first.
+**The readiness run is a simulated integration pass, not completion of the
+objective's gates.** It replays historical CSV bars with a simulated clock. The
+objective requires ten consecutive fault-free sessions against the live demo
+feed, and it requires R3 outcomes from executed tickets. Neither exists.
+
+| Objective gate | Requirement | Status |
+|---|---|---|
+| R1 | 10 consecutive fault-free **live** sessions | ? not established - only a simulated replay |
+| R2 | 20 tickets **per strategy** at 100% agreement | ?? partial - 20 tickets for one strategy, one spec |
+| R3 | Outcomes for executed tickets (entry, exit, MAE/MFE, cost) | ? no position has ever filled |
+
+The infrastructure is sound and the strategy layer has no measured edge. Both
+are true at once, and neither substitutes for the other.
 
 ## R1 / R2 / R3
 
@@ -23,18 +34,28 @@ The generated report is `docs/READINESS.generated.md`.
 
 | Requirement | Target | Measured | Verdict |
 |---|---|---|---|
-| R1 fault-free covered sessions | 10 | 10 | PASS |
-| R1 total faults | 0 | 0 | PASS |
-| R2 tickets | 20 | 20 | PASS |
-| R2 tickets pinned to spec hash | all | 20/20 | PASS |
-| R3 sessions closed | 10 | 10 | PASS |
-| R3 decisions recorded | 1500 | 1500 | PASS |
-| R3 alerts recorded | 20 | 20 | PASS |
+| Simulated fault-free sessions | 10 | 10 | PASS |
+| Simulated total faults | 0 | 0 | PASS |
+| Tickets | 20 | 20 | PASS |
+| Tickets pinned to spec hash | all | 20/20 | PASS |
+| Sessions closed | 10 | 10 | PASS |
+| Decisions recorded | 1500 | 1500 | PASS |
+| Alerts recorded | 20 | 20 | PASS |
+
+These are **integration** measurements. They prove the lifecycle runs and the
+record is trustworthy. They do not satisfy the objective's R1 (which requires
+live sessions) or R3 (which requires executed-ticket outcomes).
 
 **What this proves.** The lifecycle runs end to end: spec pin verified, session
 opened, 150 cycles evaluated, every candidate routed through `finalise()`,
 every decision recorded, every ticket alerted with the frozen spec hash, every
 session closed. No infrastructure error was mistaken for a quiet market.
+
+**What it does not prove.** That the objective's R1 gate is met. R1 requires ten
+consecutive fault-free sessions against the live demo feed, with real clock
+drift, real gaps and real exchange state. A replay with a simulated clock is an
+integration check; calling it R1 would be the same category error as calling a
+backtest a live result.
 
 **What this does not prove.** That the tickets were good. R2 counts tickets,
 not winners. A rule that offers twenty losing setups passes R2 exactly as a

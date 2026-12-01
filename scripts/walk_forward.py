@@ -34,7 +34,12 @@ from bybit_ai_exec.strategy.hourly_box_sweep import (  # noqa: E402
     has_space,
     previous_box,
 )
-from bybit_ai_exec.strategy.opening_range_fade import atr_series  # noqa: E402
+from bybit_ai_exec.strategy.opening_range_fade import Setup, atr_series  # noqa: E402
+from bybit_ai_exec.strategy.sweep_continuation import (  # noqa: E402
+    build_setup as build_continuation,
+    find_break,
+    has_space as continuation_has_space,
+)
 from bybit_ai_exec.walkforward import (  # noqa: E402
     FoldResult,
     holdout_digest,
@@ -54,18 +59,87 @@ MAX_HOLD_BARS = 12
 BOX_BARS = (1, 2, 3)
 TARGETS = (Decimal("1"), Decimal("1.5"), Decimal("2"))
 
+# The two rule families under test. They are mirror images: `fade` bets against
+# a sweep, `continuation` bets with it. Running both through the same harness is
+# the only way to compare them on equal terms.
+#
+# `flip` is the decisive control: it takes the fade's exact setup - same entry,
+# same stop distance, same target distance - and inverts only the side. Any
+# difference between `fade` and `flip` is the sign of the edge and nothing else,
+# because every other input is identical. `continuation` cannot serve as that
+# control: its stop sits at the box edge rather than beyond the wick, so its
+# cost-in-R is mechanically larger and a worse result would prove nothing about
+# the sign.
+RULES = ("fade", "continuation", "flip", "reversal_zone")
 
-def measure(bars, box_bars, target_r, rt_cost):
+
+def _signal(rule, context, box, atr_value, target_r):
+    """Run one rule family and return (setup, reason) or (None, reason)."""
+    if rule == "reversal_zone":
+        # The reversal-zone rule is not box-based: it uses swing zones and its
+        # own 2R target. It is dispatched here so every family is scored by the
+        # same forward walk and the same cost arithmetic.
+        from bybit_ai_exec.strategy.reversal_zone import scan as rz_scan
+        result = rz_scan(context, atr_value=atr_value, min_rr=target_r)
+        if result.setup is None:
+            return None, result.detail
+        return result.setup, "ok"
+    if rule == "fade":
+        reclaim = find_reclaim(context, box, atr_value)
+        if reclaim is None:
+            return None, "no reclaim"
+        setup, why = build_setup(context, box, reclaim, atr_value, target_r)
+        if setup is None:
+            return None, why
+        if not has_space(setup, box):
+            return None, "no room"
+        return setup, "ok"
+    if rule == "flip":
+        # The fade's setup with the side inverted and the stop mirrored around
+        # the entry, so the risk distance is unchanged.
+        reclaim = find_reclaim(context, box, atr_value)
+        if reclaim is None:
+            return None, "no reclaim"
+        setup, why = build_setup(context, box, reclaim, atr_value, target_r)
+        if setup is None:
+            return None, why
+        if not has_space(setup, box):
+            return None, "no room"
+        risk = setup.stop_distance
+        if setup.side == "Buy":
+            return Setup(side="Sell", entry=setup.entry,
+                         stop=setup.entry + risk,
+                         target=setup.entry - risk * target_r,
+                         sweep_extreme=setup.sweep_extreme,
+                         range_high=setup.range_high,
+                         range_low=setup.range_low, bars_to_reversal=1), "ok"
+        return Setup(side="Buy", entry=setup.entry,
+                     stop=setup.entry - risk,
+                     target=setup.entry + risk * target_r,
+                     sweep_extreme=setup.sweep_extreme,
+                     range_high=setup.range_high,
+                     range_low=setup.range_low, bars_to_reversal=1), "ok"
+    broken = find_break(context, box, atr_value)
+    if broken is None:
+        return None, "no break"
+    setup, why = build_continuation(context, box, broken, atr_value, target_r)
+    if setup is None:
+        return None, why
+    if not continuation_has_space(setup, box):
+        return None, "no room"
+    return setup, "ok"
+
+
+def measure(bars, box_bars, target_r, rt_cost, rule="fade"):
     """Expectancy in R for one parameter set over one window of bars.
 
     Point-in-time throughout: the ATR is computed from the warmup plus the bars
     up to the decision bar, and the forward walk starts at the bar after the
     trigger. A bar that hits the stop contributes no favourable excursion.
 
-    The rule is the hourly-box sweep, not the opening-range fade. The box is a
-    rolling previous-N-bar high/low, so it needs no session anchor — which is
-    the structural reason the opening-range rule cannot be applied to 24/7
-    crypto at all.
+    The rule is selected by `rule`, so the fade and the continuation are scored
+    by identical code. Any difference in the result is the rule, not the
+    harness.
     """
     if len(bars) <= WARMUP_BARS + box_bars + 2:
         return None, 0
@@ -82,13 +156,8 @@ def measure(bars, box_bars, target_r, rt_cost):
         atr_value = atrs[index]
         if atr_value is None or atr_value <= 0:
             continue
-        reclaim = find_reclaim(context, box, atr_value)
-        if reclaim is None:
-            continue
-        setup, _ = build_setup(context, box, reclaim, atr_value, target_r)
+        setup, _why = _signal(rule, context, box, atr_value, target_r)
         if setup is None:
-            continue
-        if not has_space(setup, box):
             continue
         risk = setup.stop_distance
         if risk <= 0:
@@ -118,12 +187,12 @@ def measure(bars, box_bars, target_r, rt_cost):
     return sum(results) / len(results), len(results)
 
 
-def best_params(bars, rt_cost):
+def best_params(bars, rt_cost, rule="fade"):
     """Pick the parameter set with the best in-sample expectancy."""
     best = None
     for box_bars in BOX_BARS:
         for target in TARGETS:
-            expectancy, count = measure(bars, box_bars, target, rt_cost)
+            expectancy, count = measure(bars, box_bars, target, rt_cost, rule)
             if expectancy is None or count < 5:
                 continue
             if best is None or expectancy > best[0]:
@@ -131,7 +200,7 @@ def best_params(bars, rt_cost):
     return best
 
 
-def run(data_path, train_days, test_days):
+def run(data_path, train_days, test_days, rule="fade"):
     bars = load_bars(data_path)
     rt_cost = round_trip_cost(entry_is_maker=True, exit_is_maker=True)
     splits = rolling_splits(bars, train_days=train_days, test_days=test_days)
@@ -143,26 +212,27 @@ def run(data_path, train_days, test_days):
         test_bars = split.test.with_warmup(bars, WARMUP_BARS)
         # Pin the holdout before scoring it, so the claim is checkable.
         digest = holdout_digest(bars, split.test)
-        chosen = best_params(train_bars, rt_cost)
+        chosen = best_params(train_bars, rt_cost, rule)
         if chosen is None:
             folds.append(FoldResult(split, 0, None, 0, None))
             continue
         train_r, train_n, box_bars, target = (
             chosen[0], chosen[3], chosen[1], chosen[2])
-        test_r, test_n = measure(test_bars, box_bars, target, rt_cost)
+        test_r, test_n = measure(test_bars, box_bars, target, rt_cost, rule)
         folds.append(FoldResult(split, train_n, train_r, test_n, test_r))
-        print(f"{split.describe()}  params box{box_bars}/{target}R  "
+        print(f"{split.describe()}  {rule} box{box_bars}/{target}R  "
               f"train {train_r:+.3f}R ({train_n})  "
               f"test {test_r if test_r is None else f'{test_r:+.3f}R'} "
               f"({test_n})  holdout {digest[:12]}")
     return folds, summarise(folds)
 
 
-def render(folds, summary, data_path, train_days, test_days):
+def render(folds, summary, data_path, train_days, test_days, rule="fade"):
     lines = [
         "# Walk-forward result",
         "",
         f"Data: `{Path(data_path).name}`",
+        f"Rule: **{rule}**",
         f"Splits: {train_days}-day train, {test_days}-day test, rolling",
         "",
         "The rule's parameters are chosen on the train window and scored on the",
@@ -230,12 +300,15 @@ def main():
     parser.add_argument("--data", default=str(DEFAULT_DATA))
     parser.add_argument("--train-days", type=int, default=60)
     parser.add_argument("--test-days", type=int, default=30)
+    parser.add_argument("--rule", choices=RULES, default="fade",
+                        help="which rule family to score")
     parser.add_argument("--out",
                         default=str(ROOT / "docs" / "WALK_FORWARD.md"))
     args = parser.parse_args()
 
-    folds, summary = run(args.data, args.train_days, args.test_days)
-    text = render(folds, summary, args.data, args.train_days, args.test_days)
+    folds, summary = run(args.data, args.train_days, args.test_days, args.rule)
+    text = render(folds, summary, args.data, args.train_days, args.test_days,
+                  args.rule)
     print()
     print(text)
     Path(args.out).write_text(text + "\n", encoding="utf-8")
