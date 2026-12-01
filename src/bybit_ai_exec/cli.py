@@ -401,6 +401,149 @@ def _cmd_confirm(args):
     return 0
 
 
+def _cmd_ticket(args):
+    """Build a manual plumbing card, print it, and gate it on CONFIRM.
+
+    This is the Stage 1 path: a real order through the real gates with no
+    strategy behind it. It bypasses exactly one check - the cost-viability
+    gate - and records that bypass in the journal. Everything else applies.
+    """
+    from .environment import resolve_environment
+    from .limits import Limits
+    from .orderpath import OrderPathError, order_path_checks
+    from .plumbing import (
+        PLUMBING_REASON,
+        PlumbingError,
+        build_plumbing_card,
+        journal_row,
+        to_plan,
+    )
+    from .ticket import TicketError, confirm, review
+
+    if args.card != "plumbing":
+        print(f"unknown card {args.card!r}; only 'plumbing' exists",
+              file=sys.stderr)
+        return 2
+
+    if _print_banner() is None:
+        return 2
+
+    try:
+        full_limits = Limits.from_env()
+    except Exception as exc:
+        print(f"limits error: {exc}", file=sys.stderr)
+        return 2
+
+    try:
+        environment = resolve_environment()
+    except EnvironmentError as exc:
+        print(f"environment error: {exc}", file=sys.stderr)
+        return 2
+
+    # Read the account and the instrument filters from the exchange. The
+    # quantity step is not assumed: a size that is not a multiple of it is
+    # rejected at submission, and rounding up would breach the risk budget.
+    try:
+        client = BybitTransport()
+        client.sync_clock()
+        live_uid, live_equity = _read_account(client)
+        qty_step = _read_qty_step(client, args.symbol, "linear")
+        position_reader = make_position_reader(client)
+    except Exception as exc:
+        print(f"cannot reach the exchange: {exc}", file=sys.stderr)
+        return 2
+
+    equity = Decimal(args.equity) if args.equity else live_equity
+
+    try:
+        card = build_plumbing_card(
+            environment=environment, limits=full_limits, symbol=args.symbol,
+            side=args.side, entry=args.entry, stop=args.stop,
+            target=args.target, equity=equity,
+            risk_frac=Decimal(args.risk_frac), qty_step=qty_step)
+        plan = to_plan(card)
+        shown = review(plan, dry_run=full_limits.dry_run)
+    except (PlumbingError, TicketError) as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
+
+    for line in card.describe():
+        print(line)
+    print()
+    print(shown.card)
+    print(f"\nFingerprint: {shown.fingerprint[:16]}")
+    print(f"Reason code: {PLUMBING_REASON} "
+          f"(excluded from edge statistics)")
+
+    if not args.confirm:
+        print("\nNot confirmed. Re-run with --confirm CONFIRM to approve.")
+        return 0
+
+    # The shared order-path checks, before the CONFIRM gate is read. A refusal
+    # must not depend on the owner having typed the right word first.
+    try:
+        verdict = order_path_checks(
+            environment=environment, limits=full_limits, actual_uid=live_uid,
+            symbol=card.symbol, price=card.entry, qty=card.qty,
+            leverage=1, open_count=position_reader(), equity=equity)
+    except OrderPathError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
+    if not verdict.allowed:
+        print(f"refused: {verdict.detail}", file=sys.stderr)
+        return 2
+
+    if not args.submit:
+        try:
+            _, submitted = confirm(plan, shown, args.confirm,
+                                   dry_run=full_limits.dry_run)
+        except TicketError as exc:
+            print(f"refused: {exc}", file=sys.stderr)
+            return 2
+        print(f"\nConfirmed. Submitted: {submitted}"
+              + (" (DRY_RUN)" if not submitted else ""))
+        return 0
+
+    from .submit import (
+        SubmitError,
+        make_daily_loss_check,
+        make_kill_switch_check,
+        make_open_position_check,
+        make_validator,
+        submit as submit_order,
+    )
+
+    final_checks = (
+        make_kill_switch_check(),
+        make_daily_loss_check((), equity=equity,
+                              risk_frac=Decimal(args.risk_frac),
+                              limits=AccountLimits.from_limits(full_limits)),
+        make_open_position_check(AccountLimits.from_limits(full_limits),
+                                 open_count=position_reader),
+    )
+    try:
+        result = submit_order(
+            plan=plan, review_result=shown, confirmation=args.confirm,
+            client=client, journal=None,
+            session_check=lambda p: True, bias_check=lambda p: True,
+            setup_check=lambda p: True, risk_check=lambda p: True,
+            final_risk_checks=final_checks,
+            validator=make_validator(client, equity=equity),
+            dry_run=full_limits.dry_run,
+            max_leverage=full_limits.max_leverage,
+            environment=environment, limits=full_limits, actual_uid=live_uid,
+            open_count=position_reader, equity=equity)
+    except SubmitError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
+
+    print(f"\n{result.detail}")
+    print(f"OrderLinkId: {result.order_link_id}")
+    row = journal_row(card, order_link_id=result.order_link_id)
+    print(f"Journal row: reason={row['reason']} notes={row['notes']}")
+    return 0
+
+
 def main():
     parser=argparse.ArgumentParser(prog="bybit-ai-exec")
     sub=parser.add_subparsers(dest="command",required=True)
@@ -438,10 +581,27 @@ def main():
                       help="run the final risk checks and reach the workflow "
                            "(still blocked by DRY_RUN)")
 
+    tick = sub.add_parser(
+        "ticket", help="build a manual plumbing card and gate it on CONFIRM")
+    tick.add_argument("--card", required=True, choices=["plumbing"])
+    tick.add_argument("--symbol", default="BTCUSDT")
+    tick.add_argument("--side", required=True, choices=["Buy", "Sell"])
+    tick.add_argument("--entry", required=True)
+    tick.add_argument("--stop", required=True)
+    tick.add_argument("--target", required=True)
+    tick.add_argument("--equity", default=None,
+                      help="override the equity read from the exchange")
+    tick.add_argument("--risk-frac", default="0.005")
+    tick.add_argument("--confirm", default=None,
+                      help='the literal string CONFIRM to approve')
+    tick.add_argument("--submit", action="store_true",
+                      help="run the final risk checks and reach the workflow "
+                           "(still blocked by DRY_RUN)")
+
     args=parser.parse_args()
     handlers = {"clock": _cmd_clock, "verify": _cmd_verify,
                 "session": _cmd_session, "reconcile": _cmd_reconcile,
-                "confirm": _cmd_confirm}
+                "confirm": _cmd_confirm, "ticket": _cmd_ticket}
     try:
         return handlers[args.command](args)
     except EndpointError as exc:

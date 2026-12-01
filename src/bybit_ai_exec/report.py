@@ -383,15 +383,34 @@ def read_journal(path):
         return out
 
 
+PLUMBING_REASON = "PLUMBING"
+
+
+def is_plumbing(trade):
+    """True when the trade came from the plumbing card, not a strategy.
+
+    A plumbing trade exists to exercise the order path. It has no hypothesis
+    behind it, so including it in an expectancy calculation would measure the
+    operator's choice of test price rather than a rule. The journal records the
+    reason code, so this is a read of what was recorded, not a guess.
+    """
+    return str(trade.get("reason") or "").strip().upper() == PLUMBING_REASON
+
+
 def _r_multiples(trades):
     """Closed trades only, as R multiples.
 
     Prefers the stored r_multiple; falls back to pnl/risk when the journal
     recorded a P&L but not an R. A trade with neither is skipped, not guessed.
+
+    Plumbing trades are excluded. They are counted separately so the exclusion
+    is visible rather than silent.
     """
     out = []
     for trade in trades:
         if trade.get("closed_utc") is None:
+            continue
+        if is_plumbing(trade):
             continue
         r = _d(trade.get("r_multiple"))
         if r is None:
@@ -681,6 +700,9 @@ def build_report(journal_path, generated_utc=None):
     data = read_journal(journal_path)
     r_values = _r_multiples(data["trades"])
     stats = trade_stats(r_values)
+    # Counted, not silently dropped. A reader must be able to see that plumbing
+    # trades exist and that they are outside the edge statistics.
+    plumbing_count = sum(1 for trade in data["trades"] if is_plumbing(trade))
     decisions = _decision_stats(data["decisions"], data["watch_items"])
     sessions = _session_stats(data["sessions"])
     process = _process_outcome(data["trades"])
@@ -703,6 +725,7 @@ def build_report(journal_path, generated_utc=None):
         f"Generated: {stamp.strftime('%Y-%m-%d %H:%M UTC') if stamp else 'n/a (empty journal)'}",
         f"Journal: `{Path(journal_path).name}`",
         f"Sample: {stats.sample_note}",
+        f"Plumbing trades excluded from edge statistics: {plumbing_count}",
         "",
         "This report answers whether the process was followed and whether the",
         "advice was sound. It does not claim profit.",
