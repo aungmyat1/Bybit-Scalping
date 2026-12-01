@@ -266,13 +266,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--spec", default=str(DEFAULT_SPEC))
     parser.add_argument("--bars", default=str(DEFAULT_BARS))
-    parser.add_argument("--db", default=str(ROOT / "readiness.db"))
+    parser.add_argument("--db", default=str(ROOT / "var" / "readiness.db"))
     parser.add_argument("--sessions", type=int, default=R1_SESSIONS)
     parser.add_argument("--cycles", type=int, default=1)
     parser.add_argument("--interval-minutes", type=int, default=15)
     parser.add_argument("--out",
                         default=str(ROOT / "docs" / "evidence" / "READINESS.generated.md"))
     args = parser.parse_args()
+    Path(args.db).parent.mkdir(parents=True, exist_ok=True)
 
     report, spec = run(spec_path=args.spec, bars_path=args.bars,
                        db_path=args.db, sessions=args.sessions,

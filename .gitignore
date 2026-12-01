@@ -3,6 +3,7 @@
 .env.*.bak*
 *.pem
 *.db
+var/
 *.jsonl
 # The trial ledger is the evidence the Deflated Sharpe deflates against.
 # A gate result computed from an uncommitted file cannot be reproduced

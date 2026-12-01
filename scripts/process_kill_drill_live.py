@@ -90,7 +90,7 @@ def _inspect(db_path):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--db", default=str(ROOT / "drill_live.db"))
+    parser.add_argument("--db", default=str(ROOT / "var" / "drill_live.db"))
     parser.add_argument("--out", default=str(ROOT / "docs" / "evidence" / "LIVE_KILL_DRILL.md"))
     args = parser.parse_args()
 
@@ -102,6 +102,7 @@ def main():
     print(resolve_environment().banner())
 
     db_path = Path(args.db)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
     if db_path.exists():
         db_path.unlink()
 
