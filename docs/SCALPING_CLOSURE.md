@@ -48,9 +48,11 @@ chances to look lucky.
 - It does not claim scalping is impossible in general. It claims this
   rule family, on this venue, at this fee tier, at these stop sizes,
   has no edge.
-- It does not cover ETHUSDT or SOLUSDT. The plan asks for three
-  symbols; the project has bars for one. Running on one and reporting
-  it as three would be the overstatement this exercise exists to stop.
+- It covers BTCUSDT only. ETHUSDT and SOLUSDT bars now exist, but the
+  pre-registration named BTCUSDT and was hashed before the run, so
+  extending it to two more symbols after seeing the result would be
+  exactly the post-hoc widening the registration exists to prevent.
+  A three-symbol test is a new registration, not a re-run of this one.
 - It does not measure the management rules. They cannot turn a negative
   gross edge positive.
 
