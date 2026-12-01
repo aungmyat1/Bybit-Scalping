@@ -529,6 +529,17 @@ def _cmd_ticket(args):
         print(f"environment error: {exc}", file=sys.stderr)
         return 2
 
+    # The demo lock runs before any exchange call. Checking it after reading
+    # the account would mean a mainnet run had already authenticated and read
+    # a real balance before refusing, which is the wrong order: the refusal
+    # must not depend on the network being reachable.
+    from .orderpath import OrderPathError, assert_demo_environment
+    try:
+        assert_demo_environment(environment)
+    except OrderPathError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
+
     # Read the account and the instrument filters from the exchange. The
     # quantity step is not assumed: a size that is not a multiple of it is
     # rejected at submission, and rounding up would breach the risk budget.

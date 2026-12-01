@@ -252,3 +252,21 @@ def test_the_shared_checks_are_the_only_place_the_demo_lock_is_applied():
         if "requires the demo environment" in text:
             offenders.append(path.name)
     assert not offenders, offenders
+
+
+def test_the_demo_lock_runs_before_any_exchange_call():
+    """The refusal must not depend on the network being reachable.
+
+    Found live: with BYBIT_ENV=mainnet the ticket command failed at the network
+    layer before reaching the demo check, so a mainnet run had already tried to
+    authenticate before refusing. The lock now runs first, and this asserts the
+    ordering in the source rather than only the outcome.
+    """
+    import inspect
+    from bybit_ai_exec import cli
+
+    source = inspect.getsource(cli._cmd_ticket)
+    lock = source.index("assert_demo_environment")
+    exchange = source.index("BybitTransport()")
+    assert lock < exchange, (
+        "the demo lock must run before the transport is constructed")
