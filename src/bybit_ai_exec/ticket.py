@@ -33,7 +33,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_DOWN
 
 from .account import AccountError, AccountLimits, check_order_size
 from .workflow import OrderPlan, confirmation_card
@@ -92,11 +92,32 @@ class Ticket:
         return abs(self.target - self.entry) / self.stop_distance
 
 
-def size_ticket(ticket, *, equity, risk_frac, limits):
+def round_to_step(value, step):
+    """Round a quantity down to the instrument's step size.
+
+    Rounding down rather than to nearest is deliberate: rounding up would
+    exceed the risk budget, and the budget is the constraint that must not be
+    violated. A quantity that is not a multiple of `qtyStep` is rejected by the
+    exchange, so this is not cosmetic.
+    """
+    value = _d(value, "value")
+    step = _d(step, "step")
+    if step <= 0:
+        raise TicketError("step must be positive")
+    if value <= 0:
+        return Decimal("0")
+    return (value / step).to_integral_value(rounding=ROUND_DOWN) * step
+
+
+def size_ticket(ticket, *, equity, risk_frac, limits, qty_step=None):
     """Derive the quantity from the risk budget and the stop distance.
 
     The quantity is not a parameter. A caller that could pass one would be able
     to bypass the risk model, which is the whole reason the caps exist.
+
+    `qty_step` is the instrument's quantity step. When supplied the size is
+    rounded down to it, because the exchange rejects a quantity that is not a
+    multiple and rounding up would breach the risk budget.
     """
     if not isinstance(ticket, Ticket):
         raise TicketError("ticket must be a Ticket")
@@ -110,6 +131,12 @@ def size_ticket(ticket, *, equity, risk_frac, limits):
     if distance <= 0:
         raise TicketError("ticket has no stop distance")
     qty = (eq * risk) / distance
+    if qty_step is not None:
+        qty = round_to_step(qty, qty_step)
+        if qty <= 0:
+            raise TicketError(
+                f"risk budget is smaller than one quantity step ({qty_step}); "
+                f"the trade cannot be sized")
     verdict = check_order_size(limits, price=ticket.entry, qty=qty)
     if not verdict.allowed:
         raise TicketError(verdict.reason)
@@ -117,13 +144,14 @@ def size_ticket(ticket, *, equity, risk_frac, limits):
 
 
 def build_plan(ticket, *, equity, risk_frac, limits, leverage=1,
-               created_utc=None):
+               created_utc=None, qty_step=None):
     """Build the `OrderPlan` the owner will review.
 
     The plan carries the spec hash in its `order_link_id` derivation inputs, so
     two tickets from different specs cannot collide on an id.
     """
-    qty = size_ticket(ticket, equity=equity, risk_frac=risk_frac, limits=limits)
+    qty = size_ticket(ticket, equity=equity, risk_frac=risk_frac, limits=limits,
+                      qty_step=qty_step)
     created = created_utc or datetime.now(timezone.utc)
     if created.tzinfo is None:
         raise TicketError("created_utc must be timezone-aware")

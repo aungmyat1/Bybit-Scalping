@@ -17,6 +17,7 @@ from bybit_ai_exec.ticket import (
     confirm,
     plan_fingerprint,
     review,
+    round_to_step,
     size_ticket,
 )
 
@@ -103,6 +104,42 @@ def test_size_rejects_a_non_positive_equity():
     with pytest.raises(TicketError):
         size_ticket(ticket(), equity=Decimal("0"),
                     risk_frac=Decimal("0.005"), limits=limits())
+
+
+# -- quantity step --------------------------------------------------------
+
+
+def test_round_to_step_rounds_down():
+    # Rounding up would exceed the risk budget, and the budget is the
+    # constraint that must not be violated.
+    assert round_to_step(Decimal("0.0064583"), Decimal("0.001")) == Decimal("0.006")
+
+
+def test_round_to_step_is_exact_when_already_a_multiple():
+    assert round_to_step(Decimal("0.007"), Decimal("0.001")) == Decimal("0.007")
+
+
+def test_round_to_step_returns_zero_below_one_step():
+    assert round_to_step(Decimal("0.0004"), Decimal("0.001")) == Decimal("0")
+
+
+def test_round_to_step_rejects_a_non_positive_step():
+    with pytest.raises(TicketError):
+        round_to_step(Decimal("1"), Decimal("0"))
+
+
+def test_size_is_rounded_to_the_instrument_step():
+    qty = size_ticket(ticket(), equity=Decimal("984.39"),
+                      risk_frac=Decimal("0.005"), limits=limits(),
+                      qty_step=Decimal("0.001"))
+    assert qty == Decimal("0.003")
+
+
+def test_size_refuses_when_the_budget_is_below_one_step():
+    with pytest.raises(TicketError, match="smaller than one quantity step"):
+        size_ticket(ticket(), equity=Decimal("1"),
+                    risk_frac=Decimal("0.0001"), limits=limits(),
+                    qty_step=Decimal("0.001"))
 
 
 # -- plan -----------------------------------------------------------------

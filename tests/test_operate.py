@@ -212,7 +212,40 @@ def test_position_reader_raises_rather_than_reporting_zero_on_failure():
             raise RuntimeError("transport down")
 
     with pytest.raises(RuntimeError, match="transport down"):
-        make_position_reader(Broken())()
+        make_position_reader(Broken(), sleep=lambda _s: None)()
+
+
+def test_position_reader_retries_a_transient_failure():
+    # A single dropped packet is not evidence that the account state is
+    # unknown; halting on one blip makes the guard fire on network weather.
+    class Flaky:
+        def __init__(self):
+            self.calls = 0
+
+        def call(self, *args, **kwargs):
+            self.calls += 1
+            if self.calls < 3:
+                raise RuntimeError("blip")
+            return {"result": {"list": [{"symbol": "BTCUSDT", "size": "1"}]}}
+
+    client = Flaky()
+    assert make_position_reader(client, sleep=lambda _s: None)() == 1
+    assert client.calls == 3
+
+
+def test_position_reader_gives_up_after_the_bounded_retries():
+    class AlwaysBroken:
+        def __init__(self):
+            self.calls = 0
+
+        def call(self, *args, **kwargs):
+            self.calls += 1
+            raise RuntimeError("down")
+
+    client = AlwaysBroken()
+    with pytest.raises(RuntimeError, match="down"):
+        make_position_reader(client, attempts=3, sleep=lambda _s: None)()
+    assert client.calls == 3
 
 
 def test_position_reader_requires_a_client():

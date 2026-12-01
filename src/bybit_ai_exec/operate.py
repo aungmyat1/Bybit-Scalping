@@ -246,7 +246,8 @@ def make_guard_check(trades, **kwargs):
     return _check
 
 
-def make_position_reader(client, *, category="linear", settle_coin="USDT"):
+def make_position_reader(client, *, category="linear", settle_coin="USDT",
+                         attempts=3, sleep=None):
     """Build a callable that reads the open-position count from the exchange.
 
     The count must be re-read each cycle, not captured at session start: a
@@ -257,17 +258,32 @@ def make_position_reader(client, *, category="linear", settle_coin="USDT"):
     worst possible default - it reports "no positions" when the truth is
     unknown, and the cap would then permit a position that may already exist.
     The runner maps the raise to a `risk_check_error` fault and halts.
+
+    The read is retried before raising. A single dropped packet is not evidence
+    that the account state is unknown, and halting a session on one blip makes
+    the guard fire on network weather rather than on risk. The retry is bounded
+    so a genuinely unreachable exchange still fails closed.
     """
     if client is None:
         raise OperateError("a transport is required to read positions")
+    pause = sleep if sleep is not None else (lambda _s: None)
 
     def _count():
-        result = client.call(
-            "GET", "/v5/position/list",
-            {"category": category, "settleCoin": settle_coin}, private=True)
-        rows = result.get("result", {}).get("list", [])
-        open_rows = [r for r in rows if Decimal(str(r.get("size") or "0")) > 0]
-        return len(open_rows)
+        last = None
+        for attempt in range(max(1, attempts)):
+            try:
+                result = client.call(
+                    "GET", "/v5/position/list",
+                    {"category": category, "settleCoin": settle_coin},
+                    private=True)
+                rows = result.get("result", {}).get("list", [])
+                return len([r for r in rows
+                            if Decimal(str(r.get("size") or "0")) > 0])
+            except Exception as exc:
+                last = exc
+                if attempt + 1 < attempts:
+                    pause(0.5 * (attempt + 1))
+        raise last
 
     return _count
 

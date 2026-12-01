@@ -1,0 +1,202 @@
+"""The submission path: the only place an order can reach the exchange.
+
+Source: the last unexercised link. `workflow.Workflow.execute` can submit, but
+nothing built the three final risk checks it requires, so the path had never
+run. This module builds them and wires the whole chain:
+
+    ticket -> plan -> review -> CONFIRM -> final checks -> workflow.execute
+
+The three final checks are the ones `execute` demands by name: kill switch,
+daily loss, and open positions. They are re-evaluated at submission time, not
+reused from the session, because the state that mattered when the ticket was
+offered may not be the state that matters when the owner confirms. A kill
+switch that was checked five minutes ago is not a kill switch.
+
+Every check returns `True` or raises. `execute` treats anything that is not
+literally `True` as a refusal, so a check that returns `None` on success would
+silently block every order - and a check that returns `None` on failure would
+silently allow one. Returning `True` explicitly is the only unambiguous answer.
+
+`DRY_RUN` is enforced twice: once in `ticket.confirm` and once here, before the
+workflow is constructed. Two independent gates, because this is the one place
+where a single mistake spends money.
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+from .account import AccountError, AccountLimits, check_open_positions
+from .guard import GuardError, TradeOutcome, evaluate as guard_evaluate
+from .ticket import TicketError, confirm as confirm_ticket
+from .workflow import OrderPlan, Workflow, WorkflowError
+
+
+class SubmitError(RuntimeError):
+    """A submission that must not proceed."""
+
+
+def _d(value, field_name):
+    try:
+        parsed = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        raise SubmitError(f"{field_name}: invalid numeric value") from None
+    if not parsed.is_finite():
+        raise SubmitError(f"{field_name}: must be finite")
+    return parsed
+
+
+def kill_switch_path(env=None):
+    """Where the kill-switch file lives.
+
+    A file rather than a flag because the owner must be able to halt trading
+    from outside the process. A flag inside a running session cannot be set by
+    someone watching the screen.
+    """
+    env = os.environ if env is None else env
+    raw = str(env.get("BYBIT_KILL_SWITCH_PATH", "HALT")).strip() or "HALT"
+    return Path(raw)
+
+
+def make_kill_switch_check(path=None):
+    """Refuse while the kill-switch file exists.
+
+    The check is on existence, not content: an empty file is a halt. Requiring
+    content would mean a truncated write silently re-enables trading.
+    """
+    target = Path(path) if path is not None else kill_switch_path()
+
+    def _check(plan):
+        if target.exists():
+            raise SubmitError(
+                f"kill switch is engaged ({target}); remove the file to trade")
+        return True
+
+    return _check
+
+
+def make_daily_loss_check(trades, *, equity, risk_frac, limits):
+    """Refuse once the day's realised loss has reached the declared cap."""
+    if not isinstance(limits, AccountLimits):
+        raise SubmitError("limits must be an AccountLimits")
+    eq = _d(equity, "equity")
+    risk = _d(risk_frac, "risk_frac")
+    if eq <= 0 or risk <= 0:
+        raise SubmitError("equity and risk_frac must be positive")
+    cap_r = (limits.max_daily_loss_usdt / eq) / risk
+
+    def _check(plan):
+        state = guard_evaluate(trades, max_daily_loss_r=cap_r)
+        if state.halted:
+            reason = getattr(state.halt_reason, "value", state.halt_reason)
+            raise SubmitError(
+                f"daily loss cap reached ({reason}): {state.halt_detail}")
+        return True
+
+    return _check
+
+
+def make_open_position_check(limits, *, open_count):
+    """Refuse when the account already holds the maximum number of positions.
+
+    `open_count` is a callable so the count is read at submission time. A count
+    captured when the ticket was offered is exactly the stale value this check
+    exists to catch.
+    """
+    if not isinstance(limits, AccountLimits):
+        raise SubmitError("limits must be an AccountLimits")
+    count_of = open_count if callable(open_count) else (lambda: open_count)
+
+    def _check(plan):
+        try:
+            current = int(count_of())
+        except Exception as exc:
+            raise SubmitError(f"cannot read the open-position count: {exc}") from None
+        verdict = check_open_positions(limits, open_count=current)
+        if not verdict.allowed:
+            raise SubmitError(verdict.reason)
+        return True
+
+    return _check
+
+
+def make_validator(client, *, equity):
+    """Validate the instrument rules before submission.
+
+    Delegates to `validate.validate_order`, which checks tick size, quantity
+    step and minimum notional against the exchange's own instrument info. A
+    plan that violates a filter is rejected by the exchange anyway; catching it
+    here turns a rejected order into a clear message.
+    """
+    from .validate import ValidationError, validate_order
+
+    def _validate(plan):
+        try:
+            validate_order(
+                client, plan.category, plan.symbol, plan.side, plan.qty,
+                plan.price, equity, post_only=True, stop=plan.stop,
+                target=plan.target, tpsl_mode="Full")
+        except ValidationError as exc:
+            raise SubmitError(f"instrument validation failed: {exc}") from None
+        return True
+
+    return _validate
+
+
+@dataclass(frozen=True)
+class SubmissionResult:
+    """What happened, in terms the operator can act on."""
+
+    submitted: bool
+    dry_run: bool
+    order_link_id: str
+    detail: str
+
+
+def submit(*, plan, review_result, confirmation, client, journal,
+           session_check, bias_check, setup_check, risk_check,
+           final_risk_checks, validator, dry_run=True):
+    """Run the whole chain and submit only if every gate passes.
+
+    The order of operations is the safety property:
+
+    1. `ticket.confirm` re-checks the literal string and the plan fingerprint.
+    2. `DRY_RUN` short-circuits before the workflow is even constructed.
+    3. `workflow.prepare` runs the four staged checks.
+    4. `workflow.execute` re-runs the three final checks and submits.
+
+    A failure at any step raises; nothing is caught and downgraded.
+    """
+    if not isinstance(plan, OrderPlan):
+        raise SubmitError("plan must be an OrderPlan")
+
+    # Gate 1: the literal string and the reviewed fingerprint.
+    plan, cleared = confirm_ticket(plan, review_result, confirmation,
+                                   dry_run=dry_run)
+    if not cleared:
+        return SubmissionResult(
+            submitted=False, dry_run=True, order_link_id=plan.order_link_id,
+            detail="DRY_RUN: confirmed but not submitted")
+
+    # Gate 2: a second, independent DRY_RUN check before the workflow exists.
+    if dry_run:
+        return SubmissionResult(
+            submitted=False, dry_run=True, order_link_id=plan.order_link_id,
+            detail="DRY_RUN: confirmed but not submitted")
+
+    workflow = Workflow(
+        client=client, journal=journal, session_check=session_check,
+        bias_check=bias_check, setup_check=setup_check, risk_check=risk_check,
+        validator=validator, final_risk_checks=final_risk_checks)
+
+    try:
+        workflow.prepare(plan)
+        workflow.execute(plan, confirmation)
+    except WorkflowError as exc:
+        raise SubmitError(f"submission refused: {exc}") from None
+
+    return SubmissionResult(
+        submitted=True, dry_run=False, order_link_id=plan.order_link_id,
+        detail="order accepted by the exchange")

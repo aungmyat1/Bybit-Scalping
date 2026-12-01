@@ -129,6 +129,7 @@ class Runner:
         self.session_guard = session_guard
         self._session_id = None
         self._pending_faults = []
+        self._tickets = 0
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -345,6 +346,11 @@ class Runner:
         except Exception as exc:
             self._fault(fault_mod.FaultCategory.JOURNAL_IO_ERROR,
                         f"{symbol}: decision not recorded: {exc}")
+        # Count the ticket here rather than deriving it at close time. The
+        # report is what the operator reads, and a ticket count that is always
+        # zero makes a working session look like a dead one.
+        if decision is Decision.TICKET:
+            self._tickets += 1
         # Every non-fault conclusion is an outcome event. Without this the
         # session has no events at all and cannot qualify, which would make R1
         # unreachable even for a perfectly clean run.
@@ -391,8 +397,10 @@ class Runner:
         report = RunnerReport(
             session_id=self._session_id,
             decisions=decisions,
+            tickets=self._tickets,
             faults=[e for e in events if e.is_fault],
             outcomes=[e for e in events if e.is_outcome],
             qualified=qualified, qualification_reason=reason)
         self._session_id = None
+        self._tickets = 0
         return report

@@ -1,0 +1,256 @@
+"""Tests for the submission path.
+
+This is the only code that can spend money, so every test asserts a refusal or
+a dry-run short-circuit. The one test that reaches submission uses a fake
+client and asserts the exact parameters sent.
+"""
+from datetime import datetime, timezone
+from decimal import Decimal
+
+import pytest
+
+from bybit_ai_exec.account import AccountLimits
+from bybit_ai_exec.guard import TradeOutcome
+from bybit_ai_exec.submit import (
+    SubmitError,
+    make_daily_loss_check,
+    make_kill_switch_check,
+    make_open_position_check,
+    submit,
+)
+from bybit_ai_exec.ticket import Ticket, build_plan, review
+
+CREATED = datetime(2026, 12, 1, 7, 0, tzinfo=timezone.utc)
+
+
+def limits(**overrides):
+    base = dict(
+        expected_uid="557736168", allowed_symbols=("BTCUSDT",),
+        max_order_usdt=Decimal("1000"), max_order_qty=Decimal("0.01"),
+        max_open_positions=3, max_daily_loss_usdt=Decimal("30"))
+    base.update(overrides)
+    return AccountLimits(**base)
+
+
+def ticket(**overrides):
+    base = dict(
+        symbol="BTCUSDT", category="linear", side="Buy",
+        entry=Decimal("108927"), stop=Decimal("107601"),
+        target=Decimal("111579"),
+        spec_sha256="eda017999da05b80f120d07ac865c44eba091e9f0ee64f64e7cac75400ab6a99")
+    base.update(overrides)
+    return Ticket(**base)
+
+
+def plan_and_review(dry_run=True):
+    plan = build_plan(ticket(), equity=Decimal("984.39"),
+                      risk_frac=Decimal("0.005"), limits=limits(),
+                      created_utc=CREATED)
+    return plan, review(plan, dry_run=dry_run)
+
+
+# -- kill switch ----------------------------------------------------------
+
+
+def test_the_kill_switch_refuses_while_the_file_exists(tmp_path):
+    halt = tmp_path / "HALT"
+    halt.write_text("")
+    check = make_kill_switch_check(halt)
+    with pytest.raises(SubmitError, match="kill switch is engaged"):
+        check(None)
+
+
+def test_the_kill_switch_passes_when_the_file_is_absent(tmp_path):
+    assert make_kill_switch_check(tmp_path / "HALT")(None) is True
+
+
+def test_an_empty_kill_switch_file_still_halts(tmp_path):
+    # Requiring content would mean a truncated write silently re-enables
+    # trading.
+    halt = tmp_path / "HALT"
+    halt.write_text("")
+    with pytest.raises(SubmitError):
+        make_kill_switch_check(halt)(None)
+
+
+# -- daily loss -----------------------------------------------------------
+
+
+def test_the_daily_loss_check_refuses_at_the_cap():
+    # 30 USDT on 984.39 equity at 0.5% risk is 6.1R.
+    check = make_daily_loss_check(
+        (TradeOutcome(r_multiple=Decimal("-7")),),
+        equity=Decimal("984.39"), risk_frac=Decimal("0.005"), limits=limits())
+    with pytest.raises(SubmitError, match="daily loss cap"):
+        check(None)
+
+
+def test_the_daily_loss_check_passes_below_the_cap():
+    check = make_daily_loss_check(
+        (TradeOutcome(r_multiple=Decimal("-1")),),
+        equity=Decimal("984.39"), risk_frac=Decimal("0.005"), limits=limits())
+    assert check(None) is True
+
+
+def test_the_daily_loss_check_rejects_a_non_positive_equity():
+    with pytest.raises(SubmitError):
+        make_daily_loss_check((), equity=Decimal("0"),
+                              risk_frac=Decimal("0.005"), limits=limits())
+
+
+# -- open positions -------------------------------------------------------
+
+
+def test_the_open_position_check_refuses_at_the_cap():
+    check = make_open_position_check(limits(max_open_positions=2),
+                                     open_count=2)
+    with pytest.raises(SubmitError, match="MAX_POSITIONS"):
+        check(None)
+
+
+def test_the_open_position_check_passes_below_the_cap():
+    assert make_open_position_check(limits(), open_count=1)(None) is True
+
+
+def test_the_open_position_check_re_reads_the_count():
+    state = {"count": 0}
+    check = make_open_position_check(limits(max_open_positions=1),
+                                     open_count=lambda: state["count"])
+    assert check(None) is True
+    state["count"] = 1
+    with pytest.raises(SubmitError):
+        check(None)
+
+
+def test_the_open_position_check_refuses_when_the_count_is_unreadable():
+    def broken():
+        raise RuntimeError("position list unavailable")
+
+    check = make_open_position_check(limits(), open_count=broken)
+    with pytest.raises(SubmitError, match="cannot read"):
+        check(None)
+
+
+# -- submit ---------------------------------------------------------------
+
+
+def test_submit_short_circuits_under_dry_run():
+    plan, shown = plan_and_review(dry_run=True)
+    result = submit(
+        plan=plan, review_result=shown, confirmation="CONFIRM",
+        client=None, journal=None, session_check=None, bias_check=None,
+        setup_check=None, risk_check=None, final_risk_checks=None,
+        validator=None, dry_run=True)
+    assert result.submitted is False
+    assert result.dry_run is True
+    assert "DRY_RUN" in result.detail
+
+
+def test_submit_refuses_a_wrong_confirmation_word():
+    plan, shown = plan_and_review(dry_run=False)
+    with pytest.raises(Exception, match="exactly"):
+        submit(
+            plan=plan, review_result=shown, confirmation="yes",
+            client=None, journal=None, session_check=None, bias_check=None,
+            setup_check=None, risk_check=None, final_risk_checks=None,
+            validator=None, dry_run=False)
+
+
+def test_submit_refuses_a_plan_that_changed_after_review():
+    plan, shown = plan_and_review(dry_run=False)
+    tampered = build_plan(ticket(stop=Decimal("107700")),
+                          equity=Decimal("984.39"),
+                          risk_frac=Decimal("0.005"), limits=limits(),
+                          created_utc=CREATED)
+    with pytest.raises(Exception, match="changed after it was reviewed"):
+        submit(
+            plan=tampered, review_result=shown, confirmation="CONFIRM",
+            client=None, journal=None, session_check=None, bias_check=None,
+            setup_check=None, risk_check=None, final_risk_checks=None,
+            validator=None, dry_run=False)
+
+
+def test_submit_reaches_the_workflow_and_sends_the_expected_parameters():
+    # The one test that gets past every gate. The client is fake, so nothing
+    # leaves the process, but the parameters are the real ones.
+    plan, shown = plan_and_review(dry_run=False)
+    sent = {}
+
+    class FakeClient:
+        def verify_margin_mode(self, symbol, category="linear"):
+            return True
+
+        def detect_position_mode(self, category, symbol):
+            return 0
+
+        def call(self, method, path, params=None, private=True):
+            sent["method"] = method
+            sent["path"] = path
+            sent["params"] = params
+            return {"retCode": 0, "result": {"orderId": "abc"}}
+
+    result = submit(
+        plan=plan, review_result=shown, confirmation="CONFIRM",
+        client=FakeClient(), journal=None,
+        session_check=lambda p: True, bias_check=lambda p: True,
+        setup_check=lambda p: True, risk_check=lambda p: True,
+        final_risk_checks=(lambda p: True, lambda p: True, lambda p: True),
+        validator=lambda p: True, dry_run=False)
+
+    assert result.submitted is True
+    assert sent["path"] == "/v5/order/create"
+    params = sent["params"]
+    assert params["orderType"] == "Limit"
+    assert params["timeInForce"] == "PostOnly"
+    assert params["slTriggerBy"] == "MarkPrice"
+    assert params["tpTriggerBy"] == "LastPrice"
+    assert params["tpslMode"] == "Full"
+    assert params["stopLoss"] == plan.stop
+    assert params["takeProfit"] == plan.target
+
+
+def test_submit_refuses_when_a_final_risk_check_returns_none():
+    # `execute` treats anything that is not literally True as a refusal.
+    plan, shown = plan_and_review(dry_run=False)
+
+    class FakeClient:
+        def verify_margin_mode(self, symbol, category="linear"):
+            return True
+
+        def detect_position_mode(self, category, symbol):
+            return 0
+
+        def call(self, method, path, params=None, private=True):
+            raise AssertionError("must not reach the exchange")
+
+    with pytest.raises(SubmitError, match="submission refused"):
+        submit(
+            plan=plan, review_result=shown, confirmation="CONFIRM",
+            client=FakeClient(), journal=None,
+            session_check=lambda p: True, bias_check=lambda p: True,
+            setup_check=lambda p: True, risk_check=lambda p: True,
+            final_risk_checks=(lambda p: True, lambda p: None, lambda p: True),
+            validator=lambda p: True, dry_run=False)
+
+
+def test_submit_refuses_when_a_staged_check_fails():
+    plan, shown = plan_and_review(dry_run=False)
+
+    class FakeClient:
+        def verify_margin_mode(self, symbol, category="linear"):
+            return True
+
+        def detect_position_mode(self, category, symbol):
+            return 0
+
+        def call(self, method, path, params=None, private=True):
+            raise AssertionError("must not reach the exchange")
+
+    with pytest.raises(SubmitError, match="submission refused"):
+        submit(
+            plan=plan, review_result=shown, confirmation="CONFIRM",
+            client=FakeClient(), journal=None,
+            session_check=lambda p: False, bias_check=lambda p: True,
+            setup_check=lambda p: True, risk_check=lambda p: True,
+            final_risk_checks=(lambda p: True, lambda p: True, lambda p: True),
+            validator=lambda p: True, dry_run=False)

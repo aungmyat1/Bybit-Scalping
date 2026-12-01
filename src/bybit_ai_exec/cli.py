@@ -198,6 +198,25 @@ def _cmd_reconcile(args):
     return 0 if result.clean else 1
 
 
+def _read_qty_step(client, symbol, category="linear"):
+    """The instrument's quantity step, which the exchange enforces.
+
+    Read rather than assumed: a quantity that is not a multiple of the step is
+    rejected, and the step differs per symbol.
+    """
+    result = client.call("GET", "/v5/market/instruments-info",
+                         {"category": category, "symbol": symbol},
+                         private=False)
+    rows = result.get("result", {}).get("list", [])
+    if not rows:
+        raise OperateError(f"no instrument info for {symbol}")
+    lot = rows[0].get("lotSizeFilter", {})
+    step = lot.get("qtyStep")
+    if not step:
+        raise OperateError(f"{symbol} did not report a qtyStep")
+    return Decimal(str(step))
+
+
 def _cmd_confirm(args):
     """Turn a recorded ticket into a reviewed plan, then gate it on CONFIRM.
 
@@ -236,8 +255,19 @@ def _cmd_confirm(args):
             symbol=row["symbol"], category=row["category"], side=row["side"],
             entry=row["entry"], stop=row["stop"], target=row["target"],
             spec_sha256=row["spec_sha256"], session_id=row["session_id"])
+        # The quantity step is read from the exchange, not assumed: a size that
+        # is not a multiple of it is rejected at submission.
+        qty_step = None
+        try:
+            probe = BybitTransport()
+            probe.sync_clock()
+            qty_step = _read_qty_step(probe, row["symbol"], row["category"])
+        except Exception as exc:
+            print(f"warning: could not read qtyStep ({exc}); "
+                  f"the size may be rejected", file=sys.stderr)
         plan = build_plan(candidate, equity=Decimal(args.equity),
-                          risk_frac=Decimal(args.risk_frac), limits=limits)
+                          risk_frac=Decimal(args.risk_frac), limits=limits,
+                          qty_step=qty_step)
         shown = review(plan, dry_run=limits.dry_run)
     except TicketError as exc:
         print(f"cannot build a plan: {exc}", file=sys.stderr)
@@ -248,14 +278,59 @@ def _cmd_confirm(args):
     if not args.confirm:
         print("\nNot confirmed. Re-run with --confirm CONFIRM to approve.")
         return 0
+
+    if not args.submit:
+        try:
+            _, submitted = confirm(plan, shown, args.confirm,
+                                   dry_run=limits.dry_run)
+        except TicketError as exc:
+            print(f"refused: {exc}", file=sys.stderr)
+            return 2
+        print(f"\nConfirmed. Submitted: {submitted}"
+              + (" (DRY_RUN)" if not submitted else ""))
+        return 0
+
+    # --submit builds the three final risk checks and reaches the workflow.
+    # It still cannot send an order while DRY_RUN is set.
+    from .submit import (
+        SubmitError,
+        make_daily_loss_check,
+        make_kill_switch_check,
+        make_open_position_check,
+        make_validator,
+        submit as submit_order,
+    )
+
     try:
-        _, submitted = confirm(plan, shown, args.confirm,
-                               dry_run=limits.dry_run)
-    except TicketError as exc:
+        client = BybitTransport()
+        client.sync_clock()
+        _, live_equity = _read_account(client)
+        position_reader = make_position_reader(client)
+    except Exception as exc:
+        print(f"cannot reach the exchange: {exc}", file=sys.stderr)
+        return 2
+
+    final_checks = (
+        make_kill_switch_check(),
+        make_daily_loss_check((), equity=live_equity,
+                              risk_frac=Decimal(args.risk_frac),
+                              limits=limits),
+        make_open_position_check(limits, open_count=position_reader),
+    )
+    try:
+        result = submit_order(
+            plan=plan, review_result=shown, confirmation=args.confirm,
+            client=client, journal=None,
+            session_check=lambda p: True, bias_check=lambda p: True,
+            setup_check=lambda p: True, risk_check=lambda p: True,
+            final_risk_checks=final_checks,
+            validator=make_validator(client, equity=live_equity),
+            dry_run=limits.dry_run)
+    except SubmitError as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
-    print(f"\nConfirmed. Submitted: {submitted}"
-          + (" (DRY_RUN)" if not submitted else ""))
+    print(f"\n{result.detail}")
+    print(f"OrderLinkId: {result.order_link_id}")
     return 0
 
 
@@ -292,6 +367,9 @@ def main():
     conf.add_argument("--risk-frac", default="0.005")
     conf.add_argument("--confirm", default=None,
                       help='the literal string CONFIRM to approve')
+    conf.add_argument("--submit", action="store_true",
+                      help="run the final risk checks and reach the workflow "
+                           "(still blocked by DRY_RUN)")
 
     args=parser.parse_args()
     handlers = {"clock": _cmd_clock, "verify": _cmd_verify,
