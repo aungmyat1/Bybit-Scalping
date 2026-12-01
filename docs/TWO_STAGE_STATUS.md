@@ -41,7 +41,7 @@ confirms a ticket, or places an order.
 | G1.1 | one limits file, hash visible in every session record | **pass** |
 | G1.2 | every lifecycle scenario passed once with evidence | **partial** - 7 of 9 pass live with recorded evidence; partial fill and timeout-after-submit are not reproducible on demand |
 | G1.3 | cost defaults trace to a measurement | **fail** — 20 fills, floor is 50 |
-| G1.4 | data verify passes, all three symbols span the same dates | **fail** — one symbol |
+| G1.4 | data verify passes, all three symbols span the same dates | **pass** - BTCUSDT, ETHUSDT and SOLUSDT H1/H4 all run from 2020/2021, plus funding history |
 | G1.5 | kill drill passed and documented | **pass** - a real `SIGKILL` mid-write, journal integrity ok, restart reconciles |
 | G1.6 | owner sign-off | **not reached** |
 
@@ -50,9 +50,9 @@ confirms a ticket, or places an order.
 | Task | State | Evidence |
 |---|---|---|
 | S2-0 frame the decision, pre-registration template | **done** | `preregistration.py`, `specs/scalping-feasibility-v1.json` |
-| S2-1 research harness upgrades | **partial** | `ledger.py` and `gates.py` exist; maker fill model and cost multipliers not wired into the walk-forward |
+| S2-1 research harness upgrades | **partial** | `ledger.py` is wired into both research scripts and holds 19 distinct trials; `gates.py` V0-V5 are wired into the B1 backtest. The maker fill model is still not wired into the walk-forward |
 | S2-2 scalping feasibility closure | **done** | [SCALPING_CLOSURE.md](./SCALPING_CLOSURE.md) — Method A retired |
-| S2-3 candidate validation gates | **partial** | V0-V7 implemented; B1 measured, B2 not started |
+| S2-3 candidate validation gates | **partial** | V0-V5 implemented and run on B1 across three symbols: V0/V1 pass everywhere, V2 fails on ETH and SOL, V3 undetermined (one cell), V4 passes on BTC, V5 passes. V6/V7 not run. B2 not started |
 | S2-4 portfolio and risk integration | **not started** | `exposure.py` treats correlated pairs as one bet; no time stops or funding limit |
 | S2-5 method decision memo | **done** | [METHOD_DECISION.md](./METHOD_DECISION.md) — adopt none, today |
 
