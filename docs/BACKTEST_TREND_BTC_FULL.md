@@ -31,6 +31,8 @@ Cost: maker round-trip 0.080% of notional, charged once per trade
 
 **Adopted: no.**
 
+The sequence stopped at V3 (undetermined), so V4, V5 were not evaluated. A gate after a non-pass would be a verdict about a candidate that has already been rejected.
+
 ## What this does not prove
 
 - The sample is one symbol over 6.39 years. V1 asks for three

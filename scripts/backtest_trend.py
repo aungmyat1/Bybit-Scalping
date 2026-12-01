@@ -284,10 +284,20 @@ def main():
     for result in verdicts:
         lines.append(f"| {result.gate} | {result.verdict.value} | "
                      f"{result.detail} |")
+    lines += ["", f"**Adopted: {'yes' if adopted else 'no'}.**", ""]
+    # The sequence stops at the first gate that is not a pass, so a missing row
+    # is a gate that was never reached. Saying that is the difference between a
+    # reader knowing V4 was skipped and a reader assuming it was not run.
+    if len(verdicts) < len(results):
+        stopped = verdicts[-1]
+        skipped = ", ".join(r.gate for r in results[len(verdicts):])
+        lines += [
+            f"The sequence stopped at {stopped.gate} ({stopped.verdict.value}), "
+            f"so {skipped} were not evaluated. A gate after a non-pass would be "
+            f"a verdict about a candidate that has already been rejected.",
+            "",
+        ]
     lines += [
-        "",
-        f"**Adopted: {'yes' if adopted else 'no'}.**",
-        "",
         "## What this does not prove",
         "",
         f"- The sample is one symbol over {years:.2f} years. V1 asks for three",

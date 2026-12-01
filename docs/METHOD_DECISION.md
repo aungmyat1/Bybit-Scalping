@@ -77,10 +77,16 @@ evidence than before, and still not the same thing as an edge.
 | V0 cost | pass | pass | pass | 0.005-0.008R at the median stop |
 | V1 sample | pass | pass | pass | 127-149 trades over 5.1-6.4 years |
 | V2 net expectancy | **undetermined** | **fail** | **fail** | ETH: 90% lower bound -0.012R is not above 0. SOL: DSR 89.8% below the 95% floor over 3 trials. BTC: one trial in its family, so no dispersion and no DSR |
-| V3 plateau | **undetermined** | **undetermined** | **undetermined** | one cell per symbol; there is no parameter neighbourhood to inspect |
-| V4 walk-forward | **pass** | **not run** | **not run** | BTC: 10 of 13 six-month folds positive. ETH and SOL were not run because V2 already failed |
-| V5 concentration | **pass** | **pass** | **pass** | both sides positive on all three |
+| V3 plateau | **undetermined** | not reached | not reached | one cell per symbol; there is no parameter neighbourhood to inspect |
+| V4 walk-forward | not reached | not reached | not reached | the sequence stops at the first non-pass |
+| V5 concentration | not reached | not reached | not reached | the sequence stops at the first non-pass |
 | V6 drawdown | **not run** | **not run** | **not run** | needs a Monte Carlo and an owner tolerance (decision O5) |
+
+The gate sequence stops at the first gate that is not a pass, so on all three
+symbols V4 and V5 were never evaluated. That is deliberate: a verdict about a
+candidate that has already been rejected is not information. It does mean,
+though, that the walk-forward and concentration work described below was run
+**separately** and is not part of any symbol's gate result.
 
 V2 is now the binding gate, and it fails on two of three symbols. The failure is
 narrow but real: ETHUSDT's 90% bootstrap lower bound is -0.012R, so the positive
@@ -101,7 +107,9 @@ inflating results:
 
 - V4 was being fed individual trades as if each were a fold. That answers
   "do most trades win", which is not a walk-forward. It now buckets trades into
-  six-month calendar blocks. On BTCUSDT that is 13 folds, 10 positive.
+  six-month calendar blocks. Run on BTCUSDT outside the gate sequence, that is
+  13 folds with 10 positive. It is not a gate result, because V3 stops the
+  sequence first.
 - V3 was reading the ledger's whole `trend_following` family, so the same
   parameters on ETHUSDT and SOLUSDT counted as BTCUSDT's "neighbouring cells",
   and the cell itself counted as its own neighbour. It now filters by dataset
