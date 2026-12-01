@@ -14,7 +14,7 @@ Build a reliable AI-assisted **manual** scalping system on Bybit. The AI
 scans, analyses and proposes; the owner confirms every trade. Success is
 measured in decision quality and operational reliability, not profit.
 
-Full text: [OBJECTIVE.md](./OBJECTIVE.md)
+Full text: [OBJECTIVE.md](01-charter/OBJECTIVE.md)
 
 ## Expected result
 
