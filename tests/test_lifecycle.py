@@ -304,3 +304,45 @@ def test_the_daily_loss_cap_refuses():
                         closed_utc=CREATED)
     with pytest.raises(OrderPathError, match="daily loss cap reached"):
         checks(trades=(loss,))
+
+
+# -- the live process-kill drill -----------------------------------------
+
+
+def test_the_live_kill_drill_evidence_shows_every_step_passing():
+    """The drill's own record, read back rather than restated.
+
+    A drill that is described in prose but not recorded is a claim. This reads
+    the evidence file the drill wrote and asserts each step passed, so the
+    document and the run cannot drift apart.
+    """
+    import json
+
+    evidence = (Path(__file__).resolve().parents[1] / "docs"
+                / "live-kill-evidence.jsonl")
+    if not evidence.is_file():
+        pytest.skip("the live kill drill has not been run")
+    rows = [json.loads(line) for line in
+            evidence.read_text(encoding="utf-8").splitlines() if line.strip()]
+    latest = {}
+    for row in rows:
+        latest[row["step"]] = row
+    for step in ("precondition", "child", "kill", "restart",
+                 "reconcile_matched", "reconcile_orphan", "no_auto_flatten"):
+        assert step in latest, f"{step} was never recorded"
+        assert latest[step]["verdict"] == "PASS", (
+            f"{step}: {latest[step]['detail']}")
+
+
+def test_the_kill_drill_uses_a_hard_termination():
+    """A graceful shutdown is the case that already works.
+
+    The drill is about the case that does not, so it must not send a signal a
+    handler could catch and clean up after.
+    """
+    import inspect
+    from scripts import process_kill_drill_live as drill
+
+    source = inspect.getsource(drill._kill)
+    assert "taskkill" in source or "SIGKILL" in source
+    assert "terminate()" not in source
