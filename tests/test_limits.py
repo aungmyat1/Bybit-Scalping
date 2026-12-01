@@ -27,7 +27,7 @@ from bybit_ai_exec.limits import (
 )
 
 ENV = {
-    "BYBIT_EXPECTED_DEMO_UID": "557736168",
+    "BYBIT_EXPECTED_DEMO_UID": "...6168",
     "ALLOWED_SYMBOLS": "BTCUSDT,ETHUSDT,SOLUSDT",
     "MAX_ORDER_USDT": "1000",
     "MAX_ORDER_QTY_BTC": "0.01",
@@ -52,7 +52,7 @@ def limits(**overrides):
         max_cost_r=Decimal("0.15"),
         max_order_usdt=Decimal("1000"),
         max_order_qty=Decimal("0.01"),
-        expected_uid="557736168",
+        expected_uid="...6168",
         allowed_symbols=("BTCUSDT",),
     )
     base.update(overrides)
@@ -214,7 +214,7 @@ def test_describe_names_the_origin_of_each_limit():
 
 def test_from_env_reads_every_declared_limit():
     lim = Limits.from_env(ENV)
-    assert lim.expected_uid == "557736168"
+    assert lim.expected_uid == "...6168"
     assert lim.allowed_symbols == ("BTCUSDT", "ETHUSDT", "SOLUSDT")
     assert lim.max_order_usdt == Decimal("1000")
     assert lim.max_order_qty == Decimal("0.01")
@@ -233,8 +233,8 @@ def test_from_env_defaults_the_undeclared_limits_to_the_stricter_value():
 def test_from_env_accepts_the_alternate_uid_name():
     env = dict(ENV)
     env.pop("BYBIT_EXPECTED_DEMO_UID")
-    env["EXPECTED_DEMO_UID"] = "557736168"
-    assert Limits.from_env(env).expected_uid == "557736168"
+    env["EXPECTED_DEMO_UID"] = "...6168"
+    assert Limits.from_env(env).expected_uid == "...6168"
 
 
 def test_from_env_refuses_without_a_uid_pin():
@@ -268,8 +268,8 @@ def test_from_env_honours_an_explicit_risk_fraction():
 
 def test_from_env_strips_quotes():
     env = dict(ENV)
-    env["BYBIT_EXPECTED_DEMO_UID"] = '"557736168"'
-    assert Limits.from_env(env).expected_uid == "557736168"
+    env["BYBIT_EXPECTED_DEMO_UID"] = '"...6168"'
+    assert Limits.from_env(env).expected_uid == "...6168"
 
 
 # -- the property the plan asks for: one definition, no bypass -------------

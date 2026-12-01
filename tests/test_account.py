@@ -20,7 +20,7 @@ from bybit_ai_exec.account import (
 )
 
 ENV = {
-    "BYBIT_EXPECTED_DEMO_UID": "557736168",
+    "BYBIT_EXPECTED_DEMO_UID": "...6168",
     "ALLOWED_SYMBOLS": "BTCUSDT,ETHUSDT,SOLUSDT",
     "MAX_ORDER_USDT": "500",
     "MAX_ORDER_QTY_BTC": "0.001",
@@ -32,7 +32,7 @@ ENV = {
 
 def limits(**overrides):
     base = dict(
-        expected_uid="557736168",
+        expected_uid="...6168",
         allowed_symbols=("BTCUSDT", "ETHUSDT", "SOLUSDT"),
         max_order_usdt=Decimal("500"),
         max_order_qty=Decimal("0.001"),
@@ -48,7 +48,7 @@ def limits(**overrides):
 
 def test_from_env_reads_every_limit():
     parsed = AccountLimits.from_env(ENV)
-    assert parsed.expected_uid == "557736168"
+    assert parsed.expected_uid == "...6168"
     assert parsed.allowed_symbols == ("BTCUSDT", "ETHUSDT", "SOLUSDT")
     assert parsed.max_order_usdt == Decimal("500")
     assert parsed.max_order_qty == Decimal("0.001")
@@ -60,8 +60,8 @@ def test_from_env_reads_every_limit():
 def test_from_env_accepts_the_alternate_uid_name():
     env = dict(ENV)
     env.pop("BYBIT_EXPECTED_DEMO_UID")
-    env["EXPECTED_DEMO_UID"] = "557736168"
-    assert AccountLimits.from_env(env).expected_uid == "557736168"
+    env["EXPECTED_DEMO_UID"] = "...6168"
+    assert AccountLimits.from_env(env).expected_uid == "...6168"
 
 
 def test_from_env_refuses_without_a_uid_pin():
@@ -105,8 +105,8 @@ def test_an_explicit_position_cap_wins_over_the_default():
 
 def test_from_env_strips_quotes():
     env = dict(ENV)
-    env["BYBIT_EXPECTED_DEMO_UID"] = '"557736168"'
-    assert AccountLimits.from_env(env).expected_uid == "557736168"
+    env["BYBIT_EXPECTED_DEMO_UID"] = '"...6168"'
+    assert AccountLimits.from_env(env).expected_uid == "...6168"
 
 
 # -- AccountLimits validation --------------------------------------------
@@ -140,7 +140,7 @@ def test_limits_normalise_symbols_to_upper_case():
 
 
 def test_verify_account_accepts_the_pinned_uid():
-    assert verify_account(limits(), actual_uid="557736168")
+    assert verify_account(limits(), actual_uid="...6168")
 
 
 def test_verify_account_rejects_a_different_uid():

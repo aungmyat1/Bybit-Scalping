@@ -280,7 +280,7 @@ def test_a_failing_position_reader_halts_the_session(tmp_path):
         bars_path=BARS_PATH, db_path=str(tmp_path / "t.db"),
         account=AccountState(equity=Decimal("10000")),
         risk_frac=Decimal("0.005"), cycles=1, now=lambda: start,
-        interval_minutes=15, limits=_limits(), actual_uid="557736168",
+        interval_minutes=15, limits=_limits(), actual_uid="...6168",
         position_reader=broken)
     assert report.fault_count >= 1
     assert not report.qualified
@@ -296,7 +296,7 @@ def test_a_live_position_reader_at_the_cap_halts(tmp_path):
         account=AccountState(equity=Decimal("10000")),
         risk_frac=Decimal("0.005"), cycles=1, now=lambda: start,
         interval_minutes=15, limits=_limits(max_open_positions=1),
-        actual_uid="557736168",
+        actual_uid="...6168",
         position_reader=make_position_reader(client))
     assert report.fault_count == 0
     assert report.decisions >= 1
@@ -325,7 +325,7 @@ def test_a_halted_session_records_a_blocked_decision(tmp_path):
         account=AccountState(equity=Decimal("10000"),
                              open_positions=(_exposure("BTCUSDT", "0.005"),)),
         risk_frac=Decimal("0.005"), cycles=1, now=lambda: start,
-        interval_minutes=15, limits=limits, actual_uid="557736168")
+        interval_minutes=15, limits=limits, actual_uid="...6168")
     assert report.decisions >= 1
     assert report.fault_count == 0
 
@@ -335,7 +335,7 @@ def test_a_halted_session_records_a_blocked_decision(tmp_path):
 
 def _limits(**overrides):
     base = dict(
-        expected_uid="557736168",
+        expected_uid="...6168",
         allowed_symbols=("BTCUSDT", "ETHUSDT", "SOLUSDT"),
         max_order_usdt=Decimal("500"),
         max_order_qty=Decimal("0.001"),
@@ -430,7 +430,7 @@ def _full_limits(**overrides):
         max_trades=10, max_leverage=Decimal("10"), loss_halt_hours=24,
         min_stop_frac=Decimal("0.006"), max_cost_r=Decimal("0.15"),
         max_order_usdt=Decimal("1000"), max_order_qty=Decimal("0.01"),
-        expected_uid="557736168", allowed_symbols=("BTCUSDT",))
+        expected_uid="...6168", allowed_symbols=("BTCUSDT",))
     base.update(overrides)
     return Limits(**base)
 

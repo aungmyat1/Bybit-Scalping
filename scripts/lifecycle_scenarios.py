@@ -179,7 +179,7 @@ def scenario_wrong_uid():
         max_order_usdt=Decimal("1000"), max_order_qty=Decimal("0.01"),
         max_open_positions=1, max_daily_loss_usdt=Decimal("30"))
     try:
-        verify_account(limits, actual_uid="557736168")
+        verify_account(limits, actual_uid="...6168")
     except AccountError as exc:
         return record("wrong_uid", "PASS",
                       f"refused: {exc}")

@@ -42,20 +42,20 @@ def limits(**overrides):
         max_leverage=Decimal("10"), loss_halt_hours=24,
         min_stop_frac=Decimal("0.006"), max_cost_r=Decimal("0.15"),
         max_order_usdt=Decimal("1000"), max_order_qty=Decimal("0.01"),
-        expected_uid="557736168", allowed_symbols=("BTCUSDT",), dry_run=True)
+        expected_uid="...6168", allowed_symbols=("BTCUSDT",), dry_run=True)
     base.update(overrides)
     return Limits(**base)
 
 
 def environment(name="demo"):
     return Environment(name=name, base_url="https://api-demo.bybit.com",
-                       auth_kind="hmac", expected_uid="557736168",
+                       auth_kind="hmac", expected_uid="...6168",
                        api_key_tail="abcd")
 
 
 def checks(**overrides):
     base = dict(environment=environment(), limits=limits(),
-                actual_uid="557736168", symbol="BTCUSDT",
+                actual_uid="...6168", symbol="BTCUSDT",
                 price=Decimal("108927"), qty=Decimal("0.001"), leverage=1,
                 open_count=0, equity=Decimal("984.39"), trades=())
     base.update(overrides)

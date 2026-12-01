@@ -25,7 +25,7 @@ CREATED = datetime(2026, 12, 1, 7, 0, tzinfo=timezone.utc)
 
 def limits(**overrides):
     base = dict(
-        expected_uid="557736168", allowed_symbols=("BTCUSDT",),
+        expected_uid="...6168", allowed_symbols=("BTCUSDT",),
         max_order_usdt=Decimal("1000"), max_order_qty=Decimal("0.01"),
         max_open_positions=3, max_daily_loss_usdt=Decimal("30"))
     base.update(overrides)
@@ -43,7 +43,7 @@ def full_limits(**overrides):
         max_leverage=Decimal("10"), loss_halt_hours=24,
         min_stop_frac=Decimal("0.006"), max_cost_r=Decimal("0.15"),
         max_order_usdt=Decimal("1000"), max_order_qty=Decimal("0.01"),
-        expected_uid="557736168", allowed_symbols=("BTCUSDT",), dry_run=True)
+        expected_uid="...6168", allowed_symbols=("BTCUSDT",), dry_run=True)
     base.update(overrides)
     return Limits(**base)
 
@@ -51,14 +51,14 @@ def full_limits(**overrides):
 def demo_environment():
     from bybit_ai_exec.environment import Environment
     return Environment(name="demo", base_url="https://api-demo.bybit.com",
-                       auth_kind="hmac", expected_uid="557736168",
+                       auth_kind="hmac", expected_uid="...6168",
                        api_key_tail="abcd")
 
 
 def path_inputs(**overrides):
     """The shared order-path inputs every submit call now requires."""
     base = dict(environment=demo_environment(), limits=full_limits(),
-                actual_uid="557736168", open_count=0,
+                actual_uid="...6168", open_count=0,
                 equity=Decimal("984.39"))
     base.update(overrides)
     return base
@@ -292,3 +292,66 @@ def test_submit_refuses_when_a_staged_check_fails():
             final_risk_checks=(lambda p: True, lambda p: True, lambda p: True),
             **path_inputs(),
             validator=lambda p: True, dry_run=False)
+
+
+# -- the demo lock at the submit boundary --------------------------------
+
+
+def test_submit_refuses_a_mainnet_environment():
+    """The demo lock must hold at the last gate, not only at the first.
+
+    `orderpath` refuses a mainnet environment, and `submit` requires the
+    order-path checks, so this asserts the composition rather than the
+    component: a caller that reaches submit with a mainnet environment is
+    refused before the CONFIRM gate is even read.
+    """
+    from bybit_ai_exec.environment import Environment
+    from bybit_ai_exec.submit import SubmitError
+
+    plan, shown = plan_and_review(dry_run=False)
+    mainnet = Environment(name="mainnet", base_url="https://api.bybit.com",
+                          auth_kind="hmac", expected_uid="...6168",
+                          api_key_tail="abcd")
+    with pytest.raises(SubmitError, match="requires the demo environment"):
+        submit(
+            plan=plan, review_result=shown, confirmation="CONFIRM",
+            client=None, journal=None,
+            session_check=lambda p: True, bias_check=lambda p: True,
+            setup_check=lambda p: True, risk_check=lambda p: True,
+            final_risk_checks=(), validator=lambda p: True,
+            dry_run=False,
+            **path_inputs(environment=mainnet),
+        )
+
+
+def test_submit_refuses_a_wrong_uid_before_the_confirm_gate():
+    """A wrong account is refused even with the correct confirmation word."""
+    from bybit_ai_exec.submit import SubmitError
+
+    plan, shown = plan_and_review(dry_run=False)
+    with pytest.raises(SubmitError, match="account mismatch"):
+        submit(
+            plan=plan, review_result=shown, confirmation="CONFIRM",
+            client=None, journal=None,
+            session_check=lambda p: True, bias_check=lambda p: True,
+            setup_check=lambda p: True, risk_check=lambda p: True,
+            final_risk_checks=(), validator=lambda p: True,
+            dry_run=False,
+            **path_inputs(actual_uid="999999999"),
+        )
+
+
+def test_submit_refuses_a_symbol_outside_the_allowlist():
+    from bybit_ai_exec.submit import SubmitError
+
+    plan, shown = plan_and_review(dry_run=False)
+    with pytest.raises(SubmitError, match="not in ALLOWED_SYMBOLS"):
+        submit(
+            plan=plan, review_result=shown, confirmation="CONFIRM",
+            client=None, journal=None,
+            session_check=lambda p: True, bias_check=lambda p: True,
+            setup_check=lambda p: True, risk_check=lambda p: True,
+            final_risk_checks=(), validator=lambda p: True,
+            dry_run=False,
+            **path_inputs(limits=full_limits(allowed_symbols=("ETHUSDT",))),
+        )

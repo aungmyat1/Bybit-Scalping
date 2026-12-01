@@ -26,7 +26,7 @@ CREATED = datetime(2026, 12, 1, 7, 0, tzinfo=timezone.utc)
 
 def limits(**overrides):
     base = dict(
-        expected_uid="557736168",
+        expected_uid="...6168",
         allowed_symbols=("BTCUSDT",),
         max_order_usdt=Decimal("1000"),
         max_order_qty=Decimal("0.01"),
