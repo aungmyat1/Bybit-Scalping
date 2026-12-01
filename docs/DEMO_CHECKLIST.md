@@ -14,7 +14,7 @@ unit test could have caught.
 | 4 | `session --cycles 20` | PASS | 20 decisions, 0 faults, qualified, 0 tickets |
 | 5 | `reconcile` | PASS | clean: 0 positions match, no drift |
 
-Account: demo UID `557736168`, `readOnly=0`, permissions
+Account: demo UID `...6168`, `readOnly=0`, permissions
 `ContractTrade: [Order, Position]`, `Spot: [SpotTrade]`. No open positions and
 no open orders at the time of the run, which is why reconcile is trivially
 clean - it is a real check of the wiring, not yet a check of drift handling

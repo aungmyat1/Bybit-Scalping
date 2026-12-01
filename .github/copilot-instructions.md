@@ -67,6 +67,22 @@ A source that changes no decision is not a finding. Never copy GPL code — read
 | Kill switch sentinel file | `submit.py` |
 | No secrets in code, logs, or commits | everywhere |
 | `.env`, `*.db`, `*.jsonl` stay gitignored | `.gitignore` |
+| Account identifiers masked to the last 4 | `environment.py` banner |
+
+### Never read `.env` into a transcript
+
+Do not run `Get-Content .env`, `cat .env`, or any equivalent. A redaction filter
+that names two variables protects two variables; the file may hold others, and
+the output is already in the transcript by the time a filter runs.
+
+To inspect configuration, read it through the code that parses it:
+
+```
+.\.venv\Scripts\python.exe -c "import sys; sys.path.insert(0,'src'); from bybit_ai_exec.environment import load_dotenv; from bybit_ai_exec.limits import Limits; load_dotenv(); l=Limits.from_env(); print(l.sha256()); [print(r) for r in l.describe()]"
+```
+
+That prints the limits and their origin, never a credential. `Limits.describe()`
+is the supported way to see what is configured.
 
 `limits.py` is the only place a limit is defined. `account.py`, `guard.py`,
 `sizing.py` and the CLI read from a `Limits` instance; none of them declares a

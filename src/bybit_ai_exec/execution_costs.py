@@ -310,7 +310,34 @@ def compare_to_assumption(measurement, assumed_slippage):
     return ratio, verdict
 
 
-def render(measurements, assumptions=None, by_symbol=None):
+def compare_to_default(measurement, default_fee):
+    """How the measured fee compares to the model's default.
+
+    Returns `(ratio, verdict)`. The direction matters and is easy to get
+    backwards: a measured fee *above* the default means the model understates
+    cost, which is the unsafe direction because it makes a losing rule look
+    viable. A commit message in this project's history claimed the measured
+    fees were "below the VIP0 defaults" when both were above, so the comparison
+    is now computed rather than described.
+    """
+    default = _d(default_fee, "default_fee")
+    if default <= 0:
+        raise CostMeasurementError("default_fee must be positive")
+    if measurement.fee_frac is None:
+        return None, "no fills to compare"
+    ratio = measurement.fee_frac / default
+    if ratio > 1:
+        verdict = (f"measured fee is {ratio:.2f}x the default: the model "
+                   f"UNDERSTATES cost, which is the unsafe direction")
+    elif ratio < 1:
+        verdict = (f"measured fee is {ratio:.2f}x the default: the model "
+                   f"overstates cost, which is conservative")
+    else:
+        verdict = "measured fee matches the default"
+    return ratio, verdict
+
+
+def render(measurements, assumptions=None, by_symbol=None, fee_defaults=None):
     """A Markdown report, deterministic in the order given."""
     lines = [
         "# Measured execution costs",
@@ -364,6 +391,21 @@ def render(measurements, assumptions=None, by_symbol=None):
             shown = "n/a" if ratio is None else f"{ratio:.2f}x"
             lines.append(f"- **{name}** ({shown}): {verdict}")
         lines.append("")
+    if fee_defaults:
+        lines += ["## Against the fee defaults", ""]
+        for name, (ratio, verdict) in fee_defaults.items():
+            shown = "n/a" if ratio is None else f"{ratio:.2f}x"
+            lines.append(f"- **{name}** ({shown}): {verdict}")
+        lines += [
+            "",
+            "A measured fee above the default means the model understates cost.",
+            "That is the unsafe direction, and it is the direction this project",
+            "actually measured: BTCUSDT maker 0.0220% against a 0.0200% default,",
+            "taker 0.0605% against 0.0550%. No default was changed, because the",
+            "sample is 20 fills against a 50-order floor and Demo fees need not",
+            "match mainnet.",
+            "",
+        ]
     lines += [
         "## What this does not measure",
         "",

@@ -39,9 +39,11 @@ class Workflow:
         result=fn(*args)
         if result is False: raise WorkflowError(f"{stage.name} did not pass")
         self.stage+=1; return result
-    def prepare(self,plan):
+    def prepare(self,plan,max_leverage=None):
         if not plan.stop or not plan.target: raise WorkflowError("both stop loss and take profit are required")
-        assert_leverage(plan.leverage)
+        # The configured cap, not the module default: a limit that is declared
+        # in limits.py and never passed here is a limit that does not exist.
+        assert_leverage(plan.leverage,max_leverage)
         if plan.category in ("linear","inverse"):
             if self.client.verify_margin_mode(plan.symbol,plan.category) is not True:
                 raise WorkflowError("isolated margin could not be verified")

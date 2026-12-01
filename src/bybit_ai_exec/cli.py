@@ -126,13 +126,21 @@ def _cmd_session(args):
         return 2
 
     limits = None
+    full_limits = None
     actual_uid = None
     position_reader = None
     equity = Decimal(args.equity) if args.equity else None
     if not args.no_limits:
         try:
-            limits = AccountLimits.from_env()
-        except AccountError as exc:
+            # The full Limits object is the source of truth; AccountLimits is
+            # the subset the account guards act on. Both are needed: the guard
+            # enforces the streak and trade caps that AccountLimits does not
+            # carry, and a limit that is declared but never passed to a check
+            # is a limit that does not exist.
+            from .limits import Limits
+            full_limits = Limits.from_env()
+            limits = AccountLimits.from_limits(full_limits)
+        except (AccountError, Exception) as exc:
             print(f"limits error: {exc}", file=sys.stderr)
             return 2
         try:
@@ -179,7 +187,7 @@ def _cmd_session(args):
             risk_frac=Decimal(args.risk_frac), cycles=args.cycles,
             interval_minutes=args.interval_minutes, limits=limits,
             actual_uid=actual_uid, position_reader=position_reader,
-            now=clock)
+            full_limits=full_limits, now=clock)
     except OperateError as exc:
         print(f"cannot start session: {exc}", file=sys.stderr)
         return 2
@@ -193,6 +201,7 @@ def _cmd_session(args):
         "account_uid": actual_uid,
         "equity": str(equity),
         "limits_enforced": limits is not None,
+        "limits_sha256": full_limits.sha256() if full_limits else None,
     }, indent=2))
     return 0 if report.qualified else 1
 

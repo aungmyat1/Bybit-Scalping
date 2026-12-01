@@ -41,6 +41,10 @@ def assert_leverage(leverage, max_leverage=None):
     lives here because leverage is margin arithmetic, and because keeping a
     second risk module whose other constants disagreed with the live system was
     how a limit gets changed in the wrong file.
+
+    `max_leverage` defaults to the declared limit. A caller that has a `Limits`
+    object must pass `limits.max_leverage`, otherwise the configured value is
+    declared and never read - which is the defect this project already had once.
     """
     from .limits import DEFAULT_MAX_LEVERAGE
 

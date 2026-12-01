@@ -18,7 +18,7 @@ Set `BYBIT_API_KEY` plus exactly one signing credential ? `BYBIT_API_SECRET` for
 `BYBIT_ENV` decides the endpoint, and **unset means demo**. Every command prints the resolved target before doing anything:
 
 ```
-env=demo endpoint=https://api-demo.bybit.com auth=hmac uid=557736168 key=...nkXm
+env=demo endpoint=https://api-demo.bybit.com auth=hmac uid=...6168 key=...nkXm
 ```
 
 | `BYBIT_ENV` | Endpoint | Note |

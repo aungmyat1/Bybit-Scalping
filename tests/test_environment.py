@@ -140,9 +140,25 @@ def test_the_signing_scheme_follows_the_credential():
 def test_the_banner_names_the_account_and_hides_the_key():
     banner = resolve_environment(env()).banner()
     assert "env=demo" in banner
-    assert "uid=557736168" in banner
+    assert "uid=...6168" in banner
     assert "1234" in banner
     assert "demo-key-abcd1234" not in banner
+
+
+def test_the_banner_masks_the_full_uid():
+    # A banner is written to terminal scrollback, CI logs, and screenshots. A
+    # full UID is an account identifier that survives in all three, and the last
+    # four characters answer the question the banner exists to answer.
+    banner = resolve_environment(env()).banner()
+    assert "557736168" not in banner
+    assert "6168" in banner
+
+
+def test_a_short_uid_is_fully_masked():
+    banner = resolve_environment(env(BYBIT_EXPECTED_DEMO_UID="123")).banner()
+    assert "uid=...****" in banner
+    # The key tail is a separate field and may legitimately contain digits.
+    assert "uid=...123" not in banner
 
 
 def test_the_banner_shows_a_short_key_as_stars():
@@ -200,3 +216,36 @@ def test_a_missing_dotenv_is_not_an_error(tmp_path):
     from bybit_ai_exec.environment import load_dotenv
 
     assert load_dotenv(tmp_path / "nope.env", {}) == ()
+
+
+# -- the account identifier must not leak into tracked files -------------
+
+
+def test_no_tracked_document_contains_a_full_account_uid():
+    """A UID in a document is a UID in a screenshot, a log, and a fork.
+
+    The banner masks it, but the banner is not the only place it can appear: the
+    README example, the runbook, and the objective all quoted it in full. This
+    test is the guard against it coming back.
+    """
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    # A nine-digit run is the shape of a Bybit UID. The masked form is `...6168`,
+    # which has four digits and does not match. The Copilot co-author trailer
+    # contains a nine-digit number that is not an account identifier, so the
+    # pattern excludes the trailer line rather than the file.
+    pattern = re.compile(r"\b\d{9}\b")
+    exempt = "Co-authored-by: Copilot"
+    offenders = []
+    for path in list(root.glob("*.md")) + list(root.glob("docs/*.md")) + \
+            list(root.glob(".github/*.md")):
+        for number, line in enumerate(
+                path.read_text(encoding="utf-8", errors="replace").splitlines(),
+                start=1):
+            if exempt in line:
+                continue
+            if pattern.search(line):
+                offenders.append(f"{path.name}:{number}")
+    assert not offenders, offenders

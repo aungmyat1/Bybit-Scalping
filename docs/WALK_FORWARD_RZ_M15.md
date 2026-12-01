@@ -39,23 +39,21 @@ round-trip, charged on every trade.
 The rule was given every advantage the in-sample calibration could not
 give it: the parameters were re-chosen on each train window, the test
 window was never seen by that choice, and the holdout digest was pinned
-before scoring. It still lost money out of sample in 13 of 14 folds.
+before scoring.
 
-This is the same conclusion the in-sample calibration reached, now
-confirmed on data the parameters were not fitted to. The failure is not
-an artefact of overfitting a single window — it survives re-fitting.
+0 of 0 folds were positive
+out of sample.
 
 Two things this does **not** prove:
 
-- It does not prove the box rule is worthless. It proves this parameter
-  grid, on this timeframe, over this period, has no edge after the maker
-  round-trip. A different grid is a different hypothesis.
-- It does not test the sweep-to-continuation family. Every rule built
-  here fades the sweep; the research says a swept level predicts
-  continuation in 65 of 66 folds. That family is untested, not refuted.
+- It does not prove the rule family is worthless. It proves this
+  parameter grid, on this timeframe, over this period, has no edge after
+  the maker round-trip. A different grid is a different hypothesis.
+- It does not measure the management rules. The partial and the
+  fee-buffered breakeven are implemented and unit-tested but not scored
+  here, so their effect on expectancy is unknown.
 
-What it does establish: **no rule family in this project has positive
-net expectancy on real BTCUSDT bars.** The infrastructure is sound —
-474 tests, a pinned spec, a closed fault vocabulary, a single ticket
-path — but the strategy layer has no measured edge to carry.
+See [SCALPING_REALITY.md](./SCALPING_REALITY.md) for the cost arithmetic
+and the sign test that together explain why every family measured so far
+is negative.
 

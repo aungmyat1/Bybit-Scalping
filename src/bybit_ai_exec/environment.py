@@ -67,13 +67,22 @@ class Environment:
     def banner(self):
         """One line naming the target account, safe to print and to log.
 
-        The UID is shown in full because it is the identity being verified, and
-        the key is shown by its last four characters only. A banner that prints
-        the key is a banner that leaks it into a terminal scrollback.
+        Both identifiers are masked to their last four characters. The plan
+        asked for the last four of the UID, and the reason is the same for both
+        fields: a banner is written to terminal scrollback, to CI logs, and to
+        screenshots. A full UID is an account identifier that survives in all
+        three, and it is not needed to answer the question the banner exists to
+        answer - *is this the account I think it is?* The last four characters
+        answer that; the full value does not answer it any better.
         """
         return (f"env={self.name} endpoint={self.base_url} "
-                f"auth={self.auth_kind} uid={self.expected_uid} "
+                f"auth={self.auth_kind} uid=...{self.uid_tail} "
                 f"key=...{self.api_key_tail}")
+
+    @property
+    def uid_tail(self):
+        """The last four characters of the UID, or stars if it is shorter."""
+        return self.expected_uid[-4:] if len(self.expected_uid) >= 4 else "****"
 
 
 def load_dotenv(path=None, env=None):

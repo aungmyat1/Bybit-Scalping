@@ -294,32 +294,60 @@ def make_position_reader(client, *, category="linear", settle_coin="USDT",
     return _count
 
 
-def make_session_guard(limits, *, equity, risk_frac, trades=(), open_count=0):
+def make_session_guard(limits, *, equity, risk_frac, trades=(), open_count=0,
+                       now=None, full_limits=None):
     """Build the per-cycle halt check the runner calls before each scan.
 
-    Two of the declared caps are session-level rather than per-ticket, so they
-    cannot live in the exposure or size gates:
+    Every session-level cap is enforced here, and each one is read from the
+    `Limits` object rather than from a module constant. That matters: four of
+    these fields previously had no enforcing call site at all, so the README
+    documented a 3-loss halt and a 10-trade cap that nothing checked. A limit
+    that is documented but never checked is worse than a duplicate, because it
+    reads as protection.
 
-    - `MAX_DAILY_LOSS_USDT` is a running total across closed trades.
-    - `MAX_OPEN_POSITIONS` is a count of what the account already holds.
+    The caps, and why each lives here rather than in a per-ticket gate:
 
-    The daily loss cap is declared in USDT because that is the unit the owner
-    thinks in, and converted to R because that is the unit the risk model is
-    expressed in.
+    - `max_daily_loss_usdt` / `max_daily_loss_pct` - a running total across
+      closed trades, converted to R because R is the unit the risk model uses.
+    - `max_open_positions` - a count of what the account already holds.
+    - `max_consecutive_losses` - a streak across closed trades, with a
+      `loss_halt_hours` cooldown after it trips.
+    - `max_consecutive_violations` - a streak of rule violations.
+    - `max_trades` - a count of closed trades.
 
     `open_count` is a callable so the count can be re-read each cycle; a fixed
-    integer would freeze the position count at session start.
+    integer would freeze the position count at session start. `now` is a
+    callable for the same reason: the loss cooldown is a wall-clock comparison
+    and a frozen clock would make it permanent.
+
+    `full_limits` is the `limits.Limits` object. It is needed because
+    `AccountLimits` is only the subset the account guards act on and does not
+    carry the streak or trade caps. When it is absent the guard falls back to
+    the module defaults, which is what the account-only tests exercise; the
+    operational path always passes it.
     """
     if not isinstance(limits, AccountLimits):
         raise OperateError("limits must be an AccountLimits")
+    if full_limits is not None:
+        from .limits import Limits
+        if not isinstance(full_limits, Limits):
+            raise OperateError("full_limits must be a limits.Limits")
     try:
         eq = Decimal(str(equity))
     except Exception:
         raise OperateError("equity must be numeric") from None
     if eq <= 0:
         raise OperateError("equity must be positive")
-    loss_cap_r = daily_loss_limit_r(limits, equity=eq, risk_frac=risk_frac)
+    # The daily cap is the lower of the USDT cap and the percentage cap, and
+    # only `limits.Limits` carries both. Computing it from `AccountLimits`
+    # alone silently dropped the percentage, which is the half that binds on a
+    # small account.
+    if full_limits is not None:
+        loss_cap_r = full_limits.daily_loss_limit_r(eq)
+    else:
+        loss_cap_r = daily_loss_limit_r(limits, equity=eq, risk_frac=risk_frac)
     count_of = open_count if callable(open_count) else (lambda: open_count)
+    clock = now if callable(now) else (lambda: now)
 
     def _check():
         try:
@@ -334,7 +362,16 @@ def make_session_guard(limits, *, equity, risk_frac, trades=(), open_count=0):
                 halt_reason=HaltReason.MAX_POSITIONS,
                 halt_detail=(f"{current} open positions, cap is "
                              f"{limits.max_open_positions}"))
-        return guard_evaluate(trades, max_daily_loss_r=loss_cap_r)
+        if full_limits is None:
+            return guard_evaluate(trades, max_daily_loss_r=loss_cap_r)
+        return guard_evaluate(
+            trades,
+            max_daily_loss_r=loss_cap_r,
+            max_consecutive_violations=full_limits.max_consecutive_violations,
+            max_trades=full_limits.max_trades,
+            max_consecutive_losses=full_limits.max_consecutive_losses,
+            loss_halt_hours=full_limits.loss_halt_hours,
+            now=clock())
 
     return _check
 
@@ -343,7 +380,7 @@ def build_runner(*, spec_path, pinned_sha256, bars_path, db_path,
                  account, risk_frac, now=None, interval_minutes=15,
                  manifest_path=None, groups=None, alert_sink=None, decided_by="runner",
                  watch_window=None, limits=None, actual_uid=None,
-                 position_reader=None):
+                 position_reader=None, full_limits=None):
     """Wire a `Runner` to a CSV bar source and the SQLite stores.
 
     Every collaborator is constructed here so a missing one fails at build
@@ -421,7 +458,8 @@ def build_runner(*, spec_path, pinned_sha256, bars_path, db_path,
                                 risk_frac=risk_frac,
                                 open_count=(position_reader
                                             if position_reader is not None
-                                            else len(account.open_positions)))
+                                            else len(account.open_positions)),
+                                now=now, full_limits=full_limits)
              if limits is not None else None)
 
     sessions = SessionStore(db_path)
@@ -457,7 +495,8 @@ def watch_item_for(spec, *, start_utc, end_utc):
 def run_session(*, spec_path, pinned_sha256, bars_path, db_path, account,
                 risk_frac, cycles=1, now=None, interval_minutes=15,
                 groups=None, alert_sink=None, watch_window=None,
-                limits=None, actual_uid=None, position_reader=None):
+                limits=None, actual_uid=None, position_reader=None,
+                full_limits=None):
     """Run one complete session: open, scan `cycles` times, close.
 
     Returns the `RunnerReport`. The report's `qualified` flag is the R1
@@ -469,6 +508,7 @@ def run_session(*, spec_path, pinned_sha256, bars_path, db_path, account,
         bars_path=bars_path, db_path=db_path, account=account,
         risk_frac=risk_frac, now=now, interval_minutes=interval_minutes,
         groups=groups, alert_sink=alert_sink, limits=limits,
+        full_limits=full_limits,
         actual_uid=actual_uid, position_reader=position_reader)
 
     started = now()

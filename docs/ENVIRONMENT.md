@@ -30,7 +30,7 @@ row, so the table and the code cannot drift.
 Every command prints the resolved target before it does anything:
 
 ```
-env=demo endpoint=https://api-demo.bybit.com auth=hmac uid=557736168 key=...nkXm
+env=demo endpoint=https://api-demo.bybit.com auth=hmac uid=...6168 key=...nkXm
 ```
 
 The UID is shown in full because it is the identity being verified. The key is

@@ -323,3 +323,59 @@ def test_the_projection_refuses_a_non_limits_object():
 
     with pytest.raises(AccountError, match="limits.Limits"):
         AccountLimits.from_limits({"risk_frac": "0.005"})
+
+
+# -- every declared limit must have an enforcing call site -----------------
+
+
+def test_every_limit_field_is_read_somewhere_outside_this_module():
+    """A limit that is declared but never read is not a limit.
+
+    This is the defect the reviewer found: `MAX_CONSECUTIVE_LOSSES`,
+    `MAX_TRADES`, `MAX_CONSECUTIVE_VIOLATIONS` and `MAX_DAILY_LOSS_PCT` were all
+    declared here and none of them reached a check. The README documented a
+    3-loss halt that nothing enforced, which reads as protection and is not.
+
+    The test is a source scan because the failure mode is a *missing* call site,
+    which no unit test on the existing call sites can detect.
+    """
+    import re
+    from pathlib import Path
+
+    import bybit_ai_exec
+
+    package = Path(bybit_ai_exec.__file__).parent
+    fields = list(limits().canonical())
+    # Fields that are consumed by construction rather than by a check: the
+    # identity and symbol guards read them, and `dry_run` gates submission.
+    sources = [p for p in package.rglob("*.py") if p.name != "limits.py"]
+    text = "\n".join(p.read_text(encoding="utf-8", errors="replace")
+                     for p in sources)
+    # `max_daily_loss_pct` is read through `daily_loss_limit_r`, which calls
+    # `effective_daily_loss_usdt` to combine it with the USDT cap. That method
+    # is the only correct way to read it, so its name counts as the call site.
+    aliases = {"max_daily_loss_pct": "daily_loss_limit_r"}
+    missing = []
+    for field in fields:
+        pattern = aliases.get(field, field)
+        if not re.search(rf"\b{pattern}\b", text):
+            missing.append(field)
+    assert not missing, (
+        f"declared but never read outside limits.py: {missing}")
+
+
+def test_the_session_guard_receives_every_session_level_cap():
+    """The guard must be given the caps, not just the account subset.
+
+    `AccountLimits` carries the identity, symbol, size and position caps. The
+    streak and trade caps live only on `Limits`, so a guard built from
+    `AccountLimits` alone silently enforces nothing for them.
+    """
+    import inspect
+
+    from bybit_ai_exec.operate import make_session_guard
+
+    source = inspect.getsource(make_session_guard)
+    for field in ("max_consecutive_violations", "max_trades",
+                  "max_consecutive_losses", "loss_halt_hours"):
+        assert f"full_limits.{field}" in source, field

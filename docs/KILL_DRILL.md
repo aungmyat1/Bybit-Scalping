@@ -21,6 +21,17 @@ orphan.*
   failure a crash between the fill and the journal write produces, and
   it is the one that leaves an unmanaged position on the exchange.
 
+## This is a logic drill, not a process kill
+
+It discards a Python object and injects exchange positions. That proves the
+reconcile function classifies drift correctly. It does **not** prove the process
+can be killed at an arbitrary instant and recover, because a discarded object
+cannot interrupt a write and a real kill can.
+
+The real drill is [PROCESS_KILL_DRILL.md](./PROCESS_KILL_DRILL.md), which
+terminates a child interpreter with `TerminateProcess` / `SIGKILL` while it is
+writing and then reconciles from disk.
+
 ## What this does not prove
 
 It does not prove the process can be killed at an arbitrary instant and

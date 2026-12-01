@@ -23,6 +23,38 @@ describes no trade that ever happened.
 
 - **limit slippage** (0.00x): measured slippage is zero: every fill was at the intended price. The assumption is not wrong so much as untested by this sample - a limit order that fills has no slippage by construction, and the cost it hides is the fill that never happened
 
+## Against the fee defaults
+
+- **BTCUSDT maker** (1.10x): measured fee is 1.10x the default: the model UNDERSTATES cost, which is the unsafe direction
+- **BTCUSDT taker** (1.10x): measured fee is 1.10x the default: the model UNDERSTATES cost, which is the unsafe direction
+- **XAUUSDT taker** (0.08x): measured fee is 0.08x the default: the model overstates cost, which is conservative
+
+A measured fee above the default means the model understates cost.
+That is the unsafe direction, and it is the direction this project
+actually measured: BTCUSDT maker 0.0220% against a 0.0200% default,
+taker 0.0605% against 0.0550%. No default was changed, because the
+sample is 20 fills against a 50-order floor and Demo fees need not
+match mainnet.
+
+## Correction to the record
+
+An earlier commit message for this work said the measured fees were "below the
+VIP0 defaults". That was wrong, and wrong in the unsafe direction: it understated
+cost.
+
+| Path | Measured | Default | Ratio | Direction |
+|---|---:|---:|---:|---|
+| BTCUSDT maker | 0.0220% | 0.0200% | 1.10x | model **understates** cost |
+| BTCUSDT taker | 0.0605% | 0.0550% | 1.10x | model **understates** cost |
+
+Both measured fees are **above** the defaults. The comparison is now computed by
+`compare_to_default` rather than described in prose, so the direction cannot be
+misstated again.
+
+**No default was changed.** The sample is 20 fills against the plan's 50-order
+floor, and Demo fees need not match mainnet. Changing a default on this sample
+would be the same error in the opposite direction.
+
 ## What this does not measure
 
 - **Demo fills are not mainnet liquidity.** The plan says to use Demo

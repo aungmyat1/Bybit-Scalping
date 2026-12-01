@@ -1,14 +1,41 @@
-# Project Objective — Bybit AI Manual Scalping System
+# Project Objective - Bybit AI Manual Trading System
 
-Status: proposed 2026-11-30; revised 2026-11-30 to remove profit as the objective. Sits alongside [objectives-A-and-B.md](./objectives-A-and-B.md); it does not supersede the MT5 research lane.
+Status: proposed 2026-11-30; revised 2026-11-30 to remove profit as the
+objective; revised 2026-12-01 to record that the scalping method was tested and
+retired (defect D4).
 
 ## 1. Mission
 
-Build a **reliable AI-assisted manual scalping system** on Bybit. The AI scans, analyses, and proposes; the owner decides and confirms every trade.
+Build a **reliable AI-assisted manual trading system** on Bybit. The AI scans,
+analyses, and proposes; the owner decides and confirms every trade.
 
-The system's job is to make the owner's scalping decisions **faster, better documented, and safer** — not to trade on its own, and not to promise profit.
+The system's job is to make the owner's trading decisions **faster, better
+documented, and safer** - not to trade on its own, and not to promise profit.
 
-Success is measured in decision quality and operational reliability. Profit is an outcome the owner may or may not achieve; it is recorded, never promised.
+Success is measured in decision quality and operational reliability. Profit is an
+outcome the owner may or may not achieve; it is recorded, never promised.
+
+### 1a. On the word "scalping"
+
+The objective originally said *scalping*. That method has now been tested and
+retired, so the objective no longer names it. The evidence:
+
+- A pre-registered test (`specs/scalping-feasibility-v1.json`) measured the
+  opening-range fade family on **BTCUSDT only**, over about 13 months of falling
+  price, on M15, H1 and H4. Net expectancy was negative on all three.
+- At M15 and H1 the venue cost alone exceeds the risk: 0.552R and 0.263R at the
+  median stop, against a 0.15R cap.
+- At H4 the cost is not binding (0.120R, 65.6% of setups clear the floor) and the
+  rule still loses 0.533R. That separates the two failures: cost binds at the
+  short timeframes, and the absence of a gross edge binds everywhere.
+
+**The claim is narrow and must be stated narrowly.** It is not "scalping is
+impossible". It is: *this rule family, on this symbol, over this period, at this
+fee tier, at these stop sizes, has no edge.* A different family, a different
+symbol, a different fee tier, or order-flow data are all untested.
+
+See [SCALPING_CLOSURE.md](./SCALPING_CLOSURE.md) and
+[SCALPING_REALITY.md](./SCALPING_REALITY.md).
 
 ## 2. What the system is and is not
 
@@ -68,7 +95,7 @@ and `.env`.
 | Open positions | 3 | `account.py` `MAX_OPEN_POSITIONS` | ✅ |
 | Order notional | 1000 USDT | `account.py` `MAX_ORDER_USDT` | ✅ |
 | Order quantity | 0.01 BTC | `account.py` `MAX_ORDER_QTY_BTC` | ✅ |
-| Account identity | UID 557736168 | `account.py` `verify_account` | ✅ |
+| Account identity | UID ...6168 | `account.py` `verify_account` | ✅ |
 | Symbol allowlist | BTCUSDT, ETHUSDT, SOLUSDT | `account.py` `check_symbol` | ✅ |
 | Consecutive violations | 2 → halt | `guard.py` | ✅ |
 | Trades per session | 10 → halt | `guard.py` | ✅ |

@@ -19,6 +19,7 @@ Pure functions only. No clock, no network, no I/O.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from enum import Enum
 
@@ -26,6 +27,8 @@ from enum import Enum
 DEFAULT_MAX_DAILY_LOSS_R = Decimal("3")
 DEFAULT_MAX_CONSECUTIVE_VIOLATIONS = 2
 DEFAULT_MAX_TRADES = 10
+DEFAULT_MAX_CONSECUTIVE_LOSSES = 3
+DEFAULT_LOSS_HALT_HOURS = 24
 
 
 class GuardError(ValueError):
@@ -40,6 +43,7 @@ class HaltReason(str, Enum):
     CONSECUTIVE_VIOLATIONS = "consecutive_violations"
     MAX_TRADES = "max_trades"
     MAX_POSITIONS = "max_positions"
+    CONSECUTIVE_LOSSES = "consecutive_losses"
     MANUAL = "manual"
 
 
@@ -50,6 +54,9 @@ class TradeOutcome:
     r_multiple: Decimal
     rule_violation: bool = False
     note: str = ""
+    # When the trade closed. Required for the consecutive-loss cooldown, which
+    # is a wall-clock comparison; a trade with no timestamp cannot start one.
+    closed_utc: datetime | None = None
 
     def __post_init__(self):
         try:
@@ -59,6 +66,13 @@ class TradeOutcome:
         if not value.is_finite():
             raise GuardError("r_multiple: must be finite")
         object.__setattr__(self, "r_multiple", value)
+        if self.closed_utc is not None:
+            if not isinstance(self.closed_utc, datetime):
+                raise GuardError("closed_utc must be a datetime")
+            if self.closed_utc.tzinfo is None:
+                raise GuardError("closed_utc must be timezone-aware")
+            object.__setattr__(self, "closed_utc",
+                               self.closed_utc.astimezone(timezone.utc))
 
 
 @dataclass(frozen=True)
@@ -97,19 +111,42 @@ class GuardState:
         return count
 
     @property
+    def consecutive_losses(self):
+        """Losses at the end of the sequence, not the total.
+
+        A loss is a negative R. A win or a scratch resets the streak, which is
+        what "consecutive" means and what the 24-hour cooldown is for: it is a
+        circuit breaker on a losing run, not a lifetime counter.
+        """
+        count = 0
+        for trade in reversed(self.trades):
+            if trade.r_multiple >= 0:
+                break
+            count += 1
+        return count
+
+    @property
     def can_trade(self):
         return not self.halted
 
 
 def evaluate(trades, *, max_daily_loss_r=DEFAULT_MAX_DAILY_LOSS_R,
              max_consecutive_violations=DEFAULT_MAX_CONSECUTIVE_VIOLATIONS,
-             max_trades=DEFAULT_MAX_TRADES, manual_halt=False,
-             manual_reason=""):
+             max_trades=DEFAULT_MAX_TRADES,
+             max_consecutive_losses=DEFAULT_MAX_CONSECUTIVE_LOSSES,
+             loss_halt_hours=DEFAULT_LOSS_HALT_HOURS,
+             manual_halt=False, manual_reason="", now=None):
     """Decide whether the session may continue, and why not if it may not.
 
     Checks run in order of severity: a manual halt outranks everything, then the
-    loss cap, then violations, then the trade count. The first reason found is
-    the one reported, so the record names the binding constraint.
+    loss cap, then the consecutive-loss breaker, then violations, then the trade
+    count. The first reason found is the one reported, so the record names the
+    binding constraint.
+
+    The consecutive-loss breaker is the one the README documented and nothing
+    checked. It trips at `max_consecutive_losses` and then holds for
+    `loss_halt_hours`, measured from the last loss. A breaker with no cooldown
+    would halt forever; a breaker with no clock would never release.
     """
     trades = tuple(trades)
     for trade in trades:
@@ -118,12 +155,18 @@ def evaluate(trades, *, max_daily_loss_r=DEFAULT_MAX_DAILY_LOSS_R,
     loss_cap = _d(max_daily_loss_r, "max_daily_loss_r")
     violation_cap = _d(max_consecutive_violations, "max_consecutive_violations")
     trade_cap = _d(max_trades, "max_trades")
+    loss_streak_cap = _d(max_consecutive_losses, "max_consecutive_losses")
+    cooldown = _d(loss_halt_hours, "loss_halt_hours")
     if loss_cap <= 0:
         raise GuardError("max_daily_loss_r must be positive")
     if violation_cap < 1:
         raise GuardError("max_consecutive_violations must be at least 1")
     if trade_cap < 1:
         raise GuardError("max_trades must be at least 1")
+    if loss_streak_cap < 1:
+        raise GuardError("max_consecutive_losses must be at least 1")
+    if cooldown < 0:
+        raise GuardError("loss_halt_hours must not be negative")
 
     state = GuardState(trades=trades)
 
@@ -135,6 +178,29 @@ def evaluate(trades, *, max_daily_loss_r=DEFAULT_MAX_DAILY_LOSS_R,
     if total <= -loss_cap:
         return GuardState(trades, True, HaltReason.DAILY_LOSS_CAP,
                           f"total {total:.2f}R has reached the -{loss_cap}R cap")
+
+    streak = state.consecutive_losses
+    if streak >= loss_streak_cap:
+        # The cooldown is measured from the last loss, which is the last trade
+        # in the sequence by definition of a streak.
+        last = trades[-1].closed_utc if trades else None
+        if last is None or now is None:
+            # No clock and no timestamp: fail closed. A breaker that cannot
+            # decide whether it has expired must not release.
+            return GuardState(
+                trades, True, HaltReason.CONSECUTIVE_LOSSES,
+                f"{streak} consecutive losses (cap {loss_streak_cap}); "
+                f"cooldown of {cooldown}h cannot be evaluated without a clock")
+        if (not isinstance(now, datetime) or now.tzinfo is None
+                or now.utcoffset() is None):
+            raise GuardError("now must be a timezone-aware datetime")
+        now = now.astimezone(timezone.utc)
+        elapsed = (now - last).total_seconds() / 3600
+        if elapsed < float(cooldown):
+            return GuardState(
+                trades, True, HaltReason.CONSECUTIVE_LOSSES,
+                f"{streak} consecutive losses (cap {loss_streak_cap}); "
+                f"{elapsed:.1f}h of the {cooldown}h cooldown elapsed")
 
     consecutive = state.consecutive_violations
     if consecutive >= violation_cap:

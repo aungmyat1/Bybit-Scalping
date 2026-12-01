@@ -19,6 +19,7 @@ from bybit_ai_exec.operate import (
     watch_item_for,
 )
 from bybit_ai_exec.account import AccountLimits
+from bybit_ai_exec.guard import HaltReason, TradeOutcome
 from bybit_ai_exec.spec import load as load_spec
 
 SPEC_PATH = "specs/orf-btcusdt-m15-v1.json"
@@ -345,9 +346,10 @@ def _limits(**overrides):
     return AccountLimits(**base)
 
 
-def _trade(r_multiple):
+def _trade(r_multiple, violation=False):
     from bybit_ai_exec.guard import TradeOutcome
-    return TradeOutcome(r_multiple=Decimal(r_multiple))
+    return TradeOutcome(r_multiple=Decimal(r_multiple),
+                        rule_violation=violation)
 
 
 # -- helpers --------------------------------------------------------------
@@ -413,3 +415,111 @@ def test_run_session_advances_an_injected_clock_between_cycles(monkeypatch):
         watch_window=(start, start + timedelta(hours=1)))
     assert report == "closed"
     assert seen == [start, start + tick, start + tick * 2]
+
+
+# -- every declared limit has an enforcing call site -----------------------
+
+
+def _full_limits(**overrides):
+    from bybit_ai_exec.limits import Limits
+
+    base = dict(
+        risk_frac=Decimal("0.005"), max_open_positions=3,
+        max_daily_loss_usdt=Decimal("30"), max_daily_loss_pct=Decimal("0.03"),
+        max_consecutive_losses=3, max_consecutive_violations=2,
+        max_trades=10, max_leverage=Decimal("10"), loss_halt_hours=24,
+        min_stop_frac=Decimal("0.006"), max_cost_r=Decimal("0.15"),
+        max_order_usdt=Decimal("1000"), max_order_qty=Decimal("0.01"),
+        expected_uid="557736168", allowed_symbols=("BTCUSDT",))
+    base.update(overrides)
+    return Limits(**base)
+
+
+def test_the_trade_cap_is_enforced_from_the_limits_object():
+    # MAX_TRADES was declared and never passed to a check. A limit that is
+    # documented but never checked reads as protection and is not.
+    guard = make_session_guard(_limits(), equity=Decimal("1000"),
+                               risk_frac=Decimal("0.005"),
+                               trades=[_trade(0.1)] * 10,
+                               full_limits=_full_limits(max_trades=10))
+    state = guard()
+    assert state.halted
+    assert state.halt_reason is HaltReason.MAX_TRADES
+
+
+def test_the_violation_cap_is_enforced_from_the_limits_object():
+    guard = make_session_guard(
+        _limits(), equity=Decimal("1000"), risk_frac=Decimal("0.005"),
+        trades=[_trade(0.1, True), _trade(0.1, True)],
+        full_limits=_full_limits(max_consecutive_violations=2))
+    state = guard()
+    assert state.halted
+    assert state.halt_reason is HaltReason.CONSECUTIVE_VIOLATIONS
+
+
+def test_the_consecutive_loss_breaker_is_enforced():
+    # The README documented a 3-loss, 24-hour halt and nothing checked it.
+    from datetime import datetime, timezone
+
+    closed = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    trades = [TradeOutcome(Decimal("-1"), closed_utc=closed) for _ in range(3)]
+    guard = make_session_guard(
+        _limits(), equity=Decimal("1000"), risk_frac=Decimal("0.005"),
+        trades=trades, full_limits=_full_limits(max_consecutive_losses=3),
+        now=lambda: closed)
+    state = guard()
+    assert state.halted
+    assert state.halt_reason is HaltReason.CONSECUTIVE_LOSSES
+
+
+def test_the_loss_breaker_releases_after_the_cooldown():
+    from datetime import datetime, timedelta, timezone
+
+    closed = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    trades = [TradeOutcome(Decimal("-1"), closed_utc=closed) for _ in range(3)]
+    guard = make_session_guard(
+        _limits(), equity=Decimal("1000"), risk_frac=Decimal("0.005"),
+        trades=trades, full_limits=_full_limits(max_consecutive_losses=3,
+                                                loss_halt_hours=24),
+        now=lambda: closed + timedelta(hours=25))
+    assert not guard().halted
+
+
+def test_the_loss_breaker_fails_closed_without_a_clock():
+    from datetime import datetime, timezone
+
+    closed = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    trades = [TradeOutcome(Decimal("-1"), closed_utc=closed) for _ in range(3)]
+    guard = make_session_guard(
+        _limits(), equity=Decimal("1000"), risk_frac=Decimal("0.005"),
+        trades=trades, full_limits=_full_limits(max_consecutive_losses=3))
+    state = guard()
+    assert state.halted
+    assert "cannot be evaluated" in state.halt_detail
+
+
+def test_the_daily_cap_uses_the_lower_of_the_usdt_and_percentage_caps():
+    # On 500 equity at 0.5% risk, one R is 2.50 USDT. The USDT cap of 30 is 12R;
+    # 3% of 500 is 15 USDT, which is 6R. The percentage binds, so a 6R loss
+    # halts where the USDT cap alone would have allowed 12R.
+    guard = make_session_guard(
+        _limits(), equity=Decimal("500"), risk_frac=Decimal("0.005"),
+        trades=[_trade(-6)], full_limits=_full_limits(
+            max_daily_loss_usdt=Decimal("30"),
+            max_daily_loss_pct=Decimal("0.03")))
+    state = guard()
+    assert state.halted
+    assert state.halt_reason is HaltReason.DAILY_LOSS_CAP
+
+
+def test_the_usdt_cap_binds_when_it_is_the_lower_one():
+    # On 10,000 equity at 0.5% risk, one R is 50 USDT. 3% of 10,000 is 300 USDT
+    # (6R), but the USDT cap of 30 is 0.6R, so the USDT cap binds.
+    guard = make_session_guard(
+        _limits(), equity=Decimal("10000"), risk_frac=Decimal("0.005"),
+        trades=[_trade(-1)], full_limits=_full_limits(
+            max_daily_loss_usdt=Decimal("30"),
+            max_daily_loss_pct=Decimal("0.03")))
+    state = guard()
+    assert state.halted
+    assert state.halt_reason is HaltReason.DAILY_LOSS_CAP

@@ -157,7 +157,7 @@ class SubmissionResult:
 
 def submit(*, plan, review_result, confirmation, client, journal,
            session_check, bias_check, setup_check, risk_check,
-           final_risk_checks, validator, dry_run=True):
+           final_risk_checks, validator, dry_run=True, max_leverage=None):
     """Run the whole chain and submit only if every gate passes.
 
     The order of operations is the safety property:
@@ -168,6 +168,10 @@ def submit(*, plan, review_result, confirmation, client, journal,
     4. `workflow.execute` re-runs the three final checks and submits.
 
     A failure at any step raises; nothing is caught and downgraded.
+
+    `max_leverage` is the configured cap from `limits.Limits`. When it is None
+    the module default applies, which is what the unit tests exercise; the
+    operational path always passes it.
     """
     if not isinstance(plan, OrderPlan):
         raise SubmitError("plan must be an OrderPlan")
@@ -192,7 +196,10 @@ def submit(*, plan, review_result, confirmation, client, journal,
         validator=validator, final_risk_checks=final_risk_checks)
 
     try:
-        workflow.prepare(plan)
+        # The configured leverage cap, not the module default. A limit declared
+        # in limits.py and never passed to the check that enforces it is a limit
+        # that does not exist.
+        workflow.prepare(plan, max_leverage=max_leverage)
         workflow.execute(plan, confirmation)
     except WorkflowError as exc:
         raise SubmitError(f"submission refused: {exc}") from None

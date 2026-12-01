@@ -404,9 +404,10 @@ class BybitTransport:
             raise TransportError("margin_mode",f"{symbol} is not verifiably isolated (modes={sorted(modes)})")
         return True
 
-    def set_isolated(self, symbol, leverage, category="linear"):
+    def set_isolated(self, symbol, leverage, category="linear",
+                     max_leverage=None):
         from .sizing import assert_leverage
-        assert_leverage(leverage)
+        assert_leverage(leverage, max_leverage)
         lev=str(leverage)
         account=self.call("GET","/v5/account/info",private=True).get("result",{})
         try: margin_status=int(account["unifiedMarginStatus"])

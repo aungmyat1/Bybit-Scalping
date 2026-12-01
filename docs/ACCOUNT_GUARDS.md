@@ -10,7 +10,7 @@ account, on an unlisted symbol, at an unbounded size.
 
 | Variable | Value | What it stops |
 |---|---|---|
-| `BYBIT_EXPECTED_DEMO_UID` | `557736168` | trading the wrong account |
+| `BYBIT_EXPECTED_DEMO_UID` | `...6168` | trading the wrong account |
 | `ALLOWED_SYMBOLS` | `BTCUSDT,ETHUSDT,SOLUSDT` | trading an unlisted symbol |
 | `MAX_ORDER_USDT` | `500` | an oversized notional |
 | `MAX_ORDER_QTY_BTC` | `0.001` | an oversized quantity |
@@ -38,10 +38,10 @@ to start rather than defaulting.
 Verified against the live demo account:
 
 ```
-wrong UID pin   -> "account mismatch: expected UID 999999999, exchange reports
-                    557736168; refusing to trade the wrong account"  exit 2
+wrong UID pin   -> "account mismatch: expected UID ...6168, exchange reports
+                    ...6168; refusing to trade the wrong account"  exit 2
 unlisted symbol -> "BTCUSDT is not in ALLOWED_SYMBOLS (ETHUSDT, SOLUSDT)" exit 2
-correct config  -> 20 decisions, 0 faults, qualified, uid 557736168,
+correct config  -> 20 decisions, 0 faults, qualified, uid ...6168,
                    equity 984.388855, limits_enforced true
 ```
 

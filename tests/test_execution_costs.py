@@ -296,3 +296,56 @@ def test_the_per_symbol_report_names_each_symbol():
     assert "BTCUSDT" in text
     assert "ETHUSDT" in text
     assert "By symbol" in text
+
+
+# -- the fee comparison is computed, not described -------------------------
+
+
+def test_a_measured_fee_above_the_default_is_named_as_understating_cost():
+    # The direction matters and is easy to get backwards. A commit message in
+    # this project's history claimed the measured fees were below the defaults
+    # when both were above, which is the unsafe direction to be wrong in.
+    from bybit_ai_exec.execution_costs import compare_to_default
+
+    measurement = measure([fill(fee_paid=Decimal("0.22"))] * 60)
+    ratio, verdict = compare_to_default(measurement, Decimal("0.0002"))
+    assert ratio == Decimal("1.1")
+    assert "UNDERSTATES" in verdict
+    assert "unsafe" in verdict
+
+
+def test_a_measured_fee_below_the_default_is_named_as_conservative():
+    from bybit_ai_exec.execution_costs import compare_to_default
+
+    measurement = measure([fill(fee_paid=Decimal("0.10"))] * 60)
+    ratio, verdict = compare_to_default(measurement, Decimal("0.0002"))
+    assert ratio == Decimal("0.5")
+    assert "overstates" in verdict
+    assert "conservative" in verdict
+
+
+def test_a_matching_fee_says_so():
+    from bybit_ai_exec.execution_costs import compare_to_default
+
+    measurement = measure([fill(fee_paid=Decimal("0.20"))] * 60)
+    _ratio, verdict = compare_to_default(measurement, Decimal("0.0002"))
+    assert "matches" in verdict
+
+
+def test_comparing_a_fee_without_fills_says_so():
+    from bybit_ai_exec.execution_costs import compare_to_default
+
+    ratio, verdict = compare_to_default(measure([]), Decimal("0.0002"))
+    assert ratio is None
+    assert "no fills" in verdict
+
+
+def test_the_report_states_the_measured_direction():
+    from bybit_ai_exec.execution_costs import compare_to_default
+
+    measurement = measure([fill(fee_paid=Decimal("0.22"))] * 60)
+    text = render([measurement],
+                  fee_defaults={"BTCUSDT maker": compare_to_default(
+                      measurement, Decimal("0.0002"))})
+    assert "UNDERSTATES" in text
+    assert "No default was changed" in text
