@@ -65,13 +65,32 @@ class TransportError(RuntimeError):
         super().__init__(f"Bybit retCode={ret_code}: {safe_msg}")
 
 def _signer():
+    """The RSA signer, preferring the copy vendored in this repository.
+
+    Source: the two-stage plan S1-5 and defect D8. The signer used to be loaded
+    from `~/.copilot/skills/bybit-trading/rsa_signer.py`, outside the repo - a
+    dependency that can change without a commit, disappear on another machine,
+    or differ between the machine that ran the tests and the machine that placed
+    the order.
+
+    An explicit `BYBIT_RSA_SIGNER_PATH` still wins, so an operator with a pinned
+    external signer can use it. The vendored copy is the default.
+    """
     configured = os.getenv("BYBIT_RSA_SIGNER_PATH")
-    path = Path(configured).expanduser() if configured else Path.home()/".copilot/skills/bybit-trading/rsa_signer.py"
-    if not path.is_file(): raise RuntimeError("supplied rsa_signer.py not found; set BYBIT_RSA_SIGNER_PATH")
-    spec = importlib.util.spec_from_file_location("bybit_skill_rsa_signer", path)
-    if spec is None or spec.loader is None: raise RuntimeError("cannot load supplied RSA signer")
-    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-    return mod
+    if configured:
+        path = Path(configured).expanduser()
+        if not path.is_file():
+            raise RuntimeError(
+                f"BYBIT_RSA_SIGNER_PATH names {path}, which does not exist")
+        spec = importlib.util.spec_from_file_location(
+            "bybit_skill_rsa_signer", path)
+        if spec is None or spec.loader is None:
+            raise RuntimeError("cannot load the configured RSA signer")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    from . import rsa_signer
+    return rsa_signer
 
 
 def hmac_signature(secret, timestamp, api_key, recv_window, param_str):
