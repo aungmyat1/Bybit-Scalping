@@ -157,7 +157,9 @@ class SubmissionResult:
 
 def submit(*, plan, review_result, confirmation, client, journal,
            session_check, bias_check, setup_check, risk_check,
-           final_risk_checks, validator, dry_run=True, max_leverage=None):
+           final_risk_checks, validator, dry_run=True, max_leverage=None,
+           environment=None, limits=None, actual_uid=None, open_count=None,
+           equity=None, trades=()):
     """Run the whole chain and submit only if every gate passes.
 
     The order of operations is the safety property:
@@ -175,6 +177,32 @@ def submit(*, plan, review_result, confirmation, client, journal,
     """
     if not isinstance(plan, OrderPlan):
         raise SubmitError("plan must be an OrderPlan")
+
+    # Gate 0: the shared order-path checks. Every path that can reach the
+    # exchange runs these, and they run before the CONFIRM gate so a refusal
+    # never depends on the owner having typed the right word first.
+    #
+    # They are required, not optional. An optional safety check is a check that
+    # gets omitted, which is exactly how the confirm path came to enforce none
+    # of the account pin, symbol allowlist, leverage cap or daily-loss cap.
+    if environment is None or limits is None:
+        raise SubmitError(
+            "submit requires the resolved environment and the full Limits; "
+            "an order path without them cannot enforce the demo lock, the "
+            "account pin, the symbol allowlist or the daily-loss cap")
+    from .orderpath import OrderPathError, order_path_checks
+
+    try:
+        path_verdict = order_path_checks(
+            environment=environment, limits=limits, actual_uid=actual_uid,
+            symbol=plan.symbol, price=Decimal(plan.price),
+            qty=Decimal(plan.qty), leverage=plan.leverage,
+            open_count=open_count() if callable(open_count) else open_count,
+            equity=equity, trades=trades)
+    except OrderPathError as exc:
+        raise SubmitError(f"order-path check refused: {exc}") from None
+    if not path_verdict.allowed:
+        raise SubmitError(f"order-path check refused: {path_verdict.detail}")
 
     # Gate 1: the literal string and the reviewed fingerprint.
     plan, cleared = confirm_ticket(plan, review_result, confirmation,

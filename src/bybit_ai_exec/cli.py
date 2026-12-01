@@ -263,8 +263,13 @@ def _cmd_confirm(args):
     from .ticket import Ticket, TicketError, build_plan, confirm, review
 
     try:
-        limits = AccountLimits.from_env()
-    except AccountError as exc:
+        # The full Limits object, not the AccountLimits subset: the daily cap
+        # is the lower of the USDT cap and the percentage cap, and only the
+        # full object carries both.
+        from .limits import Limits
+        full_limits = Limits.from_env()
+        limits = AccountLimits.from_limits(full_limits)
+    except (AccountError, Exception) as exc:
         print(f"limits error: {exc}", file=sys.stderr)
         return 2
 
@@ -339,10 +344,34 @@ def _cmd_confirm(args):
     try:
         client = BybitTransport()
         client.sync_clock()
-        _, live_equity = _read_account(client)
+        live_uid, live_equity = _read_account(client)
         position_reader = make_position_reader(client)
     except Exception as exc:
         print(f"cannot reach the exchange: {exc}", file=sys.stderr)
+        return 2
+
+    # The shared order-path checks. Before this existed the confirm path
+    # enforced none of the account pin, the symbol allowlist, the leverage cap
+    # or the daily-loss cap, so the path that actually submits was the least
+    # guarded one. Every order path calls this, and a test asserts it.
+    from .environment import resolve_environment
+    from .orderpath import OrderPathError, order_path_checks
+
+    try:
+        environment = resolve_environment()
+        verdict = order_path_checks(
+            environment=environment, limits=full_limits, actual_uid=live_uid,
+            symbol=plan.symbol, price=Decimal(plan.price),
+            qty=Decimal(plan.qty), leverage=plan.leverage,
+            open_count=position_reader(), equity=live_equity)
+    except OrderPathError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
+    except Exception as exc:
+        print(f"refused: order-path checks failed: {exc}", file=sys.stderr)
+        return 2
+    if not verdict.allowed:
+        print(f"refused: {verdict.detail}", file=sys.stderr)
         return 2
 
     final_checks = (
@@ -360,7 +389,10 @@ def _cmd_confirm(args):
             setup_check=lambda p: True, risk_check=lambda p: True,
             final_risk_checks=final_checks,
             validator=make_validator(client, equity=live_equity),
-            dry_run=limits.dry_run)
+            dry_run=limits.dry_run,
+            max_leverage=full_limits.max_leverage,
+            environment=environment, limits=full_limits, actual_uid=live_uid,
+            open_count=position_reader, equity=live_equity)
     except SubmitError as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2

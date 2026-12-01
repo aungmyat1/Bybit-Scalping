@@ -32,6 +32,38 @@ def limits(**overrides):
     return AccountLimits(**base)
 
 
+def full_limits(**overrides):
+    """The complete Limits object the shared order-path checks require."""
+    from bybit_ai_exec.limits import Limits
+    base = dict(
+        risk_frac=Decimal("0.005"), max_open_positions=1,
+        max_daily_loss_usdt=Decimal("30"),
+        max_daily_loss_pct=Decimal("0.03"), max_consecutive_losses=3,
+        max_consecutive_violations=2, max_trades=10,
+        max_leverage=Decimal("10"), loss_halt_hours=24,
+        min_stop_frac=Decimal("0.006"), max_cost_r=Decimal("0.15"),
+        max_order_usdt=Decimal("1000"), max_order_qty=Decimal("0.01"),
+        expected_uid="557736168", allowed_symbols=("BTCUSDT",), dry_run=True)
+    base.update(overrides)
+    return Limits(**base)
+
+
+def demo_environment():
+    from bybit_ai_exec.environment import Environment
+    return Environment(name="demo", base_url="https://api-demo.bybit.com",
+                       auth_kind="hmac", expected_uid="557736168",
+                       api_key_tail="abcd")
+
+
+def path_inputs(**overrides):
+    """The shared order-path inputs every submit call now requires."""
+    base = dict(environment=demo_environment(), limits=full_limits(),
+                actual_uid="557736168", open_count=0,
+                equity=Decimal("984.39"))
+    base.update(overrides)
+    return base
+
+
 def ticket(**overrides):
     base = dict(
         symbol="BTCUSDT", category="linear", side="Buy",
@@ -140,6 +172,7 @@ def test_submit_short_circuits_under_dry_run():
         plan=plan, review_result=shown, confirmation="CONFIRM",
         client=None, journal=None, session_check=None, bias_check=None,
         setup_check=None, risk_check=None, final_risk_checks=None,
+        **path_inputs(),
         validator=None, dry_run=True)
     assert result.submitted is False
     assert result.dry_run is True
@@ -153,6 +186,7 @@ def test_submit_refuses_a_wrong_confirmation_word():
             plan=plan, review_result=shown, confirmation="yes",
             client=None, journal=None, session_check=None, bias_check=None,
             setup_check=None, risk_check=None, final_risk_checks=None,
+            **path_inputs(),
             validator=None, dry_run=False)
 
 
@@ -167,6 +201,7 @@ def test_submit_refuses_a_plan_that_changed_after_review():
             plan=tampered, review_result=shown, confirmation="CONFIRM",
             client=None, journal=None, session_check=None, bias_check=None,
             setup_check=None, risk_check=None, final_risk_checks=None,
+            **path_inputs(),
             validator=None, dry_run=False)
 
 
@@ -195,6 +230,7 @@ def test_submit_reaches_the_workflow_and_sends_the_expected_parameters():
         session_check=lambda p: True, bias_check=lambda p: True,
         setup_check=lambda p: True, risk_check=lambda p: True,
         final_risk_checks=(lambda p: True, lambda p: True, lambda p: True),
+        **path_inputs(),
         validator=lambda p: True, dry_run=False)
 
     assert result.submitted is True
@@ -230,6 +266,7 @@ def test_submit_refuses_when_a_final_risk_check_returns_none():
             session_check=lambda p: True, bias_check=lambda p: True,
             setup_check=lambda p: True, risk_check=lambda p: True,
             final_risk_checks=(lambda p: True, lambda p: None, lambda p: True),
+            **path_inputs(),
             validator=lambda p: True, dry_run=False)
 
 
@@ -253,4 +290,5 @@ def test_submit_refuses_when_a_staged_check_fails():
             session_check=lambda p: False, bias_check=lambda p: True,
             setup_check=lambda p: True, risk_check=lambda p: True,
             final_risk_checks=(lambda p: True, lambda p: True, lambda p: True),
+            **path_inputs(),
             validator=lambda p: True, dry_run=False)
