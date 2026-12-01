@@ -32,6 +32,10 @@ def confirmation_card(plan,notional):
             f"\nPrice: {plan.price}\nEstimated value: {notional}\nTP: {plan.target}\nSL: {plan.stop}"
             f"\nOrderLinkId: {plan.order_link_id}{warning}")
 class Workflow:
+    # Set by a drill to run code in the window between exchange accept and
+    # journal write. None in normal operation.
+    after_accept_hook = None
+
     def __init__(self,client,journal,session_check,bias_check,setup_check,risk_check,validator,
                  final_risk_checks=None):
         self.client,self.journal=client,journal
@@ -111,6 +115,15 @@ class Workflow:
         capability = mint(params)
         result=self.client.call("POST","/v5/order/create",params,private=True,
                                 capability=capability)
+        # The dangerous window: the exchange has accepted the order and the
+        # journal has not recorded it yet. A crash here leaves unmanaged
+        # exposure, and it is the only window where that is possible. The hook
+        # exists so a drill can kill the process exactly here rather than
+        # somewhere convenient.
+        hook = getattr(self, "after_accept_hook", None)
+        if callable(hook):
+            hook(plan)
+
         # The journal write is not optional. An order that reaches the exchange
         # without a local record becomes an orphan to reconcile and preflight,
         # and "excluded from edge statistics" means nothing if nothing was

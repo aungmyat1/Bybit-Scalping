@@ -140,3 +140,45 @@ def test_linear_order_sets_mark_price_stop_trigger():
     w.prepare(p); w.execute(p,"CONFIRM"); params=c.calls[0][0][2]
     assert params["slTriggerBy"]=="MarkPrice"
     assert params["tpTriggerBy"]=="LastPrice"
+
+
+# -- the dangerous window -------------------------------------------------
+
+
+def test_the_after_accept_hook_runs_between_accept_and_journal():
+    """The only window where a crash leaves unmanaged exposure.
+
+    The hook exists so a drill can kill the process exactly there. This asserts
+    the ordering: the hook runs after the exchange call and before the journal
+    write, so a kill inside it leaves an order on the exchange with no local
+    record - the orphan case.
+    """
+    order = []
+    c = Client()
+    w = Workflow(c, journal, passing, passing, passing, passing, validator,
+                 final_checks())
+    w.after_accept_hook = lambda plan: order.append("hook")
+    original_open = journal.open_trade
+
+    def tracked_open(**kwargs):
+        order.append("journal")
+        return original_open(**kwargs)
+
+    journal.open_trade = tracked_open
+    try:
+        w.prepare(plan())
+        w.execute(plan(), "CONFIRM")
+    finally:
+        journal.open_trade = original_open
+
+    assert order == ["hook", "journal"]
+
+
+def test_no_hook_means_no_extra_behaviour():
+    """The hook is None in normal operation and must not change anything."""
+    c = Client()
+    w = Workflow(c, journal, passing, passing, passing, passing, validator,
+                 final_checks())
+    assert w.after_accept_hook is None
+    w.prepare(plan())
+    w.execute(plan(), "CONFIRM")

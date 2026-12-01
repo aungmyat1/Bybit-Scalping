@@ -114,3 +114,154 @@ def test_close_journal_failure_reports_reconciliation_link():
     with pytest.raises(RuntimeError,match="journal reconciliation required") as exc:
         t.close_position("BTCUSDT","Buy","1","CONFIRM",journal=BrokenJournal(),trade_id=1)
     assert sent["orderLinkId"] in str(exc.value)
+
+
+# -- timeout after submit, then lookup by orderLinkId ---------------------
+
+
+def test_a_lost_response_is_recovered_by_looking_up_the_order_link_id():
+    """The system's own timeout-and-lookup path, not the exchange's dedupe.
+
+    The earlier lifecycle scenario resent the same orderLinkId and observed
+    retCode=110072, which proves the exchange dedupes. It does not exercise
+    this code: a close whose response is lost must look the order up by
+    orderLinkId and reconcile the journal from the lookup, rather than
+    assuming the close failed or succeeded.
+    """
+    from decimal import Decimal
+
+    from bybit_ai_exec.journal import Journal
+    import tempfile
+    from pathlib import Path
+
+    journal = Journal(Path(tempfile.mkdtemp()) / "timeout.db")
+    trade_id = journal.open_trade(
+        symbol="BTCUSDT", category="linear", side="Buy", qty="0.008",
+        entry="61000", stop="60400", target="62300", risk_usd="4.92",
+        order_link_id="aiexec-open")
+
+    t = object.__new__(BybitTransport)
+    calls = []
+
+    def fake_call(method, path, params=None, private=True, capability=None):
+        calls.append((method, path))
+        if path == "/v5/order/create":
+            # The order reached the exchange, but the response is empty: the
+            # shape a lost or truncated response takes.
+            return {"retCode": 0, "result": {}}
+        if path == "/v5/order/realtime":
+            return {"retCode": 0, "result": {"list": [{
+                "orderLinkId": params["orderLinkId"], "orderStatus": "Filled",
+                "avgPrice": "61500", "cumExecQty": "0.008"}]}}
+        return {"retCode": 0, "result": {}}
+
+    t.call = fake_call
+    t.detect_position_mode = lambda category, symbol: 0
+
+    t.close_position("BTCUSDT", "Buy", "0.008", "CONFIRM", journal=journal,
+                     trade_id=trade_id)
+
+    # The lookup happened, and the journal was reconciled from it.
+    assert ("GET", "/v5/order/realtime") in calls
+    row = journal.get_trade(trade_id)
+    assert row["closed_utc"] is not None
+    assert Decimal(str(row["exit"])) == Decimal("61500")
+
+
+def test_a_close_that_cannot_be_confirmed_raises_rather_than_guessing():
+    """An unconfirmed close must not be recorded as a fill."""
+    from bybit_ai_exec.journal import Journal
+    import tempfile
+    from pathlib import Path
+
+    journal = Journal(Path(tempfile.mkdtemp()) / "unconfirmed.db")
+    trade_id = journal.open_trade(
+        symbol="BTCUSDT", category="linear", side="Buy", qty="0.008",
+        entry="61000", stop="60400", target="62300", risk_usd="4.92",
+        order_link_id="aiexec-open2")
+
+    t = object.__new__(BybitTransport)
+    t.call = lambda method, path, params=None, private=True, capability=None: {
+        "retCode": 0, "result": {}}
+    t.detect_position_mode = lambda category, symbol: 0
+
+    with pytest.raises(RuntimeError, match="reconciliation required"):
+        t.close_position("BTCUSDT", "Buy", "0.008", "CONFIRM",
+                         journal=journal, trade_id=trade_id)
+    # The trade is still open: an unconfirmed close is not a close.
+    assert journal.get_trade(trade_id)["closed_utc"] is None
+
+
+# -- partial fill: position size differs from order size ------------------
+
+
+def test_a_partial_fill_is_not_treated_as_a_full_fill():
+    """The likely bug: a position smaller than the order it came from.
+
+    `_confirmed_fill` requires `cumExecQty >= requested_qty` before it returns
+    a price. A partial fill therefore returns None, which is the correct
+    answer: the close is not complete, and recording it as one would leave the
+    journal claiming a flat position while the exchange still holds some.
+    """
+    from decimal import Decimal
+
+    response = {"retCode": 0, "result": {"list": [{
+        "orderLinkId": "aiexec-partial", "orderStatus": "PartiallyFilled",
+        "avgPrice": "61500", "cumExecQty": "0.003"}]}}
+    assert BybitTransport._confirmed_fill(
+        response, "aiexec-partial", Decimal("0.008")) is None
+
+
+def test_a_full_fill_is_recognised():
+    from decimal import Decimal
+
+    response = {"retCode": 0, "result": {"list": [{
+        "orderLinkId": "aiexec-full", "orderStatus": "Filled",
+        "avgPrice": "61500", "cumExecQty": "0.008"}]}}
+    assert BybitTransport._confirmed_fill(
+        response, "aiexec-full", Decimal("0.008")) == Decimal("61500")
+
+
+def test_a_fill_for_a_different_order_is_ignored():
+    """A lookup can return several orders; only the matching one counts."""
+    from decimal import Decimal
+
+    response = {"retCode": 0, "result": {"list": [{
+        "orderLinkId": "aiexec-other", "orderStatus": "Filled",
+        "avgPrice": "61500", "cumExecQty": "0.008"}]}}
+    assert BybitTransport._confirmed_fill(
+        response, "aiexec-mine", Decimal("0.008")) is None
+
+
+def test_a_partial_fill_leaves_the_journal_trade_open():
+    """A partial close must not close the journal trade.
+
+    This is the failure the reviewer named: position size differing from order
+    size. If the journal closes on a partial fill, the local record says flat
+    while the exchange still holds exposure - an orphan created by the code
+    that was supposed to prevent one.
+    """
+    from decimal import Decimal
+    import tempfile
+    from pathlib import Path
+
+    from bybit_ai_exec.journal import Journal
+
+    journal = Journal(Path(tempfile.mkdtemp()) / "partial.db")
+    trade_id = journal.open_trade(
+        symbol="BTCUSDT", category="linear", side="Buy", qty="0.008",
+        entry="61000", stop="60400", target="62300", risk_usd="4.92",
+        order_link_id="aiexec-open3")
+
+    t = object.__new__(BybitTransport)
+    t.call = lambda method, path, params=None, private=True, capability=None: {
+        "retCode": 0, "result": {"list": [{
+            "orderLinkId": params.get("orderLinkId", ""),
+            "orderStatus": "PartiallyFilled", "avgPrice": "61500",
+            "cumExecQty": "0.003"}]}}
+    t.detect_position_mode = lambda category, symbol: 0
+
+    with pytest.raises(RuntimeError, match="reconciliation required"):
+        t.close_position("BTCUSDT", "Buy", "0.008", "CONFIRM",
+                         journal=journal, trade_id=trade_id)
+    assert journal.get_trade(trade_id)["closed_utc"] is None
