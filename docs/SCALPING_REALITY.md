@@ -179,6 +179,29 @@ with the same fee schedule, by a different author with different strategies.
   closer to 0.040% and M15 cost-in-R falls to ~0.23R - still 3x the professional
   band, still not viable, but the number is softer than it looks.
 
+## 10a. The like-for-like re-run (D6)
+
+The three timeframe files covered different windows: M15 406 days, H1 417, H4
+500. Comparing them was comparing different markets, so the comparison was
+re-run on the window all three share, 2025-10-20 to 2026-11-30.
+
+`scripts/verify_data.py` reports the defect and the common window; the
+walk-forward takes `--restrict-to` to apply it.
+
+| Timeframe | Mean OOS R (full file) | Mean OOS R (common window) | Positive folds |
+|---|---|---|---|
+| M15 | -1.005R | **-1.005R** | 0 of 11 |
+| H1 | -0.685R | **-0.699R** | 0 of 11 |
+| H4 | -0.492R | **-0.549R** | 1 of 11 |
+
+**The restriction changes nothing that matters.** H4 gets slightly worse, not
+better, and no timeframe becomes positive. The earlier ordering (H4 least
+negative) survives, but the gap between H4 and H1 narrows from 0.19R to 0.15R,
+so even the *relative* claim was partly an artefact of the different windows.
+
+This is the useful outcome of fixing a data defect: the conclusion was not
+fragile, but the number attached to it was.
+
 ## 11. Conclusion
 
 **Scalping BTCUSDT perps at VIP0 is not structurally viable, and fees are only
