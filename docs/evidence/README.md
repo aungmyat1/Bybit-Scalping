@@ -23,6 +23,7 @@ and its date line are the authority.
 | [THREE_METHODS_CRYPTO_V0.md](./THREE_METHODS_CRYPTO_V0.md) | `scripts/three_methods_v0.py` | V0 cost screen for M1 and M3 on BTC (Binance spot proxy) |
 | [THREE_METHODS_FX_GOLD_EVIDENCE.md](./THREE_METHODS_FX_GOLD_EVIDENCE.md) | hand-built from ag-edgelab and MT5 records | Evidence map for FX and gold cells |
 | [CHECK_T3E_FX_GOLD.md](./CHECK_T3E_FX_GOLD.md), [CHECK_T3E_FX_GOLD_R2.md](./CHECK_T3E_FX_GOLD_R2.md), [CHECK_T3_CRYPTO_V0.md](./CHECK_T3_CRYPTO_V0.md), [CHECK_T3_DECISION.md](./CHECK_T3_DECISION.md) | Checker agents | Independent verification reports for the three-methods cards |
+| [CHECK_TA1_B1_SPEC.md](./CHECK_TA1_B1_SPEC.md), [CHECK_TA2_SIGNAL_LOG.md](./CHECK_TA2_SIGNAL_LOG.md), [CHECK_TA_R2.md](./CHECK_TA_R2.md), [CHECK_TA_R3.md](./CHECK_TA_R3.md) | Checker agents | Review rounds for the frozen B1 spec, signal log and scanner (cards T-A1, T-A2) |
 | [trials.jsonl](./trials.jsonl) | `ledger.py` | The trial ledger (tracked on purpose) |
 
 Raw scenario logs (`lifecycle-evidence.jsonl`, `live-kill-evidence.jsonl`) are

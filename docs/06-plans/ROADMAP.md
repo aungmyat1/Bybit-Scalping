@@ -42,8 +42,8 @@ Checker are assigned per card from the registry in [ROLES.md](../01-charter/ROLE
 | ID | Goal | Needs owner | State |
 |---|---|---|---|
 | T-R-restructure | Restructure the repo and write reference docs | review | in progress |
-| T-A1-freeze-b1 | Frozen B1 spec (+ sha256) with pre-registered evidence rules and separate order-semantics variants | approval of thresholds | planned |
-| T-A2-signal-log | Per-bar scan logging every eligible signal to an append-only hash-chained log | no | planned |
+| T-A1-freeze-b1 | Frozen B1 spec (+ sha256) with pre-registered evidence rules and separate order-semantics variants | approval of thresholds | built; Checker rounds done; owner approval of thresholds pending |
+| T-A2-signal-log | Per-bar scan logging every eligible signal to an append-only hash-chained log | no | built; Checker rounds done; owner approval of thresholds pending |
 | T-B-fills | 30 more Demo fills, then replace cost defaults | `CONFIRM` on each | planned |
 | T-C1-carry | Funding carry backtest from `data/*_funding.csv`, recorded as one trial | no | planned |
 | T-D1-replicate | Independent B1 re-implementation matching the baseline trade list | no | planned |

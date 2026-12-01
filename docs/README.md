@@ -85,6 +85,8 @@ record, not a rule.
 | [READINESS.md](./05-operations/READINESS.md) | R1 readiness |
 | [SECRET_SCAN.md](./05-operations/SECRET_SCAN.md) | Secret handling |
 | [RUNTIME_FILES.md](./05-operations/RUNTIME_FILES.md) | Files the system writes |
+| [B1_SIGNAL_SCAN.md](./05-operations/B1_SIGNAL_SCAN.md) | Running the B1 signal scanner and reading its log |
+| [CHECKER_PROMPT.md](./05-operations/CHECKER_PROMPT.md) | Reusable Checker prompt and the B1 review fill |
 
 ## 06 Plans
 
