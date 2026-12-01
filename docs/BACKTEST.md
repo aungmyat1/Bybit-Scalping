@@ -74,19 +74,64 @@ different thing from a system that is broken, and the two must not be confused
 in either direction: the operational sign-off does not make the rule profitable,
 and the negative backtest does not make the system unsafe.
 
+## The sign test: fade vs flip
+
+The research lead said a swept level predicts *continuation*, not reversal, in
+65 of 66 folds across three detectors. That was tested directly.
+
+`continuation` cannot serve as the control: its stop sits at the box edge rather
+than beyond the wick, so its cost-in-R is mechanically larger and a worse result
+would prove nothing about the sign. The decisive control is `flip`, which takes
+the fade's exact setup - same entry, same stop distance, same target distance -
+and inverts only the side.
+
+| Timeframe | fade | flip | continuation |
+|---|---|---|---|
+| M15 | -1.005R | **-1.043R** | -2.216R |
+| H1 | -0.685R | **-0.689R** | -1.337R |
+| H4 | -0.492R | **-0.483R** | -0.844R |
+
+**The flip is the same as the fade, to within 0.04R on every timeframe.**
+
+If the sign were wrong, the flip would be strongly positive. It is not. The edge
+is not inverted - **there is no edge in either direction.** The research lead is
+refuted for this rule family on this data.
+
+The `continuation` result being much worse is explained entirely by its tighter
+stop: a smaller stop means a larger cost-in-R, which is the cost failure again,
+not a statement about direction.
+
+## The reversal-zone rule set
+
+The course method (zone -> structure shift -> confirmation candle, 2R target)
+was implemented as `strategy/reversal_zone.py` and measured. It fires, but every
+candidate is killed by the cost gate:
+
+```
+STOP_TOO_TIGHT: stop 0.048% of price, needs 0.533% for cost to stay under 0.15R
+STOP_TOO_TIGHT: stop 0.035% of price, needs 0.533% for cost to stay under 0.15R
+```
+
+A zone-based stop on M15 is 0.035-0.048% of price, an order of magnitude below
+the 0.533% floor. The method is designed for ES/NQ futures where the round-trip
+cost is 0.006% of notional; on BTCUSDT perps at VIP0 the same stop distance
+costs 13x more. The rule is not wrong, the venue is.
+
 ## What to do next
 
-In order of expected value:
+The two leads that were open have both been tested and both failed. What remains
+is not a strategy question:
 
-1. **Test sweep-to-continuation.** The sign is probably inverted. Three
-   detectors agree across 65 of 66 folds. This is one rule family and one
-   harness run, and it is the only lead with independent evidence behind it.
-2. **Test the management rules in the backtest.** The partial and the
-   fee-buffered breakeven are implemented but unmeasured. If they do not improve
-   expectancy, that is worth knowing before they are relied on.
-3. **Reconsider the timeframe.** H4 is the only timeframe where the maker path
-   is open for most candidates. If the objective stays "scalping", the cost
-   arithmetic says it cannot work on Bybit at VIP 0 fees.
-4. **Do not tune the grid.** The reality check already showed the best in-sample
+1. **Do not tune the grid.** The reality check already showed the best in-sample
    cell was indistinguishable from the median null (p=0.87). More grid points
    would produce a better-looking curve and no more edge.
+2. **Do not chase the fee tier.** PRO3 maker is 0.000%, which removes the cost
+   failure entirely - and the gross expectancy is still negative at every
+   timeframe. A fee upgrade fixes the second constraint and not the first.
+3. **The management rules remain unmeasured.** The partial and the fee-buffered
+   breakeven are implemented and unit-tested but not in the backtest. Measuring
+   them would tell you whether they help, but they cannot turn a negative gross
+   edge positive.
+4. **If the objective stays "scalping", it cannot be met on this venue.** See
+   [SCALPING_REALITY.md](./SCALPING_REALITY.md) for the arithmetic and the
+   independent replication.

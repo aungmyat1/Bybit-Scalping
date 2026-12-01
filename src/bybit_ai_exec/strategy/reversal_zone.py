@@ -164,12 +164,21 @@ def build_setup(bars, zone, atr_value, min_rr=MIN_RR,
 
 def scan(bars, *, bid=None, ask=None, win_prob=None, atr_period=14,
          lookback=2, min_rr=MIN_RR, min_touches=MIN_TOUCHES,
-         tolerance_atr=ZONE_TOLERANCE_ATR, atr_value=None, **_ignored):
-    """Run the three-step checklist over the bars closed so far."""
+         tolerance_atr=ZONE_TOLERANCE_ATR, atr_value=None, max_bars=200,
+         **_ignored):
+    """Run the three-step checklist over the bars closed so far.
+
+    `max_bars` bounds the history the zone search sees. A zone is a recent
+    structural feature; scanning the whole history is both wrong (a level from
+    a thousand bars ago is not the level price is testing) and quadratic, which
+    made a full walk-forward take minutes per fold.
+    """
     bars = list(bars)
     if len(bars) < lookback * 2 + 3:
         return ScanResult(Decision.BLOCKED, ReasonCode.DATA_STALE,
                           "not enough closed bars")
+    if max_bars and len(bars) > max_bars:
+        bars = bars[-max_bars:]
 
     if atr_value is None:
         atr_value = atr(bars, atr_period)
