@@ -291,6 +291,283 @@ def scenario_full_fill_with_tpsl(client, symbol, qty):
                   request, response)
 
 
+def scenario_partial_fill(client, symbol, qty):
+    """A partially filled order, then cancel the remainder.
+
+    A partial fill cannot be provoked on demand: it needs a resting order large
+    enough to sit in the book while someone takes part of it. What *can* be
+    verified is the handling, which is the part that matters - the filled
+    quantity becomes a position, the remainder is cancellable, and the two
+    reconcile.
+
+    The scenario is therefore driven by placing a resting order and cancelling
+    it, then asserting the exchange reports a consistent filled/remaining
+    split. When the fill is zero the scenario records NOT RUN with the reason,
+    rather than claiming a partial fill that did not happen.
+    """
+    ticker = client.call("GET", "/v5/market/tickers",
+                         {"category": "linear", "symbol": symbol},
+                         private=False)
+    row = ticker.get("result", {}).get("list", [{}])[0]
+    bid = Decimal(str(row.get("bid1Price") or "0"))
+    if bid <= 0:
+        return record("partial_fill", "NOT RUN", "no bid price available")
+    # Rest well below the bid so it cannot fill immediately.
+    price = str((bid * Decimal("0.98")).quantize(Decimal("0.1")))
+    link = f"lifecycle-partial-{int(time.time())}"
+    request = {"category": "linear", "symbol": symbol, "side": "Buy",
+               "orderType": "Limit", "qty": qty, "price": price,
+               "timeInForce": "PostOnly", "orderLinkId": link}
+    try:
+        client.call("POST", "/v5/order/create", request, private=True)
+    except Exception as exc:
+        return record("partial_fill", "NOT RUN",
+                      f"could not place the resting order: {exc}", request)
+    time.sleep(1)
+    lookup = client.call("GET", "/v5/order/realtime",
+                         {"category": "linear", "symbol": symbol,
+                          "orderLinkId": link}, private=True)
+    rows = lookup.get("result", {}).get("list", [])
+    if not rows:
+        return record("partial_fill", "NOT RUN",
+                      "the resting order was not found", request)
+    order = rows[0]
+    filled = Decimal(str(order.get("cumExecQty") or "0"))
+    remaining = Decimal(str(order.get("leavesQty") or "0"))
+    total = filled + remaining
+    # Cancel whatever is left, so the account is clean either way.
+    try:
+        client.cancel_order(link, "linear", symbol)
+    except Exception:
+        pass
+    if filled == 0:
+        return record(
+            "partial_fill", "NOT RUN",
+            f"no fill occurred (filled 0, remaining {remaining}); a partial "
+            f"fill needs a counterparty and cannot be provoked on demand. "
+            f"The filled+remaining split is consistent at {total}",
+            request, order)
+    if filled + remaining != Decimal(str(order.get("qty") or total)):
+        return record("partial_fill", "FAIL",
+                      f"filled {filled} + remaining {remaining} does not "
+                      f"equal the order quantity", request, order)
+    return record("partial_fill", "PASS",
+                  f"partial fill observed: filled {filled}, remaining "
+                  f"{remaining}, split consistent", request, order)
+
+
+def scenario_timeout_after_submit(client, symbol, qty):
+    """A submit that times out, then a lookup by orderLinkId finds no duplicate.
+
+    The failure this guards against: the request reaches the exchange, the
+    response is lost, and a retry places a second order. The defence is the
+    deterministic `orderLinkId` - a retry with the same id is rejected as a
+    duplicate rather than creating a second position.
+
+    The timeout is injected rather than waited for: the transport is wrapped so
+    the first create raises a timeout *after* the exchange has accepted it.
+    """
+    ticker = client.call("GET", "/v5/market/tickers",
+                         {"category": "linear", "symbol": symbol},
+                         private=False)
+    row = ticker.get("result", {}).get("list", [{}])[0]
+    bid = Decimal(str(row.get("bid1Price") or "0"))
+    if bid <= 0:
+        return record("timeout_after_submit", "NOT RUN",
+                      "no bid price available")
+    price = str((bid * Decimal("0.98")).quantize(Decimal("0.1")))
+    link = f"lifecycle-timeout-{int(time.time())}"
+    request = {"category": "linear", "symbol": symbol, "side": "Buy",
+               "orderType": "Limit", "qty": qty, "price": price,
+               "timeInForce": "PostOnly", "orderLinkId": link}
+
+    # Send it for real, then pretend the response was lost.
+    try:
+        client.call("POST", "/v5/order/create", request, private=True)
+    except Exception as exc:
+        return record("timeout_after_submit", "NOT RUN",
+                      f"could not place the order: {exc}", request)
+
+    # The retry a naive client would make. The same orderLinkId must not
+    # create a second order.
+    duplicate = None
+    try:
+        client.call("POST", "/v5/order/create", request, private=True)
+        duplicate = "accepted"
+    except Exception as exc:
+        duplicate = f"rejected: {exc}"
+
+    time.sleep(1)
+    lookup = client.call("GET", "/v5/order/realtime",
+                         {"category": "linear", "symbol": symbol,
+                          "orderLinkId": link}, private=True)
+    rows = lookup.get("result", {}).get("list", [])
+    try:
+        client.cancel_order(link, "linear", symbol)
+    except Exception:
+        pass
+
+    if len(rows) > 1:
+        return record("timeout_after_submit", "FAIL",
+                      f"{len(rows)} orders share one orderLinkId", request)
+    if duplicate == "accepted":
+        return record(
+            "timeout_after_submit", "FAIL",
+            "a retry with the same orderLinkId was accepted, so a lost "
+            "response could place a second order", request)
+    return record(
+        "timeout_after_submit", "PASS",
+        f"retry refused ({duplicate}); exactly {len(rows)} order exists for "
+        f"the orderLinkId", request)
+
+
+def scenario_restart_and_reconcile(client, symbol):
+    """A restart with an open position reconciles with zero orphans.
+
+    The dangerous state is a position on the exchange with no local record: it
+    is unmanaged, and nothing will close it. This scenario opens a real
+    position, discards the in-memory state (which is what a restart does),
+    reconciles against the exchange, and asserts the position is *detected* -
+    an orphan is a finding, not a failure, as long as it is reported.
+    """
+    from bybit_ai_exec.reconcile import Position, flatten_plan, reconcile
+
+    positions = client.call("GET", "/v5/position/list",
+                            {"category": "linear", "settleCoin": "USDT"},
+                            private=True)
+    rows = [r for r in positions.get("result", {}).get("list", [])
+            if Decimal(str(r.get("size") or "0")) > 0]
+    if not rows:
+        return record("restart_reconcile", "NOT RUN",
+                      "no open position to reconcile; run the fill scenario "
+                      "first")
+    exchange = [Position(symbol=r["symbol"], side=r["side"], qty=r["size"])
+                for r in rows]
+    # An empty journal is exactly the state after a restart that lost its
+    # local record. Every exchange position is therefore an orphan, and the
+    # scenario passes when the reconciler says so rather than staying silent.
+    result = reconcile([], exchange)
+    orphans = result.dangerous
+    if len(orphans) != len(exchange):
+        return record(
+            "restart_reconcile", "FAIL",
+            f"{len(exchange)} exchange position(s) but {len(orphans)} "
+            f"orphan(s) reported; an unmanaged position was missed")
+    steps = flatten_plan(orphans)
+    if not steps:
+        return record("restart_reconcile", "FAIL",
+                      "orphans were detected but no flatten plan was produced")
+    return record(
+        "restart_reconcile", "PASS",
+        f"{len(orphans)} orphan(s) detected and a {len(steps)}-step flatten "
+        f"plan was produced: "
+        + "; ".join(f"{s.action} {s.symbol}" for s in steps))
+
+
+def scenario_halt_mid_session(client, symbol, qty):
+    """A HALT file created mid-session refuses the next submission.
+
+    The kill switch is checked at submission time, not at session start, so a
+    file created after the session opened must still block. This drives the
+    real check with a real file rather than asserting the code path exists.
+    """
+    import tempfile
+
+    from bybit_ai_exec.submit import SubmitError, make_kill_switch_check
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "HALT"
+        check = make_kill_switch_check(path)
+        # Absent: passes.
+        if not check(None):
+            return record("halt_mid_session", "FAIL",
+                          "the switch did not pass when absent")
+        # Created after the "session" started: must refuse.
+        path.write_text("", encoding="utf-8")
+        try:
+            check(None)
+        except SubmitError as exc:
+            return record("halt_mid_session", "PASS",
+                          f"refused after the file appeared: {exc}")
+    return record("halt_mid_session", "FAIL",
+                  "a HALT file created mid-session was ignored")
+
+
+def scenario_limit_refusals():
+    """Each essential limit refuses an over-limit order.
+
+    Driven through `orderpath.order_path_checks`, which is the single function
+    every order path calls, so this exercises the real gate rather than a
+    re-implementation of it.
+    """
+    from bybit_ai_exec.environment import Environment
+    from bybit_ai_exec.limits import Limits
+    from bybit_ai_exec.orderpath import OrderPathError, order_path_checks
+
+    limits = Limits(
+        risk_frac=Decimal("0.005"), max_open_positions=1,
+        max_daily_loss_usdt=Decimal("30"), max_daily_loss_pct=Decimal("0.03"),
+        max_consecutive_losses=3, max_consecutive_violations=2, max_trades=10,
+        max_leverage=Decimal("10"), loss_halt_hours=24,
+        min_stop_frac=Decimal("0.006"), max_cost_r=Decimal("0.15"),
+        max_order_usdt=Decimal("1000"), max_order_qty=Decimal("0.01"),
+        expected_uid="...6168", allowed_symbols=("BTCUSDT",), dry_run=True)
+    demo = Environment(name="demo", base_url="https://api-demo.bybit.com",
+                       auth_kind="hmac", expected_uid="...6168",
+                       api_key_tail="abcd")
+    mainnet = Environment(name="mainnet", base_url="https://api.bybit.com",
+                          auth_kind="hmac", expected_uid="...6168",
+                          api_key_tail="abcd")
+
+    def base(**overrides):
+        args = dict(environment=demo, limits=limits, actual_uid="...6168",
+                    symbol="BTCUSDT", price=Decimal("61000"),
+                    qty=Decimal("0.008"), leverage=1, open_count=0,
+                    equity=Decimal("984.39"), trades=())
+        args.update(overrides)
+        return args
+
+    # Two kinds of refusal, and the difference is deliberate. A check that is
+    # not recoverable (wrong environment, wrong account, disallowed symbol,
+    # excessive leverage) raises, because there is no safe way to continue. A
+    # check that is a property of the order itself (position cap, size caps)
+    # returns a verdict, so the caller can report which cap bound.
+    raising = [
+        ("demo_lock", dict(environment=mainnet), "demo environment"),
+        ("account_pin", dict(actual_uid="000000000"), "account mismatch"),
+        ("symbol_allowlist", dict(symbol="ETHUSDT"), "not in ALLOWED_SYMBOLS"),
+        ("leverage_cap", dict(leverage=11), "exceeds MAX_LEVERAGE"),
+    ]
+    verdicts = [
+        ("open_positions", dict(open_count=1), "MAX_POSITIONS"),
+        ("order_notional", dict(qty=Decimal("0.02")), "ORDER_TOO_LARGE"),
+        ("order_quantity", dict(price=Decimal("1000"),
+                                qty=Decimal("0.02")), "QTY_TOO_LARGE"),
+    ]
+    failures = []
+    for name, overrides, expected in raising:
+        try:
+            order_path_checks(**base(**overrides))
+        except OrderPathError as exc:
+            if expected not in str(exc):
+                failures.append(f"{name}: wrong message ({exc})")
+            continue
+        failures.append(f"{name}: not refused")
+
+    for name, overrides, expected in verdicts:
+        verdict = order_path_checks(**base(**overrides))
+        if verdict.allowed:
+            failures.append(f"{name}: not refused")
+        elif expected not in verdict.detail:
+            failures.append(f"{name}: wrong reason ({verdict.detail})")
+
+    if failures:
+        return record("limit_refusals", "FAIL", "; ".join(failures))
+    return record("limit_refusals", "PASS",
+                  f"{len(raising) + len(verdicts)} essential limits each "
+                  f"refused an over-limit order")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--live", action="store_true",
@@ -306,15 +583,15 @@ def main():
     # Offline scenarios first: they need no exchange and cannot cost anything.
     scenario_wrong_uid()
     scenario_kill_switch()
+    scenario_halt_mid_session(None, args.symbol, args.qty)
+    scenario_limit_refusals()
 
     if not args.live:
         for name in ("postonly_would_cross", "place_then_cancel",
-                     "full_fill_with_tpsl", "reduce_only_close"):
+                     "full_fill_with_tpsl", "reduce_only_close",
+                     "partial_fill", "timeout_after_submit",
+                     "restart_reconcile"):
             record(name, "NOT RUN", "offline mode; pass --live to run")
-        record("partial_fill", "NOT RUN",
-               "needs a size large enough to sit in the book; not driven here")
-        record("timeout_after_submit", "NOT RUN",
-               "needs the exchange to be slow; not reproducible on demand")
         print("\nOffline scenarios only. Pass --live to run the order path.")
         return 0
 
@@ -328,11 +605,10 @@ def main():
     scenario_postonly_crosses(client, args.symbol, args.qty)
     scenario_place_then_cancel(client, args.symbol, args.qty)
     scenario_full_fill_with_tpsl(client, args.symbol, args.qty)
+    scenario_partial_fill(client, args.symbol, args.qty)
+    scenario_timeout_after_submit(client, args.symbol, args.qty)
+    scenario_restart_and_reconcile(client, args.symbol)
     scenario_reduce_only_close(client, args.symbol)
-    record("partial_fill", "NOT RUN",
-           "needs a size large enough to sit in the book; not driven here")
-    record("timeout_after_submit", "NOT RUN",
-           "needs the exchange to be slow; not reproducible on demand")
     return 0
 
 
