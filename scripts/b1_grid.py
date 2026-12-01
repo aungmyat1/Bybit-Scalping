@@ -54,7 +54,7 @@ def main():
             params=(("ema_period", str(ema)), ("entry_lookback", str(entry)),
                     ("exit_lookback", str(exit_))),
             setups=stats["count"], expectancy_r=stats["mean_r"],
-            note="b1_grid"))
+            sharpe_r=stats["sharpe_r"], note="b1_grid"))
         rows.append((entry, exit_, ema, stats))
         if (entry, exit_, ema) != BASE:
             neighbours.append(stats["mean_r"])

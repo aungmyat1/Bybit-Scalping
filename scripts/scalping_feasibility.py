@@ -159,8 +159,17 @@ def measure(bars, box_bars, target_r, rt_cost):
             results.append(best - cost_r)
     if not results:
         return None
+    mean_r = sum(results) / len(results)
+    # Per-trade Sharpe, so the ledger records the quantity the Deflated Sharpe
+    # actually deflates. Mean R alone is not comparable across candidates whose
+    # return volatility differs.
+    variance = (sum((r - mean_r) ** 2 for r in results)
+                / (len(results) - 1)) if len(results) > 1 else None
+    stdev = variance.sqrt() if variance is not None else None
     return {
-        "expectancy_r": sum(results) / len(results),
+        "expectancy_r": mean_r,
+        "sharpe_r": (mean_r / stdev) if stdev not in (None, Decimal("0"))
+        else None,
         "setups": len(results),
         "median_stop_frac": sorted(stop_fracs)[len(stop_fracs) // 2],
         "clear_floor": sum(
@@ -208,6 +217,7 @@ def run(ledger=None, committed_sha=None):
                     params=params,
                     setups=result["setups"],
                     expectancy_r=result["expectancy_r"],
+                    sharpe_r=result["sharpe_r"],
                     note=f"{label} {path.name}"))
             if best is None or result["expectancy_r"] > best[1]["expectancy_r"]:
                 best = (params, result)

@@ -17,8 +17,8 @@ Cost: maker round-trip 0.080% of notional, charged once per trade
 | Median hold | 40 bars |
 | Long side total | +30.226R |
 | Short side total | +2.704R |
-| Trials in the ledger | 3 |
-| Deflated Sharpe | 98.4% |
+| Trials in the ledger | 29 |
+| Deflated Sharpe | 94.6% |
 
 ## The gates
 
@@ -26,12 +26,11 @@ Cost: maker round-trip 0.080% of notional, charged once per trade
 |---|---|---|
 | V0 | pass | cost 0.008R at the median stop is within 0.15R |
 | V1 | pass | 149 trades over 6.392237442922374429223744293 years spanning both regimes |
-| V2 | pass | mean +0.221R, lower bound +0.031R, DSR 98.4% over 3 trials at 1.5x costs |
-| V3 | undetermined | no neighbouring cells were evaluated |
+| V2 | fail | Deflated Sharpe 94.6% is below 95% over 29 trials |
 
 **Adopted: no.**
 
-The sequence stopped at V3 (undetermined), so V4, V5 were not evaluated. A gate after a non-pass would be a verdict about a candidate that has already been rejected.
+The sequence stopped at V2 (fail), so V3, V4, V5 were not evaluated. A gate after a non-pass would be a verdict about a candidate that has already been rejected.
 
 ## What this does not prove
 
@@ -39,12 +38,13 @@ The sequence stopped at V3 (undetermined), so V4, V5 were not evaluated. A gate 
   years spanning a bull and a bear leg. Whether this data spans both is
   asserted by the caller, not measured here, so treat the regime claim
   as an assumption rather than as evidence.
-- The Deflated Sharpe is computed over 3 trial(s) in
+- The Deflated Sharpe is computed over 29 trial(s) in
   `docs/trials.jsonl`. That count is only as honest as the ledger: a
   grid cell that was run and never recorded is a trial the deflation
   does not see, and the DSR would then be too generous.
-- V3 needs a parameter grid on this dataset. One cell has no
-  neighbourhood, so V3 cannot pass however good the result is.
+- V3 reads neighbour cells from the trial ledger. Run
+  `scripts/b1_grid.py` first; with no grid recorded for this dataset
+  V3 is undetermined.
 - V6 (drawdown) and V7 (forward demo) are not implemented here. A
   positive expectancy says nothing about the worst run it contains.
 

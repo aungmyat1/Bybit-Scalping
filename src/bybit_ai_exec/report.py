@@ -635,6 +635,11 @@ def _sharpe_variance(values):
     searched, not the dispersion of one trial's returns. With a single
     strategy record the best available proxy is the variance of the rolling
     per-trade Sharpe, which is what this returns.
+
+    This is a *within-trial* proxy and is not the same quantity as the
+    across-trial dispersion the paper specifies. It is kept for the journal
+    report, where no trial set exists; the research scripts use
+    `trial_sharpe_variance` instead.
     """
     n = len(values)
     if n < 4:
@@ -644,6 +649,57 @@ def _sharpe_variance(values):
     if sd in (None, Decimal("0")):
         return None
     return (sd * sd) / Decimal(n)
+
+
+def trade_moments(values):
+    """Mean, stdev, per-trade Sharpe, skew and kurtosis of a trade R series.
+
+    The Deflated Sharpe needs the observed Sharpe *and* the skew and kurtosis of
+    the same returns, because its variance-of-the-Sharpe-estimator term is
+    non-normal. Returning all five together keeps a caller from pairing a Sharpe
+    from one series with moments from another, which is the mistake that made
+    the earlier B1 result look better than it was.
+
+    `kurtosis` is the non-excess value (3 for a normal distribution). Returns
+    None for any field the sample cannot support rather than substituting a
+    default.
+    """
+    parsed = [_d(v) for v in values]
+    parsed = [v for v in parsed if v is not None]
+    n = len(parsed)
+    if n == 0:
+        return None
+    mean = sum(parsed) / n
+    sd = _stdev(parsed)
+    sharpe = (mean / sd) if sd not in (None, Decimal("0")) else None
+    return {
+        "count": n,
+        "mean": mean,
+        "stdev": sd,
+        "sharpe": sharpe,
+        "skew": _skewness(parsed),
+        "kurtosis": _kurtosis(parsed),
+    }
+
+
+def trial_sharpe_variance(sharpes):
+    """Variance of the per-trade Sharpes across the trials that were searched.
+
+    This is the `Var(SR_n)` the Deflated Sharpe requires: the dispersion of the
+    Sharpes of the *candidates*, not of one candidate's trades. Feeding it the
+    variance of mean R instead is a category error — mean R and Sharpe differ by
+    the return volatility, which varies across candidates.
+
+    Returns None below two trials: a variance from one observation is not an
+    estimate, and the DSR must then be reported as undetermined rather than
+    computed from a guess.
+    """
+    parsed = [_d(v) for v in sharpes]
+    parsed = [v for v in parsed if v is not None]
+    if len(parsed) < 2:
+        return None
+    mean = sum(parsed) / len(parsed)
+    return sum((v - mean) ** 2 for v in parsed) / (len(parsed) - 1)
 
 
 def _trial_count(journal_path):

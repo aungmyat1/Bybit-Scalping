@@ -4,6 +4,10 @@
 *.pem
 *.db
 *.jsonl
+# The trial ledger is the evidence the Deflated Sharpe deflates against.
+# A gate result computed from an uncommitted file cannot be reproduced
+# from the repository, so this one file is tracked deliberately.
+!docs/trials.jsonl
 live-verification*.jsonl
 __pycache__/
 .pytest_cache/

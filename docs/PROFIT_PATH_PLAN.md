@@ -4,11 +4,29 @@ Status: approved 2026-12-01. Demo only; live is not authorized and no strategy i
 Risk management is owner-managed and is not part of this plan.
 
 Evidence basis: B1 on BTCUSDT H4 is +0.221R mean net over 149 trades; all 27 grid cells are net-positive
-([B1_GRID.md](./B1_GRID.md), V3 pass); Deflated Sharpe is 87.1% over 29 trials, so V2 fails
-([BACKTEST_TREND_BTC_FULL.md](./BACKTEST_TREND_BTC_FULL.md)). Daily-entry requirements are in
+([B1_GRID.md](./B1_GRID.md), V3 pass); Deflated Sharpe is **94.6%** over 29 trials, so V2 fails narrowly
+([BACKTEST_TREND_BTC_FULL.md](./BACKTEST_TREND_BTC_FULL.md)). The earlier 87.1% was computed from mean R
+where the paper requires a Sharpe, with normal skew/kurtosis defaults; see
+[PROFIT_RESEARCH.md](./PROFIT_RESEARCH.md) §6a-1. Daily-entry requirements are in
 [DAILY_ENTRY_REQUIREMENTS.md](./DAILY_ENTRY_REQUIREMENTS.md).
 
 ## 1. Objective
+### Owner-recorded directions (2026-12-02)
+
+The owner recorded these two proposed directions. They are aspirations for future
+strategy development and capital access, not verified performance claims or an
+authorization to implement autonomous execution, trade live, or purchase a prop
+firm evaluation. The current Demo-only scope remains in force.
+
+1. **Systematic Bot & Script Execution:** Build rule-based algorithmic bots (via Python/CCXT for crypto futures or MQL5 for FX/Gold) targeting high-probability intraday or swing setups with strict automated risk caps.
+2. **Prop Firm Capital Scaling:** Master a single style (e.g., 4H swing or NY-session intraday), pass prop firm evaluations to access $100K+ in funded capital without risking large personal savings, and withdraw bi-weekly profit splits.
+
+“High-probability” setups require validation. Funded-account size, access to
+capital, evaluation fees, payout eligibility and payout frequency depend on the
+selected firm's terms; the figures and schedule above are owner targets.
+
+### Current implementation objective
+
 Build and qualify, on Bybit Demo, a supervised AI-assisted trading system that produces one reviewed decision per day, and give the owner honest, reproducible evidence on whether B1 (and any later card) has a net edge after costs.
 
 - Not autonomous: the owner types `CONFIRM`; the AI never arms, confirms or places.

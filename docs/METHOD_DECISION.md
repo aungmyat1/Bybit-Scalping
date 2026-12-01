@@ -12,7 +12,7 @@ This is that scorecard.
 | Method | Holding | Typical stop | V0 cost | V1 sample | V2 net | Verdict |
 |---|---|---:|---|---|---|---|
 | **A** scalping M15/H1/H4 | minutes | 0.145% / 0.305% / 0.666% | fail / fail / **pass** | pass | **negative on all three** | **retired** |
-| **B1** H4 trend following | days | 9.8-17.6% | **pass** (0.005-0.008R) | **pass** (127-149 trades, 5.1-6.4y) | **pass** on BTC, **fail** on ETH and SOL | **not adoptable** |
+| **B1** H4 trend following | days | 9.8-17.6% | **pass** (0.005-0.008R) | **pass** (127-149 trades, 5.1-6.4y) | **unresolved** — the DSR was computed from the wrong inputs | **not approved** |
 | **B2** H1 compression breakout | hours-days | 0.3-0.6% | marginal | not run | not run | **not started** |
 
 ## 2. Method A: retired
@@ -34,7 +34,7 @@ project has been carrying:
 A fee-tier upgrade fixes the first and leaves the second untouched. That is why
 Method A is retired rather than retuned.
 
-## 3. Method B1: measured on 2020-onward data, and why it is still not adoptable
+## 3. Method B1: measured on 2020-onward data, and why it is still not approved
 
 The first B1 run used 1.4 years of BTCUSDT H4 and reported 30 trades, mean net
 +0.158R, with the **short** side carrying it (+4.922R short against -0.181R
@@ -76,9 +76,9 @@ evidence than before, and still not the same thing as an edge.
 |---|---|---|---|---|
 | V0 cost | pass | pass | pass | 0.005-0.008R at the median stop |
 | V1 sample | pass | pass | pass | 127-149 trades over 5.1-6.4 years |
-| V2 net expectancy | **pass** | **fail** | **fail** | BTC: lower bound +0.031R, DSR 98.4%. ETH: lower bound -0.012R is not above 0. SOL: DSR 89.8% below the 95% floor |
-| V3 plateau | **undetermined** | not reached | not reached | one cell per symbol; there is no parameter neighbourhood to inspect |
-| V4 walk-forward | not reached | not reached | not reached | the sequence stops at the first non-pass |
+| V2 net expectancy | **fail** (94.6%) | **fail** (82.2%) | **fail** (94.8%) | Corrected DSR over 29 trials. BTC and SOL miss the 95% floor narrowly; ETH's 90% lower bound is -0.012R |
+| V3 plateau | **pass** | not reached | not reached | 26 of 26 neighbouring cells net-positive ([B1_GRID.md](./B1_GRID.md)) |
+| V4 walk-forward | **undetermined** | not reached | not reached | calendar buckets are not a walk-forward; no train/test boundary exists yet |
 | V5 concentration | not reached | not reached | not reached | the sequence stops at the first non-pass |
 | V6 drawdown | **not run** | **not run** | **not run** | needs a Monte Carlo and an owner tolerance (decision O5) |
 
@@ -88,27 +88,54 @@ candidate that has already been rejected is not information. It does mean,
 though, that the walk-forward and concentration work described below was run
 **separately** and is not part of any symbol's gate result.
 
-V2 is now the binding gate, and it fails on two of three symbols. The failure is
-narrow but real: ETHUSDT's 90% bootstrap lower bound is -0.012R, so the positive
-mean is not distinguishable from zero at that confidence, and SOLUSDT's Deflated
-Sharpe of 89.8% does not clear the 95% floor once the three-symbol search is
-counted. BTCUSDT's +0.221R with a +0.031R lower bound is the strongest of the
-three, and it is *undetermined* rather than passing only because a single trial
-cannot be deflated against itself.
+**V2 was being computed from the wrong inputs, and the correction changed the
+number by 7.5 points.** The Deflated Sharpe was being called as
 
-**A caveat on BTCUSDT's V2 pass.** The Deflated Sharpe is computed over the
-three trials in `docs/trials.jsonl`, and those three trials are the *same
-parameters on three different symbols*. That is a legitimate trial count in the
-narrow sense that three tests were run, but it is a weak dispersion estimate:
-three points, all from one rule, cannot characterise the spread of a search
-space. The DSR is also fed per-trade R as a Sharpe proxy, which is proportional
-for a fixed sample but is still a proxy.
+```python
+deflated_sharpe_ratio(stats["mean_r"], trials, spread, stats["count"])
+```
 
-So BTCUSDT's V2 pass should be read as "this result survives deflation against
-the three tests actually recorded", not as "this rule is proven". The way to
-make it a real pass is to run a parameter grid on BTCUSDT and record every
-cell — which is exactly what V3 needs too. V2 and V3 are blocked on the same
-missing artifact.
+with `spread` the variance of mean R across trials. Three errors:
+
+1. **Mean R was passed where a Sharpe belongs.** The two differ by the return
+   volatility, which varies across candidates, so they are not interchangeable.
+2. **Skew and kurtosis were left at their normal defaults.** The paper's
+   variance-of-the-Sharpe-estimator term is non-normal by construction, and a
+   trend follower's returns are fat-tailed and negatively skewed.
+3. **Recorded trials were treated as independent trials.** Neighbouring grid
+   cells share most of their trades, so 29 recorded is not 29 independent.
+
+Neither the earlier 98.4% nor the later 87.1% is evidence for or against B1.
+Both are withdrawn. The inputs are now corrected in code and every symbol's
+report has been regenerated against one 29-trial ledger:
+
+| Symbol | DSR (corrected) | DSR (wrong inputs) | V2 |
+|---|---:|---:|---|
+| BTCUSDT H4 | **94.6%** | 87.1% | fail — 94.6% < 95% |
+| ETHUSDT H4 | 82.2% | 82.5% | fail — lower bound -0.012R |
+| SOLUSDT H4 | **94.8%** | 89.8% | fail — 94.8% < 95% |
+
+The correction moved BTC **towards** the candidate, not away from it. The wrong
+inputs were not conservative; they understated the result. BTC and SOL now miss
+the floor by 0.4 and 0.2 points. A gate that fails by 0.4 points still fails and
+is reported as a failure, but it is a materially different situation from 87.1%,
+and the remaining work in §4 is worth doing before retiring B1.
+
+**What is not withdrawn:** ETHUSDT's 90% bootstrap lower bound is -0.012R, so
+its positive mean is not distinguishable from zero at that confidence. That
+check does not depend on the DSR and it stands.
+
+**A claim in the previous revision is withdrawn.** It said there is "no way to
+claim both" a positive neighbourhood and a surviving deflation at this sample
+size. That was an inference from one miscalculated number, not a result. A
+plateau and a multiple-testing adjustment can both hold; they have not been
+shown to fail here.
+
+**A second claim is withdrawn.** The previous revision said the grid "broke V2".
+It did not. The grid raised the trial count, which is a real cost, but the
+larger error was the input defect, and correcting it recovered most of the
+difference. The grid's actual effect is: V3 passes, and the deflation charge
+rises from 3 to 29 trials.
 
 **Two gate defects were found and fixed while doing this**, and both had been
 inflating results:
@@ -121,8 +148,13 @@ inflating results:
 - V3 was reading the ledger's whole `trend_following` family, so the same
   parameters on ETHUSDT and SOLUSDT counted as BTCUSDT's "neighbouring cells",
   and the cell itself counted as its own neighbour. It now filters by dataset
-  and excludes the current cell. BTCUSDT's V3 is therefore **undetermined**,
-  not the pass the earlier wiring produced.
+  and excludes the current cell. That fix made V3 *undetermined* at the time;
+  the grid has since been run, and V3 now **passes** on 26 of 26 neighbouring
+  cells ([B1_GRID.md](./B1_GRID.md)).
+- V4 was being fed six-month calendar buckets as if they were folds. No
+  parameter is fitted on a train window and frozen before a test window, so
+  nothing was out of sample. V4 is now **undetermined** until
+  `scripts/walk_forward.py` runs on this rule with chronological boundaries.
 
 ## 4. What the plan says to do next
 
@@ -133,18 +165,22 @@ For B1 to become adoptable it needs, in this order:
 
 1. ~~**More data.**~~ **Done.** BTCUSDT, ETHUSDT and SOLUSDT H1/H4 now run from
    2020/2021, and B1 was re-run unchanged on all three.
-2. **A parameter grid, recorded cell by cell.** `ledger.py` is now wired into
-   both research scripts and `docs/trials.jsonl` holds 19 distinct trials (1 B1
-   cell, 18 scalping cells). B1 still has only one cell, so its own family has
-   no dispersion to deflate against and V3 has no neighbourhood to inspect.
-   Running the grid is the single change that unblocks both V2 and V3.
+2. ~~**A parameter grid, recorded cell by cell.**~~ **Done.** `docs/trials.jsonl`
+   holds 47 distinct trials, 29 in the `trend_following` family, 27 of those on
+   BTCUSDT. The grid is in [B1_GRID.md](./B1_GRID.md) and V3 **passes** on 26 of
+   26 neighbouring cells. The grid did not settle V2, because V2's inputs were
+   wrong; see §3.
 3. **A walk-forward with anchored windows** of at least 6 months or 40 trades.
    The current 30-day folds hold about 20 trades each, which is too few to say
    anything about a fold.
 4. **A drawdown tolerance chosen before the result is seen** (decision O5).
 
-Item 2 is now the highest-value next step, because it is the only one that
-converts an *undetermined* gate into a decided one.
+Item 2 is done, and so is the measurement fix: the DSR inputs are corrected, an
+independent reference implementation checks the formula to 1e-6, and all three
+symbols are regenerated against one 29-trial ledger. The highest-value next step
+is now item 3 — a genuine walk-forward with chronological train/test boundaries
+— because it is the only remaining test that can distinguish a rule that
+generalises from one fitted to the whole sample.
 
 ## 4a. A sizing blocker that no gate catches
 
@@ -202,39 +238,59 @@ realised risk fraction is systematically *below* the configured one, so a
 
 ## 5. The decision
 
-**Adopt none, today.** B1 now has a real sample and a positive net result on
-three symbols. It passes V0, V1 and V2 on BTCUSDT and fails V2 on ETHUSDT and
-SOLUSDT. It cannot be adopted on that record, for three separate reasons:
+**Adopt none, today. B1 is not approved, and it is not retired either.**
 
-1. **Two of three symbols fail the deflation gate.** A rule that works on one
-   symbol out of three is a rule about that symbol until proven otherwise.
-2. **V3 has never been evaluated.** One parameter cell has no neighbourhood, so
-   there is no evidence the result is a plateau rather than a lucky point.
+Its status is: **positive historical net expectancy; statistical validation
+unresolved; not approved.** Demo-only restriction unchanged.
+
+That is deliberately weaker than "passes V2" and stronger than "no edge". What
+is established:
+
+- +0.221R mean net over 149 trades on BTCUSDT H4, positive on both sides, cost
+  0.008R at the median stop. V0, V1 and V3 pass.
+- V2 fails on all three symbols with the corrected DSR: BTC 94.6%, ETH 82.2%,
+  SOL 94.8%, against a 95% floor. ETH also fails on its bootstrap lower bound
+  (-0.012R), which is independent of the DSR.
+
+What is not established, and blocks any verdict:
+
+1. **V2 fails narrowly, and the margin is inside the method's own uncertainty.**
+   BTC misses by 0.4 points and SOL by 0.2. The DSR is fed per-trade R as a
+   Sharpe proxy and the trial count treats correlated grid cells as independent,
+   so a 0.4-point margin is not a decisive separation. It is a failure, and it
+   is reported as one, but it is not the same as a clear rejection.
+2. **V4 has never been run.** Calendar buckets are not a walk-forward. No
+   parameter has been frozen before a test window.
 3. **It is not sizeable on this account.** At 984.39 USDT equity and 0.5% risk,
    one BTCUSDT step risks 6.00 USDT against a 4.92 USDT budget, so the position
-   floors to zero. See section 4a.
+   floors to zero. See section 4a. This one is independent of every statistic
+   above and would block adoption even if V2 passed.
 
 The distinction from Method A is the whole point of the gate sequence. Method A
 was tested and failed on every timeframe, including the one where cost was not
-the binding constraint. Method B1 was tested and passed the first three gates on
-one symbol. Reporting those as the same outcome would be as wrong as reporting
-B1 as a success.
+the binding constraint. Method B1 was tested, passes V0, V1 and V3 on BTCUSDT,
+and fails V2 on all three symbols. Reporting those as the same outcome would be
+as wrong as reporting B1 as a success — but so would reporting a V2 failure as
+a pass because the earlier, smaller ledger produced one.
 
 ## 6. What would change this memo
 
 | Event | Effect |
 |---|---|
 | ~~3 years of data for BTCUSDT~~ | **done** — V1 passes on all three symbols |
-| A B1 parameter grid in the ledger | V2 and V3 both become evaluable |
+| ~~A B1 parameter grid in the ledger~~ | **done** — V3 passes; V2 still unresolved |
+| A corrected DSR with an independent reference check | V2 becomes readable at all |
+| A genuine walk-forward on B1 | V4 becomes evaluable |
 | B1 passing V1-V6 | adopt B1, then V7 forward demo |
 | B1 failing V4 | retire B1 the way A was retired |
 | B2 measured | add a row to the scorecard |
 
 ## 7. What this memo does not claim
 
-- It does not claim B1 has an edge. It claims B1 has a positive net measurement
-  on three symbols over a full cycle, passes the first three gates on one of
-  them, and is not sizeable on the account it would trade.
+- It does not claim B1 has an edge, and it does not claim B1 has been refuted.
+  It claims B1 has a positive net measurement on three symbols over a full cycle,
+  passes V0, V1 and V3 on BTCUSDT, has an unresolved V2 because the metric was
+  miscomputed, has no V4, and is not sizeable on the account it would trade.
 - It does not claim scalping is impossible. It claims this rule family, on this
   venue, at this fee tier, at these stop sizes, has no edge — and that the
   evidence is in [SCALPING_REALITY.md](./SCALPING_REALITY.md).

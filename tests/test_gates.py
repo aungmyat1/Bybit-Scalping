@@ -29,6 +29,7 @@ from bybit_ai_exec.gates import (
     v7_forward_demo,
 )
 from bybit_ai_exec.ledger import Ledger, LedgerError, Trial, dispersion
+from bybit_ai_exec.report import deflated_sharpe_ratio
 
 
 def trial(**overrides):
@@ -40,6 +41,7 @@ def trial(**overrides):
         params=(("box_bars", "1"), ("target", "2")),
         setups=42,
         expectancy_r=Decimal("-0.5"),
+        sharpe_r=Decimal("-0.25"),
     )
     base.update(overrides)
     return Trial(**base)
@@ -370,3 +372,171 @@ def test_an_undetermined_gate_stops_the_sequence():
     verdicts, adopted = evaluate_all(results)
     assert not adopted
     assert verdicts[0].verdict is Verdict.UNDETERMINED
+
+def test_a_plateau_found_by_a_grid_fails_deflation_at_the_grid_size():
+    # The B1 grid found 26 of 26 neighbouring cells net-positive, which passes
+    # V3. Those same 27 cells are 27 trials, so V2 must deflate against 27 and
+    # not against the 3 symbols the rule was first run on. The two gates are in
+    # tension by design: a plateau is found *by* a search, and the search is
+    # what the deflation charges for. Measured on BTCUSDT H4: DSR 97.8% at 3
+    # trials (pass) and 86.9% at 27 (fail).
+    mean_r = Decimal("0.2210113263665109141569338903")
+    lower = Decimal("0.031")
+    spread = Decimal("0.003967338548999132607670112508")
+    sample = 149
+
+    at_three = deflated_sharpe_ratio(mean_r, 3, spread, sample)
+    at_grid = deflated_sharpe_ratio(mean_r, 27, spread, sample)
+
+    assert at_three > at_grid
+    assert v2_net_expectancy(mean_r, lower, at_three, 3).verdict is Verdict.PASS
+    assert v2_net_expectancy(mean_r, lower, at_grid, 27).verdict is Verdict.FAIL
+
+def test_a_trial_records_its_sharpe_separately_from_its_expectancy(tmp_path):
+    # Mean R and Sharpe differ by the return volatility, so a ledger that keeps
+    # only mean R cannot deflate honestly: two candidates with the same mean R
+    # and different volatility are not the same result.
+    ledger = Ledger(tmp_path / "trials.jsonl")
+    ledger.append(trial(expectancy_r=Decimal("0.20"),
+                        sharpe_r=Decimal("0.14")))
+    stored = ledger.entries()[0]
+    assert stored.expectancy_r == Decimal("0.20")
+    assert stored.sharpe_r == Decimal("0.14")
+
+
+def test_a_trial_without_a_sharpe_still_loads_but_is_skipped_by_sharpes(
+        tmp_path):
+    # Older ledger lines predate the field. They must load, and they must not
+    # be approximated from their expectancy, because a mean R is not a Sharpe.
+    ledger = Ledger(tmp_path / "trials.jsonl")
+    ledger.append(trial(params=(("box_bars", "1"),), sharpe_r=None))
+    ledger.append(trial(params=(("box_bars", "2"),), sharpe_r=Decimal("0.3")))
+    assert len(ledger.entries()) == 2
+    assert ledger.sharpes() == (Decimal("0.3"),)
+
+
+def test_the_sharpe_variance_is_across_trials_not_within_one():
+    # The DSR's Var(SR_n) is the dispersion of the candidates' Sharpes. Feeding
+    # it the variance of one candidate's trades is a different quantity and
+    # makes the deflation too generous.
+    from bybit_ai_exec.report import trial_sharpe_variance
+
+    assert trial_sharpe_variance([Decimal("0.1")]) is None
+    # Sample variance of (0.1, 0.3) is 0.02.
+    assert trial_sharpe_variance([Decimal("0.1"), Decimal("0.3")]) == \
+        Decimal("0.02")
+
+
+def test_trade_moments_pairs_the_sharpe_with_its_own_skew_and_kurtosis():
+    from bybit_ai_exec.report import trade_moments
+
+    values = [Decimal("1"), Decimal("-1"), Decimal("1"), Decimal("-1")]
+    moments = trade_moments(values)
+    assert moments["count"] == 4
+    assert moments["mean"] == 0
+    assert moments["sharpe"] == 0
+    # A symmetric two-point distribution has zero skew, and its kurtosis is
+    # well below the normal value of 3. The exact figure depends on whether the
+    # fourth moment is normalised by the sample or population stdev; what
+    # matters here is that the moments come from the same series as the Sharpe
+    # and are not the normal defaults.
+    assert moments["skew"] == 0
+    assert moments["kurtosis"] < Decimal("3")
+    assert moments["kurtosis"] > 0
+
+# -- an independent reference for the Deflated Sharpe ----------------------
+#
+# The module's implementation is checked against a second one written from the
+# paper's formula using only `math`, with the normal quantile found by bisection
+# on `math.erf` rather than by the module's own rational approximation. Two
+# implementations that share no code and agree are evidence the formula is
+# transcribed correctly; one implementation agreeing with itself is not.
+#
+# The tolerance is 1e-6, not 1e-9, and the reason is measured rather than
+# guessed: the module's `_norm_ppf` is a rational approximation whose absolute
+# error is about 3e-9 over (0, 1), and that error is amplified by the
+# sqrt(variance) factor in E[max SR]. The observed worst-case disagreement
+# across the cases below is 6.7e-8. A tighter tolerance would fail on the
+# approximation, not on the formula, and loosening it silently would hide a real
+# formula error of the same size. 1e-6 is two orders of magnitude above the
+# measured approximation error and far below any error that would change a
+# verdict at the 95% threshold.
+
+import math
+
+
+def _ref_norm_cdf(z):
+    return 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
+
+
+def _ref_norm_ppf(p):
+    """Inverse standard normal by bisection on erf. Independent of the module."""
+    lo, hi = -40.0, 40.0
+    for _ in range(200):
+        mid = (lo + hi) / 2.0
+        if _ref_norm_cdf(mid) < p:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2.0
+
+
+def _ref_expected_max_sharpe(trials, sr_variance):
+    """Bailey & Lopez de Prado (2014), Appendix 1."""
+    n = float(trials)
+    g = 0.5772156649015329  # Euler-Mascheroni
+    z1 = _ref_norm_ppf(1.0 - 1.0 / n)
+    z2 = _ref_norm_ppf(1.0 - 1.0 / (n * math.e))
+    return math.sqrt(sr_variance) * ((1.0 - g) * z1 + g * z2)
+
+
+def _ref_deflated_sharpe(observed_sr, trials, sr_variance, sample_length,
+                         skew=0.0, kurtosis=3.0):
+    sr0 = _ref_expected_max_sharpe(trials, sr_variance)
+    t = float(sample_length)
+    var = (1.0 - skew * observed_sr
+           + (kurtosis - 1.0) / 4.0 * observed_sr * observed_sr) / (t - 1.0)
+    z = (observed_sr - sr0) / math.sqrt(var)
+    return _ref_norm_cdf(z)
+
+
+def test_the_deflated_sharpe_matches_an_independent_implementation():
+    from bybit_ai_exec.report import deflated_sharpe_ratio
+
+    cases = [
+        # (observed_sr, trials, sr_variance, sample, skew, kurtosis)
+        (0.1437, 3, 0.002487, 149, 0.0, 3.0),
+        (0.1437, 27, 0.003967, 149, 0.0, 3.0),
+        (0.1694, 27, 0.003967, 155, -0.4, 5.2),
+        (0.0500, 2, 0.010000, 60, 0.8, 7.5),
+        (0.3000, 100, 0.020000, 400, -1.2, 9.0),
+    ]
+    for sr, trials, var, sample, skew, kurt in cases:
+        got = deflated_sharpe_ratio(
+            Decimal(str(sr)), trials, Decimal(str(var)), sample,
+            skew=Decimal(str(skew)), kurtosis=Decimal(str(kurt)))
+        want = _ref_deflated_sharpe(sr, trials, var, sample, skew, kurt)
+        assert got is not None
+        assert abs(float(got) - want) < 1e-6, (sr, trials, var, sample)
+
+
+def test_the_expected_max_sharpe_matches_an_independent_implementation():
+    from bybit_ai_exec.report import expected_max_sharpe
+
+    for trials, var in ((2, 0.01), (3, 0.002487), (27, 0.003967),
+                        (100, 0.02)):
+        got = expected_max_sharpe(trials, Decimal(str(var)))
+        want = _ref_expected_max_sharpe(trials, var)
+        assert abs(float(got) - want) < 1e-6, (trials, var)
+
+
+def test_the_deflated_sharpe_falls_as_the_trial_count_rises():
+    # The whole point of the adjustment: the same observed Sharpe is less
+    # impressive when it is the best of more attempts.
+    from bybit_ai_exec.report import deflated_sharpe_ratio
+
+    sr = Decimal("0.1437")
+    var = Decimal("0.003967")
+    values = [deflated_sharpe_ratio(sr, n, var, 149) for n in (2, 3, 27, 100)]
+    assert all(v is not None for v in values)
+    assert values == sorted(values, reverse=True)

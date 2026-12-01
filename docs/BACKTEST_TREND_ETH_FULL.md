@@ -17,8 +17,8 @@ Cost: maker round-trip 0.080% of notional, charged once per trade
 | Median hold | 41 bars |
 | Long side total | +14.090R |
 | Short side total | +2.942R |
-| Trials in the ledger | 3 |
-| Deflated Sharpe | 82.5% |
+| Trials in the ledger | 29 |
+| Deflated Sharpe | 82.2% |
 
 ## The gates
 
@@ -38,12 +38,13 @@ The sequence stopped at V2 (fail), so V3, V4, V5 were not evaluated. A gate afte
   years spanning a bull and a bear leg. Whether this data spans both is
   asserted by the caller, not measured here, so treat the regime claim
   as an assumption rather than as evidence.
-- The Deflated Sharpe is computed over 3 trial(s) in
+- The Deflated Sharpe is computed over 29 trial(s) in
   `docs/trials.jsonl`. That count is only as honest as the ledger: a
   grid cell that was run and never recorded is a trial the deflation
   does not see, and the DSR would then be too generous.
-- V3 needs a parameter grid on this dataset. One cell has no
-  neighbourhood, so V3 cannot pass however good the result is.
+- V3 reads neighbour cells from the trial ledger. Run
+  `scripts/b1_grid.py` first; with no grid recorded for this dataset
+  V3 is undetermined.
 - V6 (drawdown) and V7 (forward demo) are not implemented here. A
   positive expectancy says nothing about the worst run it contains.
 

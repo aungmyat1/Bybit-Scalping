@@ -51,6 +51,13 @@ class Trial:
     `dataset_id` and `spec_sha256` are required because a result without them
     cannot be reproduced, and an unreproducible result cannot be deflated
     honestly — there is no way to tell whether two entries are the same trial.
+
+    `sharpe_r` is the per-trade Sharpe (mean R / stdev R) and is what the
+    Deflated Sharpe actually needs. `expectancy_r` alone is not a substitute:
+    two candidates with the same mean R but different volatility have different
+    Sharpes, so deflating on mean R would compare incomparable quantities. It is
+    optional only so that older ledger lines still load; a trial without it
+    cannot contribute to a deflation and `sharpes()` skips it.
     """
 
     dataset_id: str
@@ -60,6 +67,7 @@ class Trial:
     params: tuple
     setups: int
     expectancy_r: Decimal
+    sharpe_r: Decimal | None = None
     note: str = ""
 
     def __post_init__(self):
@@ -71,6 +79,8 @@ class Trial:
         object.__setattr__(self, "setups", int(self.setups))
         object.__setattr__(self, "expectancy_r",
                            _d(self.expectancy_r, "expectancy_r"))
+        if self.sharpe_r is not None:
+            object.__setattr__(self, "sharpe_r", _d(self.sharpe_r, "sharpe_r"))
         object.__setattr__(self, "params", tuple(sorted(
             (str(k), str(v)) for k, v in dict(self.params).items())))
 
@@ -83,6 +93,7 @@ class Trial:
             "params": [list(p) for p in self.params],
             "rule": self.rule,
             "setups": self.setups,
+            "sharpe_r": None if self.sharpe_r is None else str(self.sharpe_r),
             "spec_sha256": self.spec_sha256,
         }
 
@@ -138,6 +149,7 @@ class Ledger:
                 params=tuple(tuple(p) for p in raw.get("params", ())),
                 setups=raw.get("setups", 0),
                 expectancy_r=raw["expectancy_r"],
+                sharpe_r=raw.get("sharpe_r"),
                 note=raw.get("note", ""),
             ))
         return tuple(out)
@@ -167,6 +179,25 @@ class Ledger:
             if rule is not None and trial.rule != rule:
                 continue
             seen.setdefault(trial.key(), trial.expectancy_r)
+        return tuple(seen.values())
+
+    def sharpes(self, *, dataset_id=None, rule=None):
+        """The per-trade Sharpe of every distinct trial that recorded one.
+
+        This is the input the Deflated Sharpe needs: the dispersion of the
+        Sharpes of the trials that were searched. Trials written before
+        `sharpe_r` existed are skipped rather than approximated from their
+        expectancy, because a mean R is not a Sharpe.
+        """
+        seen = {}
+        for trial in self.entries():
+            if dataset_id is not None and trial.dataset_id != dataset_id:
+                continue
+            if rule is not None and trial.rule != rule:
+                continue
+            if trial.sharpe_r is None:
+                continue
+            seen.setdefault(trial.key(), trial.sharpe_r)
         return tuple(seen.values())
 
     def sha256(self):

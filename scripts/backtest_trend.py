@@ -28,8 +28,13 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from bybit_ai_exec.costs import round_trip_cost  # noqa: E402
-from bybit_ai_exec.ledger import Ledger, Trial, dispersion  # noqa: E402
-from bybit_ai_exec.report import deflated_sharpe_ratio  # noqa: E402
+from bybit_ai_exec.ledger import Ledger, Trial  # noqa: E402
+from bybit_ai_exec.report import (  # noqa: E402
+    _stdev,
+    deflated_sharpe_ratio,
+    trade_moments,
+    trial_sharpe_variance,
+)
 from bybit_ai_exec.gates import (  # noqa: E402
     v0_feasibility,
     v1_sample,
@@ -142,9 +147,17 @@ def summarise(trades):
     if not trades:
         return None
     values = [t["r"] for t in trades]
+    mean_r = sum(values) / len(values)
+    sd_r = _stdev(values)
     return {
         "count": len(values),
-        "mean_r": sum(values) / len(values),
+        "mean_r": mean_r,
+        "stdev_r": sd_r,
+        # Per-trade Sharpe. This, not mean R, is what the Deflated Sharpe
+        # deflates: two candidates with the same mean R and different
+        # volatility are not the same result.
+        "sharpe_r": (mean_r / sd_r) if sd_r not in (None, Decimal("0"))
+        else None,
         "win_rate": Decimal(sum(1 for v in values if v > 0)) / Decimal(len(values)),
         "median_stop_frac": sorted(t["stop_frac"] for t in trades)[len(trades) // 2],
         "median_bars": sorted(t["bars_held"] for t in trades)[len(trades) // 2],
@@ -204,17 +217,25 @@ def main():
                     ("ema_period", str(EMA_PERIOD))),
             setups=stats["count"],
             expectancy_r=stats["mean_r"],
+            sharpe_r=stats["sharpe_r"],
             note=f"{Path(args.data).name}"))
 
     trials = ledger.trial_count(rule="trend_following")
-    spread = dispersion(ledger.expectancies(rule="trend_following"))
-    # The DSR takes a Sharpe, not an R multiple. For a fixed sample the two are
-    # proportional, so the per-trade R is used as the Sharpe proxy and the
-    # dispersion is measured on the same scale. That is stated rather than
-    # hidden: it is a proxy, and the gate is reported as such.
-    dsr = (deflated_sharpe_ratio(stats["mean_r"], trials, spread,
-                                 stats["count"])
-           if spread is not None and trials >= 2 else None)
+    # The Deflated Sharpe needs the dispersion of the *Sharpes* of the trials
+    # that were searched. Feeding it the variance of mean R was a category
+    # error: mean R and Sharpe differ by the return volatility, which varies
+    # across candidates, so the two are not interchangeable.
+    spread = trial_sharpe_variance(ledger.sharpes(rule="trend_following"))
+    # Skew and kurtosis are measured on this candidate's own trade returns,
+    # which is what the paper's variance-of-the-Sharpe-estimator term needs.
+    # Passing the normal defaults would understate the estimator variance for
+    # the fat-tailed, negatively-skewed distribution a trend follower produces.
+    moments = trade_moments([t["r"] for t in trades])
+    dsr = (deflated_sharpe_ratio(moments["sharpe"], trials, spread,
+                                 moments["count"], skew=moments["skew"],
+                                 kurtosis=moments["kurtosis"])
+           if spread is not None and trials >= 2
+           and moments["sharpe"] is not None else None)
     # V3 asks whether the chosen cell sits on a plateau. A neighbour is a
     # different parameter cell on the *same* data, so the filter is by dataset:
     # the same parameters on another symbol are a different test, not a
@@ -279,7 +300,11 @@ def main():
         v1_sample(stats["count"], years, has_bull_leg=True, has_bear_leg=True),
         v2_net_expectancy(stats["mean_r"], lower or Decimal("-1"), dsr, trials),
         v3_plateau(neighbours),
-        v4_walk_forward(stats["mean_r"], half_year_folds(trades)),
+        # Calendar buckets are NOT a walk-forward: no parameter is fitted on a
+        # train window and frozen before a test window. Passing them here would
+        # report a V4 verdict the evidence does not support, so V4 is left
+        # undetermined until scripts/walk_forward.py runs on this rule.
+        v4_walk_forward(stats["mean_r"], ()),
         v5_concentration(values, side_results={
             "long": stats["long_r"], "short": stats["short_r"]}),
     ]
