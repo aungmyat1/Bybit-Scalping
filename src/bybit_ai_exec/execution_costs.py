@@ -405,6 +405,13 @@ def render(measurements, assumptions=None, by_symbol=None, fee_defaults=None):
             "sample is 20 fills against a 50-order floor and Demo fees need not",
             "match mainnet.",
             "",
+            "**Correction.** An earlier commit message for this work said the",
+            "measured fees were \"below the VIP0 defaults\". That was wrong, and",
+            "wrong in the unsafe direction: it understated cost. Both measured",
+            "fees are above the defaults. The comparison above is computed by",
+            "`compare_to_default` rather than described in prose, so the",
+            "direction cannot be mistyped again.",
+            "",
         ]
     lines += [
         "## What this does not measure",

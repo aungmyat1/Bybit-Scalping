@@ -247,3 +247,38 @@ def test_the_render_names_every_failure():
     assert "PREFLIGHT FAIL" in text
     assert "environment" in text
     assert "clock" in text
+
+
+# -- the docs must say what the code does --------------------------------
+
+
+def test_the_three_status_documents_state_the_demo_only_position():
+    """A reader must not have to infer the authorization state.
+
+    The three documents a new reader opens first must each say, in words, that
+    the plumbing is demo-ready, that live is not authorized, and that no
+    strategy is approved. A doc that drifts from the code is the defect this
+    project has already had once.
+    """
+    root = Path(__file__).resolve().parents[1]
+    required = ("demo-ready plumbing", "live is not authorized",
+                "no strategy is approved")
+    for name in ("README.md", "docs/OBJECTIVE.md", "docs/TWO_STAGE_STATUS.md"):
+        text = (root / name).read_text(encoding="utf-8").lower()
+        for phrase in required:
+            assert phrase in text, f"{name} does not say {phrase!r}"
+
+
+def test_the_cost_docs_record_the_fee_direction_correctly():
+    """Measured fees are ABOVE the defaults, so the model understates cost.
+
+    The earlier commit message said "below", which is the unsafe direction. The
+    correction is recorded in COSTS.md and must not drift back.
+    """
+    root = Path(__file__).resolve().parents[1]
+    text = (root / "docs" / "COSTS.md").read_text(encoding="utf-8")
+    low = text.lower()
+    assert "0.0220%" in text and "0.0605%" in text
+    assert "understates" in low
+    assert "below the vip0 defaults" in low, (
+        "the correction must name the original error so it cannot recur")

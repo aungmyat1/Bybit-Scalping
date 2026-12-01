@@ -16,6 +16,13 @@ path; `costs.py` and `limits.py` are owned by Stage 1 and read by Stage 2; a
 ticket is the only output toward the owner, and the AI never arms a session,
 confirms a ticket, or places an order.
 
+> **Status: demo-ready plumbing. Live is NOT authorized. No strategy is approved.**
+>
+> Stage 1 is ready for supervised trading on Bybit **Demo** with no strategy
+> attached. The order path refuses any environment that is not demo, and
+> `bybit-ai-exec preflight` must exit 0 before a session starts. Nothing here
+> authorizes mainnet trading.
+
 ## Stage 1
 
 | Task | State | Evidence |
@@ -27,10 +34,10 @@ confirms a ticket, or places an order.
 | S1-12 owner picks values | **partial** | stricter-of-both defaults applied; the owner has not recorded a decision |
 | S1-13 property test: no path bypasses the limits | **done** | `test_no_other_module_defines_a_competing_limit_constant` |
 | S1-14 sizing tests | **done** | `test_sizing.py`, 26 tests |
-| S1-2 order lifecycle on Demo | **partial** | 7 of 9 scenarios pass live (`docs/lifecycle-evidence.jsonl`); partial fill and timeout-after-submit not reproducible on demand |
+| S1-2 order lifecycle on Demo | **partial** | 11 of 12 scenarios pass live; partial fill is NOT RUN because it needs a counterparty. See [LIFECYCLE_EVIDENCE.md](./LIFECYCLE_EVIDENCE.md) |
 | S1-3 measured execution costs | **partial** | `execution_costs.py` + `scripts/measure_costs.py`; 20 fills measured, below the 50-order floor |
 | S1-4 data foundation | **partial** | `dataset.py` + `scripts/verify_data.py`; BTCUSDT, ETHUSDT and SOLUSDT H1/H4 from 2020/2021, plus funding history. Open interest is still missing |
-| S1-5 operations and observability | **partial** | signer vendored, real process-kill drill passes ([PROCESS_KILL_DRILL.md](./PROCESS_KILL_DRILL.md)), [RUNBOOK.md](./RUNBOOK.md) written; no external alert sink, no scheduler |
+| S1-5 operations and observability | **partial** | signer vendored; real process-kill drill against a live Demo position passes ([LIVE_KILL_DRILL.md](./LIVE_KILL_DRILL.md)); `preflight` is the required first step ([RUNBOOK.md](./RUNBOOK.md)); no external alert sink, no scheduler |
 | S1-6 qualification | **partial** | R2 harness built (`conformance.py`); R1 not run live; R3 has no fills |
 
 ### Stage 1 gates
@@ -39,10 +46,10 @@ confirms a ticket, or places an order.
 |---|---|---|
 | G1.0 | baseline tagged, environment unambiguous | **pass** |
 | G1.1 | one limits file, hash visible in every session record | **pass** |
-| G1.2 | every lifecycle scenario passed once with evidence | **partial** - 7 of 9 pass live with recorded evidence; partial fill and timeout-after-submit are not reproducible on demand |
+| G1.2 | every lifecycle scenario passed once with evidence | **partial** - 11 of 12 pass live with recorded evidence; partial fill is NOT RUN because it needs a counterparty |
 | G1.3 | cost defaults trace to a measurement | **fail** — 20 fills, floor is 50 |
 | G1.4 | data verify passes, all three symbols span the same dates | **pass** - BTCUSDT, ETHUSDT and SOLUSDT H1/H4 all run from 2020/2021, plus funding history |
-| G1.5 | kill drill passed and documented | **pass** - a real `SIGKILL` mid-write, journal integrity ok, restart reconciles |
+| G1.5 | kill drill passed and documented | **pass** - a real `taskkill /F` mid-write against a live Demo position, journal integrity ok, restart reconciles, orphan detected with a flatten plan |
 | G1.6 | owner sign-off | **not reached** |
 
 ## Stage 2
@@ -110,9 +117,16 @@ file does not.
 
 ## The honest summary
 
-Stage 1 is close: the guards, limits, environment, signer, reconciliation, and
-kill drill are done and tested. What remains is *evidence* — fills, lifecycle
-scenarios, and data — not construction.
+**Stage 1 is demo-ready.** The guards, limits, environment, signer,
+reconciliation, preflight and kill drill are done and tested, and every
+essential limit has an enforcing call site and a test. What remains is
+*evidence* — 50+ fills per cost path, one lifecycle scenario that needs a
+counterparty, and the owner's recorded decision on the limit values — not
+construction.
+
+**Live is not authorized.** The order path refuses any environment that is not
+demo, and that refusal is tested at the submit boundary rather than only at the
+first gate.
 
 Stage 2 has produced one clear negative (Method A, retired on a pre-registered
 test) and one positive measurement (B1, +0.221R on 149 trades over 6.4 years, failing V2 on two of three symbols). Neither is adoptable.

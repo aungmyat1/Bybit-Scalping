@@ -2,6 +2,18 @@
 
 Bybit V5 toolkit for an AI subaccount, **demo by default**. It ships with a read-only verification CLI and a guarded order workflow. No orders are sent during verify, tests, or setup. The order path is separate and requires the workflow's ordered gates plus an exact human CONFIRM.
 
+> **Status: demo-ready plumbing. Live is NOT authorized. No strategy is approved.**
+>
+> Stage 1 (the trade foundation) is ready for supervised trading on Bybit
+> **Demo** with no strategy attached. Nothing here authorizes mainnet trading.
+> The order path refuses any environment that is not demo, and
+> `bybit-ai-exec preflight` must exit 0 before a session starts.
+>
+> Stage 2 (the strategy method) has produced one clear negative - the scalping
+> family was retired on a pre-registered test - and one positive measurement
+> that fails its deflation gate on two of three symbols. Neither is adoptable.
+> See [docs/METHOD_DECISION.md](docs/METHOD_DECISION.md).
+
 ## Setup
 
 Python 3.10 or newer is required. From this directory:
@@ -32,9 +44,23 @@ A demo key against mainnet raises, and so does a live key against demo. `BYBIT_E
 
 ## CLI
 
+    bybit-ai-exec preflight          # required first step of every session
     bybit-ai-exec clock
     bybit-ai-exec verify
+    bybit-ai-exec ticket --card plumbing --side Buy --entry 61100 --stop 60500 --target 62300
     python -m pytest tests -q
+
+`preflight` exits non-zero unless nine conditions hold: demo environment, UID
+matches the pin, clock offset within tolerance, the key cannot withdraw or
+transfer, `HALT` is absent, the journal is writable, the limits hash prints, no
+orphan or phantom positions, and the BTCUSDT instrument filters load. See
+[docs/RUNBOOK.md](docs/RUNBOOK.md).
+
+`ticket --card plumbing` is the Stage 1 manual path: a real order through the
+real gates with no strategy behind it. It sizes from the stop distance, defaults
+to PostOnly, requires the literal `CONFIRM`, and is demo-only. It bypasses
+exactly one gate - cost viability - and records that bypass in the journal. See
+[docs/PLUMBING_EVIDENCE.md](docs/PLUMBING_EVIDENCE.md).
 
 verify checks clock, API-key identity, unified wallet balance, linear positions, open orders, and BTCUSDT linear and spot instrument filters using GET requests only. Its JSON lines contain endpoint response bodies with account identifiers and signing material redacted. Wallet endpoint access may vary with key permissions.
 

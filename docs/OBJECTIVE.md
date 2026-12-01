@@ -2,7 +2,14 @@
 
 Status: proposed 2026-11-30; revised 2026-11-30 to remove profit as the
 objective; revised 2026-12-01 to record that the scalping method was tested and
-retired (defect D4).
+retired (defect D4); revised 2026-12-01 to record the Stage 1 readiness state.
+
+> **Demo-ready plumbing. Live is NOT authorized. No strategy is approved.**
+>
+> Stage 1 is ready for supervised trading on Bybit **Demo** with no strategy
+> attached. The order path refuses any environment that is not demo, and
+> `bybit-ai-exec preflight` must exit 0 before a session starts. Nothing in this
+> document authorizes mainnet trading, and no strategy has passed its gates.
 
 ## 1. Mission
 
@@ -90,21 +97,26 @@ and `.env`.
 
 | Guard | Limit | Enforced by | Live? |
 |---|---:|---|---|
-| Risk per trade | 0.5% of equity | `.env` `--risk-frac` default | ✅ |
-| Daily realised loss | 30 USDT (3.05% of 984 USDT equity) | `account.py` + `guard.py` | ✅ |
-| Open positions | 3 | `account.py` `MAX_OPEN_POSITIONS` | ✅ |
-| Order notional | 1000 USDT | `account.py` `MAX_ORDER_USDT` | ✅ |
-| Order quantity | 0.01 BTC | `account.py` `MAX_ORDER_QTY_BTC` | ✅ |
-| Account identity | UID ...6168 | `account.py` `verify_account` | ✅ |
-| Symbol allowlist | BTCUSDT, ETHUSDT, SOLUSDT | `account.py` `check_symbol` | ✅ |
-| Consecutive violations | 2 → halt | `guard.py` | ✅ |
-| Trades per session | 10 → halt | `guard.py` | ✅ |
-| Leverage | 10x, isolated only | `sizing.py` `assert_leverage` | ✅ |
-| Notional warning | > 20% of equity | `validate.py` | ✅ |
-| Notional rejection | > 100% of equity | `validate.py` | ✅ |
-| Kill switch | `HALT` file halts submission | `submit.py` | ✅ |
+| Demo only | refuses any non-demo endpoint | `orderpath.assert_demo_environment` | ✅ |
+| Risk per trade | 0.5% of equity | `ticket.size_ticket` | ✅ |
+| Daily realised loss | lower of 30 USDT and 3% of equity | `limits.effective_daily_loss_usdt` via `orderpath` | ✅ |
+| Open positions | 1 | `account.check_open_positions` via `orderpath` | ✅ |
+| Order notional | 1000 USDT | `account.check_order_size` via `orderpath` | ✅ |
+| Order quantity | 0.01 BTC | `account.check_order_size` via `orderpath` | ✅ |
+| Account identity | UID ...6168 | `account.verify_account` via `orderpath` | ✅ |
+| Symbol allowlist | BTCUSDT | `account.check_symbol` via `orderpath` | ✅ |
+| Consecutive losses | 3 → 24h halt | `guard.evaluate` | ✅ |
+| Consecutive violations | 2 → halt | `guard.evaluate` | ✅ |
+| Trades per session | 10 → halt | `guard.evaluate` | ✅ |
+| Leverage | 10x, isolated only | `sizing.assert_leverage` via `orderpath` | ✅ |
+| Kill switch | `HALT` file halts submission | `submit.make_kill_switch_check` | ✅ |
 | Human confirmation | literal `CONFIRM` after printed card | `workflow.py` + `ticket.py` | ✅ |
 | Dry run | blocks submission before the workflow exists | `ticket.py` + `submit.py` | ✅ |
+
+Every row above has an enforcing call site and a test. The full table, with the
+file and function for each, is [LIMITS_ENFORCEMENT.md](./LIMITS_ENFORCEMENT.md).
+A limit that is documented but never checked is worse than a duplicate, because
+it reads as protection.
 
 **Resolved.** The two-module inconsistency is gone: `risk/engine.py` was
 deleted and its one live function moved to `sizing.py`. Every limit in the table
