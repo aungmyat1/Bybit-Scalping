@@ -163,6 +163,70 @@ def rolling_splits(bars, *, train_days, test_days, step_days=None,
     return splits
 
 
+def anchored_splits(bars, *, test_days, min_train_days, step_days=None):
+    """Expanding-window splits: the train window always starts at the first bar.
+
+    The defect this closes: `rolling_splits` uses a fixed-length train window
+    and a 30-day test window, which on H4 data holds about 20 trades. Twenty
+    trades cannot distinguish a rule from noise, so a fold that "failed" and a
+    fold that "passed" were both uninformative, and the walk-forward verdict was
+    being read as if they were not.
+
+    Anchoring changes two things at once, and both matter:
+
+    - The test window is long enough to hold a usable number of trades. The
+      caller sets `test_days`; six months is the plan's floor.
+    - The train window grows with each fold instead of sliding. A sliding window
+      throws away the oldest data every step, so late folds are fitted on a
+      different amount of history than early ones and the fold results are not
+      comparable. An anchored window keeps every fold's fit on all history
+      available up to that point, which is what a live trader would have had.
+
+    The cost is that early folds have little training data. `min_train_days`
+    makes that explicit: folds before it are not emitted at all, rather than
+    emitted and quietly ignored.
+    """
+    if not bars:
+        raise WalkForwardError("bars must not be empty")
+    if test_days <= 0 or min_train_days <= 0:
+        raise WalkForwardError("test_days and min_train_days must be positive")
+    step = test_days if step_days is None else step_days
+    if step <= 0:
+        raise WalkForwardError("step_days must be positive")
+    if step < test_days:
+        raise WalkForwardError(
+            f"step_days {step} is below test_days {test_days}, so a later "
+            f"train window would overlap an earlier test window")
+
+    ordered = sorted(bars, key=lambda b: b.open_utc)
+    first = ordered[0].open_utc
+    last = ordered[-1].open_utc
+    test_span = timedelta(days=test_days)
+    step_span = timedelta(days=step)
+    min_train = timedelta(days=min_train_days)
+
+    splits = []
+    cursor = first + min_train
+    index = 0
+    while True:
+        train_start = first
+        train_end = cursor
+        test_start = train_end
+        test_end = test_start + test_span
+        if test_end > last + timedelta(days=1):
+            break
+        splits.append(Split(
+            train=Window(train_start, train_end, f"train{index}"),
+            test=Window(test_start, test_end, f"test{index}")))
+        cursor += step_span
+        index += 1
+    if not splits:
+        raise WalkForwardError(
+            f"no split fits: {min_train_days}+{test_days} days needed, data "
+            f"spans {(last - first).days} days")
+    return splits
+
+
 def verify_no_leakage(splits):
     """Raise if the splits leak. Two conditions, both necessary.
 

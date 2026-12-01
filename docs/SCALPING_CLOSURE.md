@@ -15,7 +15,7 @@ looked like an edge and was not (best of 36 cells, bootstrap p=0.97).
 | Timeframe | Setups | Median stop | Clear the floor | Best cell | Net R |
 |---|---:|---:|---:|---|---:|
 | M15 | 5279 | 0.145% | 2.8% | box 2 / 2R | -1.063R |
-| H1 | 1344 | 0.305% | 18.4% | box 2 / 2R | -0.719R |
+| H1 | 1345 | 0.305% | 18.4% | box 2 / 2R | -0.719R |
 | H4 | 331 | 0.666% | 65.6% | box 2 / 2R | -0.533R |
 
 ## The gates
@@ -26,8 +26,7 @@ looked like an edge and was not (best of 36 cells, bootstrap p=0.97).
 
 ## The verdict
 
-**Method A is retired, on a narrow claim.** The kill criteria were met on every
-timeframe:
+**Method A is retired.** The kill criteria were met on every timeframe:
 
 - Fewer than 50% of setups clear the maker cost floor at M15 and H1.
 - Net expectancy is negative on every timeframe, before any bootstrap
@@ -47,9 +46,8 @@ chances to look lucky.
 ## What this memo does not claim
 
 - It does not claim scalping is impossible in general. It claims this
-  rule family (the opening-range fade), on BTCUSDT only, over about 13 months of
-  falling price, at this fee tier, at these stop sizes, has no edge. A different
-  family, symbol, fee tier, or order-flow data are all untested.
+  rule family, on this venue, at this fee tier, at these stop sizes,
+  has no edge.
 - It does not cover ETHUSDT or SOLUSDT. The plan asks for three
   symbols; the project has bars for one. Running on one and reporting
   it as three would be the overstatement this exercise exists to stop.

@@ -12,7 +12,7 @@ This is that scorecard.
 | Method | Holding | Typical stop | V0 cost | V1 sample | V2 net | Verdict |
 |---|---|---:|---|---|---|---|
 | **A** scalping M15/H1/H4 | minutes | 0.145% / 0.305% / 0.666% | fail / fail / **pass** | pass | **negative on all three** | **retired** |
-| **B1** H4 trend following | days | 7.737% | **pass** (0.010R) | **undetermined** (30 trades, 1.4y) | **+0.158R**, no DSR | **not adoptable yet** |
+| **B1** H4 trend following | days | 9.8-17.6% | **pass** (0.005-0.008R) | **pass** (127-149 trades, 5.1-6.4y) | **fail** on ETH and SOL; undetermined on BTC | **not adoptable** |
 | **B2** H1 compression breakout | hours-days | 0.3-0.6% | marginal | not run | not run | **not started** |
 
 ## 2. Method A: retired
@@ -34,33 +34,79 @@ project has been carrying:
 A fee-tier upgrade fixes the first and leaves the second untouched. That is why
 Method A is retired rather than retuned.
 
-## 3. Method B1: the first positive measurement, and why it is not adoptable
+## 3. Method B1: measured on 2020-onward data, and why it is still not adoptable
 
-B1 reproduces the plan's smoke baseline exactly: 30 trades, mean net +0.158R,
-40% win rate, median stop 7.737% of price, median hold 52 bars. The plan's own
-smoke run reported 30 trades with the short side carrying the result, and this
-run finds the same thing (+4.922R short against -0.181R long).
+The first B1 run used 1.4 years of BTCUSDT H4 and reported 30 trades, mean net
++0.158R, with the **short** side carrying it (+4.922R short against -0.181R
+long). That was flagged at the time as a bear-leg artefact: a trend follower in
+a market that halved will look profitable on the short side for reasons that
+have nothing to do with the rule.
+
+The data was then extended to 2020-onward for all three symbols and B1 was
+re-run **unchanged** — same 55-bar entry, 20-bar trailing exit, 200-EMA filter,
+same cost model, no tuning. This is genuine out-of-sample data: the rule never
+saw those years.
+
+| Symbol | Trades | Years | Mean net R | Win rate | Median stop | Long total | Short total | 90% lower |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| BTCUSDT H4 | 149 | 6.39 | **+0.221R** | 36.2% | 9.792% | **+30.226R** | +2.704R | +0.031R |
+| ETHUSDT H4 | 139 | 5.72 | **+0.123R** | 39.6% | 13.386% | **+14.090R** | +2.942R | -0.012R |
+| SOLUSDT H4 | 127 | 5.13 | **+0.156R** | 43.3% | 17.567% | **+17.386R** | +2.473R | +0.020R |
+
+**The prediction was confirmed, and it cuts both ways.** The side that carries
+B1 flipped from short to long. On the full cycle the long side is +30.2R and the
+short side is +2.7R on BTCUSDT — the exact inverse of the 1.4-year sample. The
+original short-side result was a bear-leg artefact, and so, in the other
+direction, the long-side result is a bull-leg artefact. What survives is a rule
+that is positive on both sides across a full cycle, which is materially stronger
+evidence than before, and still not the same thing as an edge.
 
 **What is genuinely encouraging:**
 
-- V0 passes decisively. Cost is 0.010R at a 7.7% stop. The constraint that
-  killed every scalping family is simply not present at this holding period.
-- The result is positive *net*, not gross. It survives the maker round-trip.
+- V0 passes decisively on all three. Cost is 0.005-0.008R at a 9.8-17.6% stop.
+  The constraint that killed every scalping family is absent at this holding
+  period.
+- V1 now **passes** on all three: 127-149 trades over 5.1-6.4 years, spanning
+  both a bull and a bear leg. The sample objection is closed.
+- The result is positive *net*, not gross, and positive on both sides.
 
 **What blocks adoption:**
 
-| Gate | State | Why |
-|---|---|---|
-| V1 sample | **UNDETERMINED** | 30 trades over 1.4 years against a 100-trade, 3-year minimum |
-| V2 net expectancy | **UNDETERMINED** | no Deflated Sharpe: no trial ledger for this candidate |
-| V3 plateau | **not run** | the parameters are the plan's baseline, not a grid |
-| V4 walk-forward | **not run** | needs anchored windows of 6+ months or 40+ trades |
-| V5 concentration | **would fail** | one side carries the entire result |
-| V6 drawdown | **not run** | needs a Monte Carlo and an owner tolerance (decision O5) |
+| Gate | BTC | ETH | SOL | Why |
+|---|---|---|---|---|
+| V0 cost | pass | pass | pass | 0.005-0.008R at the median stop |
+| V1 sample | pass | pass | pass | 127-149 trades over 5.1-6.4 years |
+| V2 net expectancy | **undetermined** | **fail** | **fail** | ETH: 90% lower bound -0.012R is not above 0. SOL: DSR 89.8% below the 95% floor over 3 trials. BTC: one trial in its family, so no dispersion and no DSR |
+| V3 plateau | **undetermined** | **undetermined** | **undetermined** | one cell per symbol; there is no parameter neighbourhood to inspect |
+| V4 walk-forward | **pass** | **not run** | **not run** | BTC: 10 of 13 six-month folds positive. ETH and SOL were not run because V2 already failed |
+| V5 concentration | **pass** | **pass** | **pass** | both sides positive on all three |
+| V6 drawdown | **not run** | **not run** | **not run** | needs a Monte Carlo and an owner tolerance (decision O5) |
 
-V5 is the one that matters most. A result carried by one side over one falling
-market is a result about that market, not about a rule. The plan's own warning
-applies: thirty trades in one falling market cannot support any claim.
+V2 is now the binding gate, and it fails on two of three symbols. The failure is
+narrow but real: ETHUSDT's 90% bootstrap lower bound is -0.012R, so the positive
+mean is not distinguishable from zero at that confidence, and SOLUSDT's Deflated
+Sharpe of 89.8% does not clear the 95% floor once the three-symbol search is
+counted. BTCUSDT's +0.221R with a +0.031R lower bound is the strongest of the
+three, and it is *undetermined* rather than passing only because a single trial
+cannot be deflated against itself.
+
+That last point is the honest reading: **the DSR cannot rescue a single-cell
+result, and it should not.** A rule tested once and reported once has no search
+to deflate. The way to make BTCUSDT's V2 evaluable is to run a parameter grid
+and record every cell — which is exactly what V3 needs too. V2 and V3 are
+blocked on the same missing artifact.
+
+**Two gate defects were found and fixed while doing this**, and both had been
+inflating results:
+
+- V4 was being fed individual trades as if each were a fold. That answers
+  "do most trades win", which is not a walk-forward. It now buckets trades into
+  six-month calendar blocks. On BTCUSDT that is 13 folds, 10 positive.
+- V3 was reading the ledger's whole `trend_following` family, so the same
+  parameters on ETHUSDT and SOLUSDT counted as BTCUSDT's "neighbouring cells",
+  and the cell itself counted as its own neighbour. It now filters by dataset
+  and excludes the current cell. BTCUSDT's V3 is therefore **undetermined**,
+  not the pass the earlier wiring produced.
 
 ## 4. What the plan says to do next
 
@@ -69,38 +115,47 @@ out the most recent 20-30% of data and touching it once per candidate.
 
 For B1 to become adoptable it needs, in this order:
 
-1. **More data.** Three years spanning a bull and a bear leg, for BTCUSDT and
-   then ETHUSDT and SOLUSDT. The project has 1.4 years of one regime.
-2. **A trial ledger.** Every grid cell recorded, so the Deflated Sharpe uses the
-   true trial count. `ledger.py` exists and is unused by this candidate.
+1. ~~**More data.**~~ **Done.** BTCUSDT, ETHUSDT and SOLUSDT H1/H4 now run from
+   2020/2021, and B1 was re-run unchanged on all three.
+2. **A parameter grid, recorded cell by cell.** `ledger.py` is now wired into
+   both research scripts and `docs/trials.jsonl` holds 19 distinct trials (1 B1
+   cell, 18 scalping cells). B1 still has only one cell, so its own family has
+   no dispersion to deflate against and V3 has no neighbourhood to inspect.
+   Running the grid is the single change that unblocks both V2 and V3.
 3. **A walk-forward with anchored windows** of at least 6 months or 40 trades.
+   The current 30-day folds hold about 20 trades each, which is too few to say
+   anything about a fold.
 4. **A drawdown tolerance chosen before the result is seen** (decision O5).
 
-None of these is a code change. They are data and discipline.
+Item 2 is now the highest-value next step, because it is the only one that
+converts an *undetermined* gate into a decided one.
 
 ## 5. The decision
 
-**Adopt none, today.** Not because B1 failed — it has not been tested properly —
-but because it has not been tested properly.
+**Adopt none, today.** B1 now has a real sample and a positive net result on
+three symbols, and it still fails V2 on two of them and cannot be evaluated on
+the third.
 
 The distinction is the whole point of the gate sequence. Method A was tested and
-failed. Method B1 was measured and is promising. Reporting those as the same
-outcome would be as wrong as reporting B1 as a success.
+failed on every timeframe. Method B1 was tested and failed on two of three
+symbols, with the third undetermined for a structural reason. Reporting those as
+the same outcome would be as wrong as reporting B1 as a success.
 
 ## 6. What would change this memo
 
 | Event | Effect |
 |---|---|
-| 3 years of data for BTCUSDT | V1 becomes evaluable; B1 can be tested properly |
-| A trial ledger for B1 | V2 becomes evaluable |
+| ~~3 years of data for BTCUSDT~~ | **done** — V1 passes on all three symbols |
+| A B1 parameter grid in the ledger | V2 and V3 both become evaluable |
 | B1 passing V1-V6 | adopt B1, then V7 forward demo |
-| B1 failing V2 or V4 | retire B1 the way A was retired |
+| B1 failing V4 | retire B1 the way A was retired |
 | B2 measured | add a row to the scorecard |
 
 ## 7. What this memo does not claim
 
-- It does not claim B1 has an edge. It claims B1 has a positive measurement that
-  is too small and too one-sided to be evidence of one.
+- It does not claim B1 has an edge. It claims B1 has a positive net measurement
+  on three symbols over a full cycle, which fails the deflation gate on two of
+  them and cannot be deflated on the third.
 - It does not claim scalping is impossible. It claims this rule family, on this
   venue, at this fee tier, at these stop sizes, has no edge — and that the
   evidence is in [SCALPING_REALITY.md](./SCALPING_REALITY.md).

@@ -1,0 +1,9 @@
+{
+  "csv_sha256": "74ec013c061eafe34078fd6eae1c6ed61584ae01b0308b0ed7704f740df15eb9",
+  "first_funding_utc": "2020-09-17T00:00:00+00:00",
+  "last_funding_utc": "2026-12-01T08:00:00+00:00",
+  "raw_pages": 34,
+  "rows": 6800,
+  "source": "https://api.bybit.com/v5/market/funding/history",
+  "symbol": "BTCUSDT"
+}

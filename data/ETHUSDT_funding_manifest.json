@@ -1,0 +1,9 @@
+{
+  "csv_sha256": "cddcd177f7385539142c74437c767e5df9a42ac39e0c2b3e0aa897acb10b2508",
+  "first_funding_utc": "2020-10-21T08:00:00+00:00",
+  "last_funding_utc": "2026-12-01T08:00:00+00:00",
+  "raw_pages": 34,
+  "rows": 6697,
+  "source": "https://api.bybit.com/v5/market/funding/history",
+  "symbol": "ETHUSDT"
+}

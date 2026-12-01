@@ -9,6 +9,7 @@ from bybit_ai_exec.walkforward import (
     Split,
     WalkForwardError,
     Window,
+    anchored_splits,
     holdout_digest,
     rolling_splits,
     summarise,
@@ -251,3 +252,48 @@ def test_summarise_handles_no_out_of_sample_results():
 def test_summarise_rejects_an_empty_run():
     with pytest.raises(WalkForwardError, match="no folds"):
         summarise([])
+
+
+# -- Anchored splits ------------------------------------------------------
+
+
+def test_anchored_splits_all_start_at_the_first_bar():
+    """The train window expands; it does not slide.
+
+    A sliding window discards the oldest data every step, so late folds are
+    fitted on a different amount of history than early ones and their results
+    are not comparable. Anchoring is what makes the folds comparable.
+    """
+    splits = anchored_splits(bars_over(900), test_days=180,
+                             min_train_days=180)
+    assert splits
+    first = splits[0].train.start
+    assert all(s.train.start == first for s in splits)
+    assert [s.train.end for s in splits] == sorted(s.train.end for s in splits)
+
+
+def test_anchored_splits_never_leak_train_into_test():
+    splits = anchored_splits(bars_over(900), test_days=180,
+                             min_train_days=180)
+    verify_no_leakage(splits)
+    for split in splits:
+        assert split.train.end == split.test.start
+
+
+def test_anchored_splits_respect_the_minimum_train_window():
+    splits = anchored_splits(bars_over(900), test_days=180,
+                             min_train_days=365)
+    assert splits
+    for split in splits:
+        assert (split.train.end - split.train.start).days >= 365
+
+
+def test_anchored_splits_reject_a_step_shorter_than_the_test_window():
+    with pytest.raises(WalkForwardError, match="overlap an earlier test"):
+        anchored_splits(bars_over(900), test_days=180, min_train_days=180,
+                        step_days=90)
+
+
+def test_anchored_splits_reject_data_too_short_for_one_fold():
+    with pytest.raises(WalkForwardError, match="no split fits"):
+        anchored_splits(bars_over(100), test_days=180, min_train_days=180)

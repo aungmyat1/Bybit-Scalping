@@ -1,0 +1,14 @@
+{
+  "symbol": "SOLUSDT",
+  "interval": "240",
+  "source": "https://api.bybit.com/v5/market/kline",
+  "fetched_utc": "2026-12-01T08:09:07Z",
+  "rows": 11240,
+  "first_bar_utc": "1634256000000",
+  "last_bar_utc": "1796097600000",
+  "csv": "SOLUSDT_240m_bars.csv",
+  "csv_sha256": "6f5b37e28126fda490a1baab755ce840598ffbf627938c4e05715907b9ac8e47",
+  "raw_pages": 13,
+  "raw_sha256": "03044b4f77c52f84d954b29ba9e9355e3f7ed1a38fea4fcee323b405ddbf4af0",
+  "note": "The unclosed final bar is excluded. Rows are oldest-first."
+}

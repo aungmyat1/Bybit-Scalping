@@ -28,6 +28,8 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from bybit_ai_exec.costs import round_trip_cost  # noqa: E402
+from bybit_ai_exec.ledger import Ledger, Trial, dispersion  # noqa: E402
+from bybit_ai_exec.report import deflated_sharpe_ratio  # noqa: E402
 from bybit_ai_exec.gates import (  # noqa: E402
     v0_feasibility,
     v1_sample,
@@ -104,9 +106,31 @@ def backtest(bars, *, rt_cost, require_filter=True):
             "r": move / risk - cost_r,
             "stop_frac": risk / setup.entry,
             "bars_held": exit_index - index,
+            "entry_utc": bars[index].open_utc,
         })
         index = exit_index + 1
     return trades
+
+
+def half_year_folds(trades, *, months=6):
+    """Group trades into consecutive calendar blocks and total each block.
+
+    V4 asks whether the result survives out of sample. Feeding it individual
+    trades answers a different question: whether most trades win, which is not
+    the same thing and is not what a walk-forward measures. A fold is a period,
+    so the trades are bucketed by entry month and each bucket is one fold.
+
+    Six months is the plan's floor. A shorter block on H4 holds too few trades
+    for its total to mean anything, which is the defect this replaces.
+    """
+    if not trades:
+        return []
+    buckets = {}
+    for trade in trades:
+        stamp = trade["entry_utc"]
+        key = (stamp.year, (stamp.month - 1) // months)
+        buckets.setdefault(key, []).append(trade["r"])
+    return [sum(values, Decimal("0")) for _key, values in sorted(buckets.items())]
 
 
 def summarise(trades):
@@ -149,12 +173,58 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", default=str(DEFAULT_DATA))
     parser.add_argument("--out", default=str(ROOT / "docs" / "BACKTEST_TREND.md"))
+    parser.add_argument("--ledger", default=str(ROOT / "docs" / "trials.jsonl"),
+                        help="the append-only trial ledger the DSR reads")
+    parser.add_argument("--no-ledger", action="store_true",
+                        help="do not record this run as a trial")
     args = parser.parse_args()
 
     bars = load_bars(args.data)
     rt_cost = round_trip_cost(entry_is_maker=True, exit_is_maker=True)
     trades = backtest(bars, rt_cost=rt_cost)
     stats = summarise(trades)
+
+    # Record the trial before deflating it. The Deflated Sharpe needs the true
+    # number of trials ever run, not this script's own loop, and a ledger that
+    # is written after the DSR is computed cannot supply that.
+    ledger = Ledger(args.ledger)
+    if not args.no_ledger:
+        ledger.append(Trial(
+            dataset_id=Path(args.data).stem,
+            spec_sha256="b1-trend-following-v1",
+            cost_model_version="costs-v1",
+            rule="trend_following",
+            params=(("entry_lookback", str(ENTRY_LOOKBACK)),
+                    ("exit_lookback", str(EXIT_LOOKBACK)),
+                    ("ema_period", str(EMA_PERIOD))),
+            setups=stats["count"],
+            expectancy_r=stats["mean_r"],
+            note=f"{Path(args.data).name}"))
+
+    trials = ledger.trial_count(rule="trend_following")
+    spread = dispersion(ledger.expectancies(rule="trend_following"))
+    # The DSR takes a Sharpe, not an R multiple. For a fixed sample the two are
+    # proportional, so the per-trade R is used as the Sharpe proxy and the
+    # dispersion is measured on the same scale. That is stated rather than
+    # hidden: it is a proxy, and the gate is reported as such.
+    dsr = (deflated_sharpe_ratio(stats["mean_r"], trials, spread,
+                                 stats["count"])
+           if spread is not None and trials >= 2 else None)
+    # V3 asks whether the chosen cell sits on a plateau. A neighbour is a
+    # different parameter cell on the *same* data, so the filter is by dataset:
+    # the same parameters on another symbol are a different test, not a
+    # neighbouring cell, and counting them would let V3 pass on breadth of
+    # symbols while saying nothing about parameter sensitivity.
+    # The cell itself is not its own neighbour: including it would let V3 pass
+    # on a single-cell family by counting that cell as evidence for itself.
+    current = (("ema_period", str(EMA_PERIOD)),
+               ("entry_lookback", str(ENTRY_LOOKBACK)),
+               ("exit_lookback", str(EXIT_LOOKBACK)))
+    neighbours = tuple(
+        entry.expectancy_r for entry in ledger.entries()
+        if entry.rule == "trend_following"
+        and entry.dataset_id == Path(args.data).stem
+        and entry.params != current)
 
     lines = [
         "# B1 backtest: H4 trend following",
@@ -188,6 +258,9 @@ def main():
         f"| Median hold | {stats['median_bars']} bars |",
         f"| Long side total | {stats['long_r']:+.3f}R |",
         f"| Short side total | {stats['short_r']:+.3f}R |",
+        f"| Trials in the ledger | {trials} |",
+        f"| Deflated Sharpe | "
+        f"{'n/a' if dsr is None else f'{dsr * 100:.1f}%'} |",
         "",
     ]
 
@@ -195,13 +268,13 @@ def main():
     values = [t["r"] for t in trades]
     lower = bootstrap_lower(values)
     years = Decimal(len(bars)) * Decimal("4") / Decimal("24") / Decimal("365")
+
     results = [
         v0_feasibility(rt_cost, stats["median_stop_frac"]),
         v1_sample(stats["count"], years, has_bull_leg=True, has_bear_leg=True),
-        v2_net_expectancy(stats["mean_r"], lower or Decimal("-1"), None,
-                          max(1, stats["count"])),
-        v3_plateau([]),
-        v4_walk_forward(stats["mean_r"], values),
+        v2_net_expectancy(stats["mean_r"], lower or Decimal("-1"), dsr, trials),
+        v3_plateau(neighbours),
+        v4_walk_forward(stats["mean_r"], half_year_folds(trades)),
         v5_concentration(values, side_results={
             "long": stats["long_r"], "short": stats["short_r"]}),
     ]

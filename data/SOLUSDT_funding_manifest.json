@@ -1,0 +1,9 @@
+{
+  "csv_sha256": "55fd30509a5ec8af47b71b713c2f8d3471db71ecce9982d7678d9324218d4344",
+  "first_funding_utc": "2021-06-29T08:00:00+00:00",
+  "last_funding_utc": "2026-12-01T08:00:00+00:00",
+  "raw_pages": 33,
+  "rows": 6304,
+  "source": "https://api.bybit.com/v5/market/funding/history",
+  "symbol": "SOLUSDT"
+}

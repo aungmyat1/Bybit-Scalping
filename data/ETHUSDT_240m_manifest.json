@@ -1,0 +1,14 @@
+{
+  "symbol": "ETHUSDT",
+  "interval": "240",
+  "source": "https://api.bybit.com/v5/market/kline",
+  "fetched_utc": "2026-12-01T08:07:42Z",
+  "rows": 12524,
+  "first_bar_utc": "1615766400000",
+  "last_bar_utc": "1796097600000",
+  "csv": "ETHUSDT_240m_bars.csv",
+  "csv_sha256": "40409ee3ba4667dc7c76af848b36151d377d06ce9e0969a615b5ee9fdd40da9b",
+  "raw_pages": 14,
+  "raw_sha256": "8b5ebcc422eb77d68e18ce1982f3e91f55083f93abc010d95c63c394d0c3b542",
+  "note": "The unclosed final bar is excluded. Rows are oldest-first."
+}

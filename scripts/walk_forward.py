@@ -42,6 +42,7 @@ from bybit_ai_exec.strategy.sweep_continuation import (  # noqa: E402
 )
 from bybit_ai_exec.walkforward import (  # noqa: E402
     FoldResult,
+    anchored_splits,
     holdout_digest,
     rolling_splits,
     summarise,
@@ -200,7 +201,8 @@ def best_params(bars, rt_cost, rule="fade"):
     return best
 
 
-def run(data_path, train_days, test_days, rule="fade", restrict_to=None):
+def run(data_path, train_days, test_days, rule="fade", restrict_to=None,
+        anchored=False, min_train_days=None):
     bars = load_bars(data_path)
     if restrict_to is not None:
         # D6: the three timeframe files cover different windows, so comparing
@@ -213,7 +215,13 @@ def run(data_path, train_days, test_days, rule="fade", restrict_to=None):
         if not bars:
             raise SystemExit(f"no bars at or after {restrict_to}")
     rt_cost = round_trip_cost(entry_is_maker=True, exit_is_maker=True)
-    splits = rolling_splits(bars, train_days=train_days, test_days=test_days)
+    if anchored:
+        splits = anchored_splits(
+            bars, test_days=test_days,
+            min_train_days=min_train_days or train_days)
+    else:
+        splits = rolling_splits(bars, train_days=train_days,
+                                test_days=test_days)
     verify_no_leakage(splits)
 
     folds = []
@@ -312,12 +320,19 @@ def main():
                         help="which rule family to score")
     parser.add_argument("--out",
                         default=str(ROOT / "docs" / "WALK_FORWARD.md"))
+    parser.add_argument("--anchored", action="store_true",
+                        help="expanding train window instead of a sliding one")
+    parser.add_argument("--min-train-days", type=int, default=None,
+                        help="with --anchored, the shortest train window to "
+                             "emit; defaults to --train-days")
     parser.add_argument("--restrict-to", default=None,
                         help="restrict the bars to this ISO date or later, so "
                              "a timeframe comparison is like-for-like (D6)")
     args = parser.parse_args()
 
     folds, summary = run(args.data, args.train_days, args.test_days, args.rule,
+                         anchored=args.anchored,
+                         min_train_days=args.min_train_days,
                          restrict_to=args.restrict_to)
     text = render(folds, summary, args.data, args.train_days, args.test_days,
                   args.rule)

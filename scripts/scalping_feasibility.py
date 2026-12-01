@@ -43,6 +43,7 @@ from bybit_ai_exec.gates import (  # noqa: E402
     v1_sample,
     v2_net_expectancy,
 )
+from bybit_ai_exec.ledger import Ledger, Trial  # noqa: E402
 from bybit_ai_exec.preregistration import (  # noqa: E402
     PreRegistration,
     load,
@@ -169,8 +170,9 @@ def measure(bars, box_bars, target_r, rt_cost):
     }
 
 
-def run():
+def run(ledger=None, committed_sha=None):
     rt_cost = round_trip_cost(entry_is_maker=True, exit_is_maker=True)
+    spec = registration()
     rows = []
     for label, relative, interval in TIMEFRAMES:
         path = ROOT / relative
@@ -189,6 +191,24 @@ def run():
                              params["target"], rt_cost)
             if result is None:
                 continue
+            # Every cell is a trial, not just the winner. Recording only the
+            # best cell would understate the search and make the Deflated
+            # Sharpe too generous, which is the direction that manufactures a
+            # false positive.
+            if ledger is not None:
+                ledger.append(Trial(
+                    # The three timeframes are separate bar series, so the
+                    # same cell on M15 and on H4 is two trials, not one. A
+                    # shared dataset_id would collapse them and understate the
+                    # search.
+                    dataset_id=f"{spec.dataset_id}-{label.lower()}",
+                    spec_sha256=committed_sha or spec.sha256(),
+                    cost_model_version=spec.cost_model_version,
+                    rule="hourly_box_sweep",
+                    params=params,
+                    setups=result["setups"],
+                    expectancy_r=result["expectancy_r"],
+                    note=f"{label} {path.name}"))
             if best is None or result["expectancy_r"] > best[1]["expectancy_r"]:
                 best = (params, result)
         rows.append((label, best, None))
@@ -291,6 +311,10 @@ def main():
                         help="write the pre-registration and its hash")
     parser.add_argument("--run", action="store_true",
                         help="verify the registration, then run the test")
+    parser.add_argument("--ledger", default=str(ROOT / "docs" / "trials.jsonl"),
+                        help="the append-only trial ledger the DSR reads")
+    parser.add_argument("--no-ledger", action="store_true",
+                        help="do not record these cells as trials")
     args = parser.parse_args()
 
     if args.register:
@@ -313,7 +337,8 @@ def main():
         return 2
     print(f"registration verified: {committed.sha256()}")
 
-    rows, rt_cost = run()
+    ledger = None if args.no_ledger else Ledger(args.ledger)
+    rows, rt_cost = run(ledger=ledger, committed_sha=committed.sha256())
     text = render(rows, rt_cost, committed.sha256())
     print(text)
     MEMO_PATH.write_text(text + "\n", encoding="utf-8")

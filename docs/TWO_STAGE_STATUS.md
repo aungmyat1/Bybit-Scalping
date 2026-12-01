@@ -27,7 +27,7 @@ confirms a ticket, or places an order.
 | S1-12 owner picks values | **partial** | stricter-of-both defaults applied; the owner has not recorded a decision |
 | S1-13 property test: no path bypasses the limits | **done** | `test_no_other_module_defines_a_competing_limit_constant` |
 | S1-14 sizing tests | **done** | `test_sizing.py`, 26 tests |
-| S1-2 order lifecycle on Demo | **partial** | one real demo order placed; partial fill, timeout, and restart scenarios not all exercised |
+| S1-2 order lifecycle on Demo | **partial** | 7 of 9 scenarios pass live (`docs/lifecycle-evidence.jsonl`); partial fill and timeout-after-submit not reproducible on demand |
 | S1-3 measured execution costs | **partial** | `execution_costs.py` + `scripts/measure_costs.py`; 20 fills measured, below the 50-order floor |
 | S1-4 data foundation | **partial** | `dataset.py` + `scripts/verify_data.py`; BTCUSDT only, 1.4 years, no funding or open interest |
 | S1-5 operations and observability | **partial** | signer vendored, real process-kill drill passes ([PROCESS_KILL_DRILL.md](./PROCESS_KILL_DRILL.md)), [RUNBOOK.md](./RUNBOOK.md) written; no external alert sink, no scheduler |
@@ -39,7 +39,7 @@ confirms a ticket, or places an order.
 |---|---|---|
 | G1.0 | baseline tagged, environment unambiguous | **pass** |
 | G1.1 | one limits file, hash visible in every session record | **pass** |
-| G1.2 | every lifecycle scenario passed once with evidence | **fail** — partial fill, timeout, and restart not all exercised |
+| G1.2 | every lifecycle scenario passed once with evidence | **partial** - 7 of 9 pass live with recorded evidence; partial fill and timeout-after-submit are not reproducible on demand |
 | G1.3 | cost defaults trace to a measurement | **fail** — 20 fills, floor is 50 |
 | G1.4 | data verify passes, all three symbols span the same dates | **fail** — one symbol |
 | G1.5 | kill drill passed and documented | **pass** - a real `SIGKILL` mid-write, journal integrity ok, restart reconciles |
@@ -66,7 +66,7 @@ confirms a ticket, or places an order.
 | D4 | objective says scalping, evidence says infeasible below H4 | **fixed** — Method A retired with a pre-registered test |
 | D5 | costs are assumptions | **partial** - measurement exists, sample below the floor. Measured fees are 1.10x the defaults, i.e. the model understates cost |
 | D6 | data windows differ by timeframe | **fixed** — `dataset.py` detects it, `--restrict-to` applies it |
-| D7 | walk-forward folds too short; template text contradicts its tables | **partial** - the template is fixed and every report regenerated; the folds are still 30 days, which is the other half of D7 |
+| D7 | walk-forward folds too short; template text contradicts its tables | **fixed** - the template is fixed and every report regenerated; `anchored_splits` gives expanding train windows with 6-month test folds (133-172 trades per fold on H4, against ~20 before) |
 | D8 | unversioned dependency (external signer) | **fixed** — vendored as `rsa_signer.py`, preferred by default |
 | D9 | no baseline, test counts disagree | **fixed** - baseline tagged `baseline-9008267`; `STATUS.md` is generated from a real `pytest --collect-only` |
 | D10 | stale statements in copilot-instructions and READINESS | **fixed** — both rewritten against the code |
