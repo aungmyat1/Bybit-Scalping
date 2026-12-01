@@ -6,6 +6,8 @@ the phase tables in the archived
 [TWO_STAGE_STATUS.md](../archive/TWO_STAGE_STATUS.md). Generated phase state
 (file presence, journal counts) is in [STATUS.md](../STATUS.md).
 
+> **Demo-ready plumbing. Live is NOT authorized. No strategy is approved.**
+
 Work is split into task cards with the roles in [ROLES.md](../01-charter/ROLES.md).
 Planning detail: [PROFIT_FIRST_PLAN.md](./PROFIT_FIRST_PLAN.md) and the audit
 amendments in [PROFIT_PATH_PLAN.md](./PROFIT_PATH_PLAN.md).

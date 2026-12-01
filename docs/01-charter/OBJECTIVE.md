@@ -4,9 +4,9 @@ Status: **official, restructured 2026-12-02.** Supersedes the 2026-11-30 and
 2026-12-01 revisions (the "decision quality, not profit" objective and the
 scalping-specific wording). Earlier text is in git history.
 
-> **Demo only. Live is NOT authorized. No strategy is approved.**
+> **Demo-ready plumbing. Live is NOT authorized. No strategy is approved.**
 >
-> The order path refuses any environment that is not demo, and
+> Demo only: the order path refuses any environment that is not demo, and
 > `bybit-ai-exec preflight` must exit 0 before a session starts. Nothing in this
 > document authorizes mainnet trading.
 

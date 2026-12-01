@@ -263,7 +263,7 @@ def test_the_three_status_documents_state_the_demo_only_position():
     root = Path(__file__).resolve().parents[1]
     required = ("demo-ready plumbing", "live is not authorized",
                 "no strategy is approved")
-    for name in ("README.md", "docs/01-charter/OBJECTIVE.md", "docs/archive/TWO_STAGE_STATUS.md"):
+    for name in ("README.md", "docs/01-charter/OBJECTIVE.md", "docs/06-plans/ROADMAP.md"):
         text = (root / name).read_text(encoding="utf-8").lower()
         for phrase in required:
             assert phrase in text, f"{name} does not say {phrase!r}"
