@@ -83,7 +83,7 @@ def assert_demo_environment(environment):
 
 
 def order_path_checks(*, environment, limits, actual_uid, symbol, price, qty,
-                      leverage, open_count, equity, trades=()):
+                      leverage, open_count, equity, trades=(), stop=None):
     """Run every check an order path must pass, or raise.
 
     Raises rather than returning a verdict for the checks that are not
@@ -153,5 +153,33 @@ def order_path_checks(*, environment, limits, actual_uid, symbol, price, qty,
     if not size.allowed:
         return OrderPathVerdict(False, environment.name, tuple(checks),
                                 size.reason)
+
+    # The risk budget, enforced at the gate rather than only computed by the
+    # sizing function. `size_ticket` derives the quantity from the budget, but
+    # a caller that supplied its own quantity would never be checked against
+    # it. The stop distance is what turns a quantity into a risk, so without
+    # it this check cannot run - and a check that cannot run must refuse, not
+    # pass silently.
+    if stop is None:
+        raise OrderPathError(
+            "the risk budget cannot be checked without the stop price; "
+            "refusing rather than assuming the size is within budget")
+    stop_price = _d(stop, "stop")
+    if stop_price <= 0:
+        raise OrderPathError("stop must be positive")
+    risk_usdt = abs(_d(price, "price") - stop_price) * _d(qty, "qty")
+    budget = eq * limits.risk_frac
+    # A size derived from the budget lands exactly on it, and Decimal division
+    # then multiplication does not always round-trip. A tolerance of one part
+    # in a million accepts a size that was computed from the budget while still
+    # refusing a size that is meaningfully over it.
+    tolerance = budget * Decimal("0.000001")
+    within = risk_usdt <= budget + tolerance
+    checks.append(("risk_budget", within))
+    if not within:
+        return OrderPathVerdict(
+            False, environment.name, tuple(checks),
+            f"RISK_BUDGET: {risk_usdt:.4f} USDT at risk exceeds the "
+            f"{limits.risk_frac * 100:.2f}% budget of {budget:.4f} USDT")
 
     return OrderPathVerdict(True, environment.name, tuple(checks), "within caps")

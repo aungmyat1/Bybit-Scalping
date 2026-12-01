@@ -152,38 +152,39 @@ def test_an_invalid_side_is_refused():
 # -- the bypass is exactly one gate, and it is recorded -------------------
 
 
-def test_the_card_bypasses_only_the_cost_viability_gate():
-    built = card()
-    assert built.bypassed == (BYPASSED_GATE,)
-    assert BYPASSED_GATE == "COST_VIABILITY"
+def test_the_card_bypasses_nothing():
+    """The bypass was removed because it was unreachable.
 
-
-def test_a_stop_that_fails_the_cost_gate_is_still_accepted():
-    """The whole point of the card: a stop a strategy card would be refused at.
-
-    The bypass window is narrow and worth stating exactly. At 0.5% risk on
-    984.39 USDT with a 1,000 USDT notional cap:
-
-    - the size cap needs a stop of at least 0.492% of price, or the quantity
-      needed to risk 0.5% is too large an order;
-    - the cost gate refuses anything below 0.533%, because 0.080% round-trip
-      over a 0.533% stop is 0.15R.
-
-    So 0.492%-0.533% is the band where a card is sizeable *and* fails the cost
-    gate. A 0.5% stop sits inside it: cost 0.160R, above the 0.15R cap.
+    At 61,100 the 0.01 BTC quantity cap needs a stop of at least 0.806% of
+    price, while the cost gate only refuses stops below 0.533%. Every stop
+    tight enough to fail the cost gate is too tight to size, so the size cap
+    refuses it first. A bypass that can never be reached is dead code that
+    reads as a hole in the wall.
     """
-    built = card(entry=Decimal("100000"), stop=Decimal("99500"),
-                 target=Decimal("101500"))
-    assert built.cost_r > Decimal("0.15")
-    assert built.bypassed == (BYPASSED_GATE,)
-    assert built.qty == Decimal("0.009")
+    built = card()
+    assert built.bypassed == ()
+    assert BYPASSED_GATE == ""
 
 
-def test_the_journal_row_records_the_bypass():
+def test_a_stop_that_fails_the_cost_gate_is_refused():
+    """The cost gate applies to a plumbing card exactly as to a strategy card.
+
+    A 0.5% stop costs 0.160R, above the 0.15R cap, so the card is refused. The
+    earlier version of this test asserted the opposite, on the theory that the
+    card existed to test a deliberately tight stop. It does not: the size cap
+    refuses that stop first, so the bypass was unreachable and has been
+    removed.
+    """
+    with pytest.raises(PlumbingError, match="COST_TOO_HIGH"):
+        card(entry=Decimal("100000"), stop=Decimal("99500"),
+             target=Decimal("101500"))
+
+
+def test_the_journal_row_records_no_bypass():
     built = card()
     row = journal_row(built, order_link_id="aiexec-test")
     assert row["reason"] == PLUMBING_REASON
-    assert "bypassed=COST_VIABILITY" in row["notes"]
+    assert "bypassed=none" in row["notes"]
     assert row["order_link_id"] == "aiexec-test"
 
 

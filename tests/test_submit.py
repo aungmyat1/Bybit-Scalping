@@ -218,15 +218,23 @@ def test_submit_reaches_the_workflow_and_sends_the_expected_parameters():
         def detect_position_mode(self, category, symbol):
             return 0
 
-        def call(self, method, path, params=None, private=True):
+        def call(self, method, path, params=None, private=True, capability=None):
             sent["method"] = method
             sent["path"] = path
             sent["params"] = params
             return {"retCode": 0, "result": {"orderId": "abc"}}
 
+    # A real journal: the workflow now refuses to submit without one, because
+    # an unrecorded order becomes an orphan.
+    import tempfile
+    from pathlib import Path
+
+    from bybit_ai_exec.journal import Journal
+
+    journal = Journal(Path(tempfile.mkdtemp()) / "submit.db")
     result = submit(
         plan=plan, review_result=shown, confirmation="CONFIRM",
-        client=FakeClient(), journal=None,
+        client=FakeClient(), journal=journal,
         session_check=lambda p: True, bias_check=lambda p: True,
         setup_check=lambda p: True, risk_check=lambda p: True,
         final_risk_checks=(lambda p: True, lambda p: True, lambda p: True),
@@ -234,6 +242,8 @@ def test_submit_reaches_the_workflow_and_sends_the_expected_parameters():
         validator=lambda p: True, dry_run=False)
 
     assert result.submitted is True
+    # The order must be in the journal, or it is an orphan to reconcile.
+    assert journal.get_by_order_link_id(plan.order_link_id) is not None
     assert sent["path"] == "/v5/order/create"
     params = sent["params"]
     assert params["orderType"] == "Limit"
@@ -256,7 +266,7 @@ def test_submit_refuses_when_a_final_risk_check_returns_none():
         def detect_position_mode(self, category, symbol):
             return 0
 
-        def call(self, method, path, params=None, private=True):
+        def call(self, method, path, params=None, private=True, capability=None):
             raise AssertionError("must not reach the exchange")
 
     with pytest.raises(SubmitError, match="submission refused"):
@@ -280,7 +290,7 @@ def test_submit_refuses_when_a_staged_check_fails():
         def detect_position_mode(self, category, symbol):
             return 0
 
-        def call(self, method, path, params=None, private=True):
+        def call(self, method, path, params=None, private=True, capability=None):
             raise AssertionError("must not reach the exchange")
 
     with pytest.raises(SubmitError, match="submission refused"):

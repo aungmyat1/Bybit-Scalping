@@ -363,7 +363,8 @@ def _cmd_confirm(args):
             environment=environment, limits=full_limits, actual_uid=live_uid,
             symbol=plan.symbol, price=Decimal(plan.price),
             qty=Decimal(plan.qty), leverage=plan.leverage,
-            open_count=position_reader(), equity=live_equity)
+            open_count=position_reader(), equity=live_equity,
+            stop=Decimal(plan.stop))
     except OrderPathError as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
@@ -374,9 +375,13 @@ def _cmd_confirm(args):
         print(f"refused: {verdict.detail}", file=sys.stderr)
         return 2
 
+    from .journal import Journal
+    journal = Journal(args.db)
+    trades = _closed_trades_today(journal)
+
     final_checks = (
         make_kill_switch_check(),
-        make_daily_loss_check((), equity=live_equity,
+        make_daily_loss_check(trades, equity=live_equity,
                               risk_frac=Decimal(args.risk_frac),
                               limits=limits),
         make_open_position_check(limits, open_count=position_reader),
@@ -384,7 +389,7 @@ def _cmd_confirm(args):
     try:
         result = submit_order(
             plan=plan, review_result=shown, confirmation=args.confirm,
-            client=client, journal=None,
+            client=client, journal=journal,
             session_check=lambda p: True, bias_check=lambda p: True,
             setup_check=lambda p: True, risk_check=lambda p: True,
             final_risk_checks=final_checks,
@@ -392,13 +397,61 @@ def _cmd_confirm(args):
             dry_run=limits.dry_run,
             max_leverage=full_limits.max_leverage,
             environment=environment, limits=full_limits, actual_uid=live_uid,
-            open_count=position_reader, equity=live_equity)
+            open_count=position_reader, equity=live_equity, trades=trades)
     except SubmitError as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
     print(f"\n{result.detail}")
     print(f"OrderLinkId: {result.order_link_id}")
     return 0
+
+
+def _closed_trades_today(journal, now=None):
+    """The closed trades from the current UTC day, as `TradeOutcome`s.
+
+    The daily-loss cap is a running total across closed trades. Passing an
+    empty sequence makes it permanently inert, which is how a documented limit
+    stops being a limit. Reading it from the journal is the only way the cap
+    can see a loss that already happened.
+    """
+    from datetime import datetime, timezone
+
+    from .guard import TradeOutcome
+
+    now = now or datetime.now(timezone.utc)
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    out = []
+    try:
+        import sqlite3
+        with sqlite3.connect(f"file:{journal.path}?mode=ro&immutable=1",
+                             uri=True) as db:
+            db.row_factory = sqlite3.Row
+            has = db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' "
+                "AND name='trades'").fetchone()
+            if has is None:
+                return ()
+            rows = db.execute(
+                "SELECT r_multiple, closed_utc, mistake_tag FROM trades "
+                "WHERE closed_utc IS NOT NULL").fetchall()
+    except sqlite3.Error:
+        return ()
+    for row in rows:
+        try:
+            closed = datetime.fromisoformat(str(row["closed_utc"]))
+        except (TypeError, ValueError):
+            continue
+        if closed.tzinfo is None:
+            closed = closed.replace(tzinfo=timezone.utc)
+        if closed < start:
+            continue
+        r = row["r_multiple"]
+        if r is None:
+            continue
+        out.append(TradeOutcome(
+            rule_violation=bool(row["mistake_tag"]),
+            r_multiple=Decimal(str(r)), closed_utc=closed))
+    return tuple(out)
 
 
 def _cmd_preflight(args):
@@ -450,6 +503,19 @@ def _cmd_preflight(args):
         for r in positions.get("result", {}).get("list", [])
         if Decimal(str(r.get("size") or "0")) > 0]
 
+    # The resting orders, so a journal trade whose order has not filled is not
+    # mistaken for a phantom position.
+    try:
+        open_orders = client.call(
+            "GET", "/v5/order/realtime",
+            {"category": "linear", "settleCoin": "USDT"}, private=True)
+        exchange_orders = [
+            str(o.get("orderLinkId"))
+            for o in open_orders.get("result", {}).get("list", [])
+            if o.get("orderLinkId")]
+    except Exception:
+        exchange_orders = []
+
     # The journal's open positions, if the journal exists. A missing journal is
     # an empty journal, which makes every exchange position an orphan - the
     # correct reading for a first run.
@@ -469,10 +535,11 @@ def _cmd_preflight(args):
                     "AND name='trades'").fetchone()
                 if has_table is not None:
                     rows = db.execute(
-                        "SELECT symbol, side, qty FROM trades "
+                        "SELECT symbol, side, qty, order_link_id FROM trades "
                         "WHERE closed_utc IS NULL").fetchall()
                     journal_positions = [
-                        Position(r["symbol"], r["side"], Decimal(r["qty"]))
+                        Position(r["symbol"], r["side"], Decimal(r["qty"]),
+                                 order_link_id=r["order_link_id"])
                         for r in rows]
         except sqlite3.Error as exc:
             print(f"cannot read the journal: {exc}", file=sys.stderr)
@@ -483,10 +550,15 @@ def _cmd_preflight(args):
         api_info=api_info, halt_path=kill_switch_path(),
         journal_path=journal_path, limits=full_limits,
         journal_positions=journal_positions,
-        exchange_positions=exchange_positions, instrument_info=instrument,
-        symbol=args.symbol)
+        exchange_positions=exchange_positions,
+        journal_orders=(), exchange_orders=exchange_orders,
+        instrument_info=instrument, symbol=args.symbol)
 
     print(result.render())
+    if result.passed:
+        from .preflight import write_pass
+        written = write_pass(result, limits=full_limits, uid=uid)
+        print(f"pass written: expires {written['expires_utc']}")
     return 0 if result.passed else 1
 
 
@@ -553,7 +625,10 @@ def _cmd_ticket(args):
         print(f"cannot reach the exchange: {exc}", file=sys.stderr)
         return 2
 
-    equity = Decimal(args.equity) if args.equity else live_equity
+    # The live balance, never an override. A caller-supplied equity is a guess
+    # about how much money is at risk, and every sizing decision downstream
+    # inherits the guess.
+    equity = live_equity
 
     try:
         card = build_plumbing_card(
@@ -585,7 +660,8 @@ def _cmd_ticket(args):
         verdict = order_path_checks(
             environment=environment, limits=full_limits, actual_uid=live_uid,
             symbol=card.symbol, price=card.entry, qty=card.qty,
-            leverage=1, open_count=position_reader(), equity=equity)
+            leverage=1, open_count=position_reader(), equity=equity,
+            stop=card.stop)
     except OrderPathError as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
@@ -604,6 +680,7 @@ def _cmd_ticket(args):
               + (" (DRY_RUN)" if not submitted else ""))
         return 0
 
+    from .preflight import PreflightError, read_pass
     from .submit import (
         SubmitError,
         make_daily_loss_check,
@@ -613,9 +690,26 @@ def _cmd_ticket(args):
         submit as submit_order,
     )
 
+    # Preflight is a requirement, not a recommendation. Without a current pass
+    # the "required first step" is documentation only.
+    try:
+        read_pass(limits=full_limits, uid=live_uid)
+    except PreflightError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        print(f"  limits sha256={full_limits.sha256()[:16]} "
+              f"uid_tail={str(live_uid).strip()[-4:]}", file=sys.stderr)
+        return 2
+
+    # The realised loss so far, read from the journal. An empty tuple here
+    # would make the daily cap permanently inert, which is how a documented
+    # limit stops being a limit.
+    from .journal import Journal
+    journal = Journal(args.db)
+    trades = _closed_trades_today(journal)
+
     final_checks = (
         make_kill_switch_check(),
-        make_daily_loss_check((), equity=equity,
+        make_daily_loss_check(trades, equity=equity,
                               risk_frac=Decimal(args.risk_frac),
                               limits=AccountLimits.from_limits(full_limits)),
         make_open_position_check(AccountLimits.from_limits(full_limits),
@@ -624,7 +718,7 @@ def _cmd_ticket(args):
     try:
         result = submit_order(
             plan=plan, review_result=shown, confirmation=args.confirm,
-            client=client, journal=None,
+            client=client, journal=journal,
             session_check=lambda p: True, bias_check=lambda p: True,
             setup_check=lambda p: True, risk_check=lambda p: True,
             final_risk_checks=final_checks,
@@ -632,15 +726,14 @@ def _cmd_ticket(args):
             dry_run=full_limits.dry_run,
             max_leverage=full_limits.max_leverage,
             environment=environment, limits=full_limits, actual_uid=live_uid,
-            open_count=position_reader, equity=equity)
+            open_count=position_reader, equity=equity, trades=trades)
     except SubmitError as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
 
     print(f"\n{result.detail}")
     print(f"OrderLinkId: {result.order_link_id}")
-    row = journal_row(card, order_link_id=result.order_link_id)
-    print(f"Journal row: reason={row['reason']} notes={row['notes']}")
+    print(f"Journal: {args.db} reason={PLUMBING_REASON}")
     return 0
 
 
@@ -694,9 +787,12 @@ def main():
     tick.add_argument("--entry", required=True)
     tick.add_argument("--stop", required=True)
     tick.add_argument("--target", required=True)
-    tick.add_argument("--equity", default=None,
-                      help="override the equity read from the exchange")
+    # No --equity override. A caller-supplied equity is a guess about how much
+    # money is at risk, and every sizing decision downstream inherits the guess.
+    # The live balance is the only value that is true.
     tick.add_argument("--risk-frac", default="0.005")
+    tick.add_argument("--db", default="trades.db",
+                      help="the journal the order is recorded in")
     tick.add_argument("--confirm", default=None,
                       help='the literal string CONFIRM to approve')
     tick.add_argument("--submit", action="store_true",

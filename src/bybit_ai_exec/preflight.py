@@ -197,19 +197,38 @@ def check_limits_hash(limits):
     return Check("limits", True, f"sha256={digest[:16]}...")
 
 
-def check_positions(journal_positions, exchange_positions):
+def check_positions(journal_positions, exchange_positions, *,
+                    journal_orders=(), exchange_orders=()):
     """Condition 8: no orphan or phantom positions.
 
     An orphan is unmanaged exposure on the exchange with no local record. A
     phantom is a local record with no exchange position. Both must be resolved
     before a new session adds to them.
+
+    **A resting order is not a position.** Found live: a plumbing order that
+    had been accepted but not filled was recorded in the journal as an open
+    trade, and the exchange reported no position, so preflight called it a
+    phantom and refused. That is wrong - the order is resting, which is a
+    normal state. The journal's open trades are therefore matched against the
+    exchange's *orders* as well as its positions, and a trade whose
+    `orderLinkId` is still resting is not drift.
     """
     from .reconcile import reconcile
 
+    resting = {str(o) for o in exchange_orders}
+    # A journal trade whose order is still resting on the exchange is not a
+    # phantom: it is an order that has not filled yet.
+    still_resting = [p for p in journal_positions
+                     if getattr(p, "order_link_id", None) in resting]
+    journal_positions = [p for p in journal_positions
+                         if getattr(p, "order_link_id", None) not in resting]
+
     result = reconcile(journal_positions, exchange_positions)
     if result.clean:
-        return Check("positions", True,
-                     f"{len(exchange_positions)} position(s), no drift")
+        detail = f"{len(exchange_positions)} position(s), no drift"
+        if still_resting:
+            detail += f"; {len(still_resting)} order(s) still resting"
+        return Check("positions", True, detail)
     orphans = [d for d in result.drift if d.kind == "orphan"]
     phantoms = [d for d in result.drift if d.kind == "phantom"]
     mismatched = [d for d in result.drift if d.kind == "mismatch"]
@@ -248,7 +267,8 @@ def check_instrument(instrument_info, symbol="BTCUSDT"):
 
 def run_preflight(*, environment, actual_uid, clock_offset_ms, api_info,
                   halt_path, journal_path, limits, journal_positions,
-                  exchange_positions, instrument_info, symbol="BTCUSDT"):
+                  exchange_positions, instrument_info, symbol="BTCUSDT",
+                  journal_orders=(), exchange_orders=()):
     """Run every condition and return the result. Never raises for a failure."""
     checks = (
         check_environment(environment),
@@ -258,7 +278,128 @@ def run_preflight(*, environment, actual_uid, clock_offset_ms, api_info,
         check_halt(halt_path),
         check_journal_writable(journal_path),
         check_limits_hash(limits),
-        check_positions(journal_positions, exchange_positions),
+        check_positions(journal_positions, exchange_positions,
+                        journal_orders=journal_orders,
+                        exchange_orders=exchange_orders),
         check_instrument(instrument_info, symbol),
     )
     return PreflightResult(checks)
+
+
+# -- the pass file --------------------------------------------------------
+#
+# "Required first step" is documentation until something checks it. The pass
+# file is what makes it a requirement: preflight writes it on success, and the
+# order paths refuse without a current one. It is short-lived, so a pass from
+# this morning does not authorise an order this evening, and it carries the
+# limits hash, so a pass taken under different limits does not authorise an
+# order under these.
+
+PASS_TTL_SECONDS = 900  # 15 minutes
+
+
+def risk_limits_sha256(limits):
+    """The hash of the risk limits, excluding the execution mode.
+
+    `Limits.sha256()` covers every field including `dry_run`, which is correct
+    for a session record: the record should say whether the session could
+    submit. It is wrong for the pass file, because a pass taken with
+    `DRY_RUN=true` would then never authorise a `DRY_RUN=false` submit, and the
+    operator would have to re-run preflight after flipping the flag - which
+    teaches them to flip the flag first and run preflight second.
+
+    The pass is about the risk configuration, so it hashes the risk
+    configuration. `dry_run` is enforced separately, twice, in `ticket.confirm`
+    and `submit.submit`.
+    """
+    import hashlib
+    import json
+
+    canonical = dict(limits.canonical())
+    canonical.pop("dry_run", None)
+    blob = json.dumps(canonical, sort_keys=True,
+                      separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(blob).hexdigest()
+
+
+def pass_path(env=None):
+    """Where the pass file lives."""
+    import os
+
+    env = os.environ if env is None else env
+    raw = str(env.get("BYBIT_PREFLIGHT_PASS_PATH", ".preflight-pass")).strip()
+    return Path(raw or ".preflight-pass")
+
+
+def write_pass(result, *, limits, uid, path=None, now=None, ttl_seconds=None):
+    """Write the pass file after a successful preflight.
+
+    Refuses to write a pass for a failed preflight: a pass file that can be
+    written on failure is not a pass.
+    """
+    import json
+    from datetime import datetime, timedelta, timezone
+
+    if not isinstance(result, PreflightResult):
+        raise PreflightError("write_pass needs a PreflightResult")
+    if not result.passed:
+        raise PreflightError(
+            "refusing to write a pass for a failed preflight")
+    now = now or datetime.now(timezone.utc)
+    ttl = PASS_TTL_SECONDS if ttl_seconds is None else int(ttl_seconds)
+    target = Path(path) if path is not None else pass_path()
+    payload = {
+        "written_utc": now.isoformat(),
+        "expires_utc": (now + timedelta(seconds=ttl)).isoformat(),
+        "limits_sha256": risk_limits_sha256(limits),
+        "uid_tail": str(uid).strip()[-4:],
+        "checks": len(result.checks),
+    }
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(payload, sort_keys=True,
+                                 separators=(",", ":")), encoding="utf-8")
+    return payload
+
+
+def read_pass(*, limits, uid, path=None, now=None):
+    """Verify a pass file authorises an order now, or raise.
+
+    Raises rather than returning a verdict: an order path that could ignore a
+    `False` would be the hole this exists to close.
+    """
+    import json
+    from datetime import datetime, timezone
+
+    target = Path(path) if path is not None else pass_path()
+    if not target.is_file():
+        raise PreflightError(
+            f"no preflight pass at {target}; run `bybit-ai-exec preflight` "
+            f"first")
+    try:
+        payload = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise PreflightError(f"the preflight pass is unreadable: {exc}") from None
+    now = now or datetime.now(timezone.utc)
+    try:
+        expires = datetime.fromisoformat(str(payload["expires_utc"]))
+    except (KeyError, ValueError):
+        raise PreflightError("the preflight pass has no valid expiry") from None
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    if now >= expires:
+        raise PreflightError(
+            f"the preflight pass expired at {expires.isoformat()}; re-run "
+            f"`bybit-ai-exec preflight`")
+    expected = risk_limits_sha256(limits)
+    if payload.get("limits_sha256") != expected:
+        raise PreflightError(
+            "the preflight pass was taken under different limits; re-run "
+            "`bybit-ai-exec preflight`")
+    # The exchange reports the UID as an integer, so `str(uid)[-4:]` is the
+    # only comparison that works for both an int and a string. Comparing the
+    # raw values would fail for every real account.
+    if payload.get("uid_tail") != str(uid).strip()[-4:]:
+        raise PreflightError(
+            "the preflight pass was taken against a different account; "
+            "re-run `bybit-ai-exec preflight`")
+    return payload

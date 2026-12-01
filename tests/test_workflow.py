@@ -11,9 +11,26 @@ def validator(_): return {"notional":10}
 def plan(**kw):
     fields={"symbol":"BTCUSDT","category":"linear","side":"Buy","qty":".001","price":"100","stop":"90","target":"120","equity":"100"}
     fields.update(kw); return OrderPlan(**fields)
+def _journal():
+    """A real journal. The workflow now refuses to submit without one.
+
+    An order that reaches the exchange with no local record becomes an orphan,
+    so a missing journal is a refusal rather than a skip. Tests that used to
+    pass None were exercising a path that no longer exists.
+    """
+    import tempfile
+    from pathlib import Path
+
+    from bybit_ai_exec.journal import Journal
+    return Journal(Path(tempfile.mkdtemp()) / "workflow.db")
+
+
+journal = _journal()
+
+
 def final_checks(): return (passing,passing,passing)
 def make():
-    c=Client(); w=Workflow(c,None,passing,passing,passing,passing,validator,final_checks()); return c,w
+    c=Client(); w=Workflow(c,journal,passing,passing,passing,passing,validator,final_checks()); return c,w
 def test_confirmation_exact_and_protected_order():
     c,w=make(); w.prepare(plan())
     with pytest.raises(WorkflowError): w.execute(plan(),"CONFIRM and buy ETH")
@@ -33,26 +50,26 @@ def test_confirmation_rejects_whitespace():
     with pytest.raises(WorkflowError): w.execute(plan()," CONFIRM ")
 def test_card_precedes_validator():
     order=[]
-    w=Workflow(Client(),None,passing,passing,passing,passing,lambda p: order.append("validated") or {"notional":10},final_checks())
+    w=Workflow(Client(),journal,passing,passing,passing,passing,lambda p: order.append("validated") or {"notional":10},final_checks())
     card=w.prepare(plan())
     assert "[MAINNET]" in card and order==[]
     w.execute(plan(),"CONFIRM")
     assert order==["validated"]
 def test_false_validator_blocks_execution():
-    c=Client(); w=Workflow(c,None,passing,passing,passing,passing,lambda _:False,final_checks())
+    c=Client(); w=Workflow(c,journal,passing,passing,passing,passing,lambda _:False,final_checks())
     p=plan(); w.prepare(p)
     with pytest.raises(WorkflowError,match="instrument validation"): w.execute(p,"CONFIRM")
     assert not c.calls
 def test_card_warning():
     assert "WARNING" in confirmation_card(plan(),21)
 def test_cross_margin_fails_prepare():
-    c=Client(isolated=False); w=Workflow(c,None,passing,passing,passing,passing,validator,final_checks())
+    c=Client(isolated=False); w=Workflow(c,journal,passing,passing,passing,passing,validator,final_checks())
     with pytest.raises(Exception,match="not verifiably isolated|could not be verified"): w.prepare(plan())
 def test_hedge_mode_payload_position_idx():
-    c=Client(position_mode=1); w=Workflow(c,None,passing,passing,passing,passing,validator,final_checks())
+    c=Client(position_mode=1); w=Workflow(c,journal,passing,passing,passing,passing,validator,final_checks())
     p=plan(); w.prepare(p); w.execute(p,"CONFIRM")
     assert c.calls[0][0][2]["positionIdx"]==1
-    c=Client(position_mode=1); w=Workflow(c,None,passing,passing,passing,passing,validator,final_checks())
+    c=Client(position_mode=1); w=Workflow(c,journal,passing,passing,passing,passing,validator,final_checks())
     p=OrderPlan("BTCUSDT","linear","Sell",".001","100","110","80","100")
     w.prepare(p); w.execute(p,"CONFIRM")
     assert c.calls[0][0][2]["positionIdx"]==2
@@ -63,7 +80,7 @@ def test_margin_and_position_reads_once_per_execute():
     assert c.margin_reads==before+1 and c.mode_reads==1
 def test_spot_tp_sl_omits_tpsl_mode():
     c=Client(); p=OrderPlan("BTCUSDT","spot","Buy",".001","100","90","120","100")
-    w=Workflow(c,None,passing,passing,passing,passing,validator,final_checks())
+    w=Workflow(c,journal,passing,passing,passing,passing,validator,final_checks())
     w.prepare(p); w.execute(p,"CONFIRM"); params=c.calls[0][0][2]
     assert set(params)=={"category","symbol","side","orderType","qty","price","timeInForce","orderLinkId",
                          "stopLoss","takeProfit","tpOrderType","slOrderType"}
@@ -74,7 +91,7 @@ def test_final_risk_recheck_blocks_post():
     with pytest.raises(WorkflowError,match="final risk"): w.execute(p,"CONFIRM")
     assert not c.calls
 def test_void_stage_check_passes():
-    c=Client(); w=Workflow(c,None,lambda _:None,lambda _:None,lambda _:None,lambda _:None,validator,final_checks())
+    c=Client(); w=Workflow(c,journal,lambda _:None,lambda _:None,lambda _:None,lambda _:None,validator,final_checks())
     assert "[MAINNET]" in w.prepare(plan())
 def test_stable_plan_link_id_and_distinct_plan():
     now=datetime(2026,1,1,tzinfo=timezone.utc)
@@ -119,7 +136,7 @@ def test_final_risk_recheck_fails_closed_when_a_check_raises():
 def test_linear_order_sets_mark_price_stop_trigger():
     # Bybit defaults slTriggerBy to LastPrice, which stops out on a wick.
     c=Client(); p=OrderPlan("BTCUSDT","linear","Buy","1","100","90","120","100")
-    w=Workflow(c,None,passing,passing,passing,passing,validator,final_checks())
+    w=Workflow(c,journal,passing,passing,passing,passing,validator,final_checks())
     w.prepare(p); w.execute(p,"CONFIRM"); params=c.calls[0][0][2]
     assert params["slTriggerBy"]=="MarkPrice"
     assert params["tpTriggerBy"]=="LastPrice"

@@ -12,6 +12,10 @@ class Stage(IntEnum):
 class OrderPlan:
     symbol:str; category:str; side:str; qty:str; price:str; stop:str; target:str; equity:str
     leverage:int=1; order_link_id:str|None=None; created_utc:datetime|None=None
+    # The reason code and notes the journal row carries. A plumbing card sets
+    # these so the trade is identifiable as plumbing from the journal alone,
+    # rather than by trusting a naming convention.
+    reason:str=""; notes:str=""
     def __post_init__(self):
         created=self.created_utc or datetime.now(timezone.utc)
         if created.tzinfo is None: raise ValueError("created_utc must be timezone-aware")
@@ -99,15 +103,32 @@ class Workflow:
                 raise WorkflowError(f"final risk re-check raised: {exc}") from None
             if verdict is not True:
                 raise WorkflowError(f"final risk re-check did not pass (returned {verdict!r})")
-        result=self.client.call("POST","/v5/order/create",params,private=True)
-        if self.journal is not None:
-            try:
-                risk_usd=Decimal(str(plan.qty))*abs(Decimal(str(plan.price))-Decimal(str(plan.stop)))
-                self.journal.open_trade(symbol=plan.symbol,category=plan.category,side=plan.side,qty=plan.qty,
-                    entry=plan.price,stop=plan.stop,target=plan.target,risk_usd=risk_usd,
-                    reason="order accepted",order_link_id=plan.order_link_id)
-            except Exception as exc:
-                raise WorkflowError(f"order accepted; journal write failed; reconcile orderLinkId {plan.order_link_id}: {exc}") from None
+        # The capability is minted here, after every gate above has passed and
+        # after the literal CONFIRM was checked at the top of this method. It is
+        # bound to this exact payload, so it cannot authorise a different order,
+        # and it is short-lived, so it cannot be replayed later.
+        from .capability import mint
+        capability = mint(params)
+        result=self.client.call("POST","/v5/order/create",params,private=True,
+                                capability=capability)
+        # The journal write is not optional. An order that reaches the exchange
+        # without a local record becomes an orphan to reconcile and preflight,
+        # and "excluded from edge statistics" means nothing if nothing was
+        # recorded. A missing journal is therefore a refusal, not a skip.
+        if self.journal is None:
+            raise WorkflowError(
+                "order accepted but no journal was supplied; an unrecorded "
+                f"order becomes an orphan. Reconcile orderLinkId "
+                f"{plan.order_link_id} before continuing")
+        try:
+            risk_usd=Decimal(str(plan.qty))*abs(Decimal(str(plan.price))-Decimal(str(plan.stop)))
+            self.journal.open_trade(symbol=plan.symbol,category=plan.category,side=plan.side,qty=plan.qty,
+                entry=plan.price,stop=plan.stop,target=plan.target,risk_usd=risk_usd,
+                reason=getattr(plan, "reason", "") or "order accepted",
+                notes=getattr(plan, "notes", "") or "",
+                order_link_id=plan.order_link_id)
+        except Exception as exc:
+            raise WorkflowError(f"order accepted; journal write failed; reconcile orderLinkId {plan.order_link_id}: {exc}") from None
         self.stage=Stage.EXECUTION
         return result
     def management(self,callback,*args): return self._stage(Stage.MANAGEMENT,callback,*args)

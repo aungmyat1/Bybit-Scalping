@@ -198,7 +198,7 @@ def submit(*, plan, review_result, confirmation, client, journal,
             symbol=plan.symbol, price=Decimal(plan.price),
             qty=Decimal(plan.qty), leverage=plan.leverage,
             open_count=open_count() if callable(open_count) else open_count,
-            equity=equity, trades=trades)
+            equity=equity, trades=trades, stop=Decimal(plan.stop))
     except OrderPathError as exc:
         raise SubmitError(f"order-path check refused: {exc}") from None
     if not path_verdict.allowed:

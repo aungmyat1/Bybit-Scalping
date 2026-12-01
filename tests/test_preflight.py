@@ -282,3 +282,183 @@ def test_the_cost_docs_record_the_fee_direction_correctly():
     assert "understates" in low
     assert "below the vip0 defaults" in low, (
         "the correction must name the original error so it cannot recur")
+
+
+# -- the pass file --------------------------------------------------------
+
+
+def test_a_pass_is_written_only_after_a_successful_preflight(tmp_path):
+    from bybit_ai_exec.preflight import write_pass
+
+    result = preflight(halt_path=tmp_path / "HALT",
+                       journal_path=tmp_path / "trades.db")
+    assert result.passed
+    from bybit_ai_exec.preflight import risk_limits_sha256
+
+    written = write_pass(result, limits=limits(), uid="...6168",
+                         path=tmp_path / "pass")
+    assert written["limits_sha256"] == risk_limits_sha256(limits())
+    assert written["uid_tail"] == "6168"
+
+
+def test_a_pass_is_refused_for_a_failed_preflight(tmp_path):
+    """A pass file that can be written on failure is not a pass."""
+    from bybit_ai_exec.preflight import PreflightError, write_pass
+
+    result = preflight(environment=environment("mainnet"),
+                       halt_path=tmp_path / "HALT",
+                       journal_path=tmp_path / "trades.db")
+    assert not result.passed
+    with pytest.raises(PreflightError, match="failed preflight"):
+        write_pass(result, limits=limits(), uid="...6168",
+                   path=tmp_path / "pass")
+
+
+def test_a_current_pass_authorises_an_order(tmp_path):
+    from bybit_ai_exec.preflight import read_pass, write_pass
+
+    result = preflight(halt_path=tmp_path / "HALT",
+                       journal_path=tmp_path / "trades.db")
+    path = tmp_path / "pass"
+    write_pass(result, limits=limits(), uid="...6168", path=path)
+    payload = read_pass(limits=limits(), uid="...6168", path=path)
+    assert payload["uid_tail"] == "6168"
+
+
+def test_a_missing_pass_is_refused(tmp_path):
+    from bybit_ai_exec.preflight import PreflightError, read_pass
+
+    with pytest.raises(PreflightError, match="no preflight pass"):
+        read_pass(limits=limits(), uid="...6168", path=tmp_path / "absent")
+
+
+def test_an_expired_pass_is_refused(tmp_path):
+    from datetime import datetime, timedelta, timezone
+
+    from bybit_ai_exec.preflight import PreflightError, read_pass, write_pass
+
+    result = preflight(halt_path=tmp_path / "HALT",
+                       journal_path=tmp_path / "trades.db")
+    path = tmp_path / "pass"
+    now = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+    write_pass(result, limits=limits(), uid="...6168", path=path, now=now,
+               ttl_seconds=60)
+    later = now + timedelta(seconds=61)
+    with pytest.raises(PreflightError, match="expired"):
+        read_pass(limits=limits(), uid="...6168", path=path, now=later)
+
+
+def test_a_pass_taken_under_different_limits_is_refused(tmp_path):
+    """A pass from before a limit change must not authorise an order after it."""
+    from bybit_ai_exec.preflight import PreflightError, read_pass, write_pass
+
+    result = preflight(halt_path=tmp_path / "HALT",
+                       journal_path=tmp_path / "trades.db")
+    path = tmp_path / "pass"
+    write_pass(result, limits=limits(), uid="...6168", path=path)
+    with pytest.raises(PreflightError, match="different limits"):
+        read_pass(limits=limits(max_order_usdt=Decimal("500")),
+                  uid="...6168", path=path)
+
+
+def test_a_pass_taken_against_another_account_is_refused(tmp_path):
+    from bybit_ai_exec.preflight import PreflightError, read_pass, write_pass
+
+    result = preflight(halt_path=tmp_path / "HALT",
+                       journal_path=tmp_path / "trades.db")
+    path = tmp_path / "pass"
+    write_pass(result, limits=limits(), uid="...6168", path=path)
+    with pytest.raises(PreflightError, match="different account"):
+        read_pass(limits=limits(), uid="...9999", path=path)
+
+
+def test_the_pass_ttl_is_short():
+    """A pass from this morning must not authorise an order this evening."""
+    from bybit_ai_exec.preflight import PASS_TTL_SECONDS
+
+    assert PASS_TTL_SECONDS <= 3600
+
+
+def test_a_pass_accepts_an_integer_uid(tmp_path):
+    """The exchange reports the UID as an integer, not a string.
+
+    Found live: the pass stored `str(uid)[-4:]` from an int and the read
+    compared against a string, so every real account failed the check.
+    """
+    from bybit_ai_exec.preflight import read_pass, write_pass
+
+    result = preflight(halt_path=tmp_path / "HALT",
+                       journal_path=tmp_path / "trades.db")
+    path = tmp_path / "pass"
+    write_pass(result, limits=limits(), uid=557736168, path=path)
+    payload = read_pass(limits=limits(), uid=557736168, path=path)
+    assert payload["uid_tail"] == "6168"
+
+
+def test_a_pass_survives_flipping_dry_run(tmp_path):
+    """A pass taken with DRY_RUN=true must authorise a DRY_RUN=false submit.
+
+    Found live: `Limits.sha256()` covers `dry_run`, so the pass never matched
+    once the flag was flipped, and the operator was pushed into flipping the
+    flag before running preflight - the wrong order.
+    """
+    from bybit_ai_exec.preflight import read_pass, write_pass
+
+    result = preflight(halt_path=tmp_path / "HALT",
+                       journal_path=tmp_path / "trades.db")
+    path = tmp_path / "pass"
+    write_pass(result, limits=limits(dry_run=True), uid="...6168", path=path)
+    payload = read_pass(limits=limits(dry_run=False), uid="...6168", path=path)
+    assert payload["uid_tail"] == "6168"
+
+
+def test_a_pass_still_refuses_a_real_risk_limit_change(tmp_path):
+    """Excluding dry_run must not make the pass insensitive to risk limits."""
+    from bybit_ai_exec.preflight import PreflightError, read_pass, write_pass
+
+    result = preflight(halt_path=tmp_path / "HALT",
+                       journal_path=tmp_path / "trades.db")
+    path = tmp_path / "pass"
+    write_pass(result, limits=limits(), uid="...6168", path=path)
+    with pytest.raises(PreflightError, match="different limits"):
+        read_pass(limits=limits(risk_frac=Decimal("0.01")), uid="...6168",
+                  path=path)
+
+
+# -- a resting order is not a position ------------------------------------
+
+
+def test_a_resting_order_is_not_a_phantom_position():
+    """Found live: an accepted-but-unfilled order was called a phantom.
+
+    The journal records an open trade when the order is accepted. The exchange
+    reports no position until it fills. Comparing the two directly makes every
+    resting order look like drift, which is wrong - resting is a normal state.
+    """
+    from bybit_ai_exec.reconcile import Position
+
+    journal = [Position("BTCUSDT", "Buy", Decimal("0.008"),
+                        order_link_id="aiexec-resting")]
+    check = check_positions(journal, [], exchange_orders=["aiexec-resting"])
+    assert check.passed, check.detail
+    assert "still resting" in check.detail
+
+
+def test_a_journal_trade_with_no_order_and_no_position_is_still_a_phantom():
+    """The exclusion must not hide a genuinely lost record."""
+    from bybit_ai_exec.reconcile import Position
+
+    journal = [Position("BTCUSDT", "Buy", Decimal("0.008"),
+                        order_link_id="aiexec-gone")]
+    check = check_positions(journal, [], exchange_orders=["aiexec-other"])
+    assert not check.passed
+    assert "phantom" in check.detail
+
+
+def test_a_filled_position_still_reconciles_normally():
+    from bybit_ai_exec.reconcile import Position
+
+    position = Position("BTCUSDT", "Buy", Decimal("0.008"),
+                        order_link_id="aiexec-filled")
+    check = check_positions([position], [position], exchange_orders=[])
+    assert check.passed

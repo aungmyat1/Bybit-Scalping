@@ -31,7 +31,14 @@ def test_posts_restricted():
         params={"category":"linear","symbol":"BTCUSDT"}
         if path=="/v5/order/cancel": params["orderLinkId"]="client-id"
         elif path=="/v5/order/create": params["orderLinkId"]="client-id"
-        assert t.call("POST",path,params)["retCode"]==0
+        # Order creation requires a capability minted after a human CONFIRM.
+        # The allowlist test supplies one so it tests the allowlist rather than
+        # the capability gate, which has its own tests.
+        capability = None
+        if path=="/v5/order/create":
+            from bybit_ai_exec.capability import mint
+            capability = mint(params)
+        assert t.call("POST",path,params,capability=capability)["retCode"]==0
 def test_cancel_by_exact_order_link_id():
     t=client([{"retCode":0,"result":{"orderId":"abc"}}])
     t.cancel_order("aiexec-20260101T000000000Z-abcd1234","linear","BTCUSDT")
@@ -65,7 +72,7 @@ def test_set_isolated_is_caller_invoked_and_rechecks():
     assert [c[1] for c in calls]==["/v5/account/info","/v5/position/switch-isolated","/v5/position/set-leverage"]
 def test_uta2_skips_switch_isolated():
     t=object.__new__(BybitTransport); calls=[]
-    def call(method,path,params=None,private=True):
+    def call(method,path,params=None,private=True,capability=None):
         calls.append(path)
         return {"retCode":0,"result":{"unifiedMarginStatus":5}}
     t.call=call; t.verify_margin_mode=lambda symbol,category: True
@@ -79,7 +86,7 @@ def test_close_position_journals_loss_from_confirmed_fill(tmp_path):
         entry="100",stop="90",target="120",risk_usd=10,order_link_id="open-link")
     t=object.__new__(BybitTransport); sent={}
     t.detect_position_mode=lambda category,symbol: 0
-    def call(method,path,params=None,private=True):
+    def call(method,path,params=None,private=True,capability=None):
         if path=="/v5/order/create":
             sent.update(params)
             return {"retCode":0,"result":{"orderLinkId":params["orderLinkId"]}}
@@ -100,7 +107,7 @@ def test_close_journal_failure_reports_reconciliation_link():
         def close_trade(self,*a,**kw): raise OSError("disk unavailable")
     t=object.__new__(BybitTransport); sent={}
     t.detect_position_mode=lambda *a:0
-    def call(method,path,params=None,private=True):
+    def call(method,path,params=None,private=True,capability=None):
         if path=="/v5/order/create": sent.update(params)
         return {"retCode":0,"result":{"avgPrice":"90","orderStatus":"Filled","cumExecQty":"1"}}
     t.call=call

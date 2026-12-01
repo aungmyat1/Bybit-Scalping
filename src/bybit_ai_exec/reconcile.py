@@ -51,6 +51,10 @@ class Position:
     symbol: str
     side: str
     qty: Decimal
+    # The order this position came from, when it is known. A journal trade
+    # whose order is still resting on the exchange is not a phantom, and the
+    # only way to tell is to carry the id.
+    order_link_id: str | None = None
 
     def __post_init__(self):
         if not self.symbol:

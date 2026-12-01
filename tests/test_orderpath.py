@@ -57,7 +57,8 @@ def checks(**overrides):
     base = dict(environment=environment(), limits=limits(),
                 actual_uid="...6168", symbol="BTCUSDT",
                 price=Decimal("108927"), qty=Decimal("0.001"), leverage=1,
-                open_count=0, equity=Decimal("984.39"), trades=())
+                open_count=0, equity=Decimal("984.39"), trades=(),
+                stop=Decimal("107601"))
     base.update(overrides)
     return order_path_checks(**base)
 
@@ -187,7 +188,8 @@ def test_a_clean_order_passes_every_check():
     assert verdict.allowed
     names = [name for name, _ok in verdict.checks]
     assert names == ["environment", "account_pin", "symbol_allowlist",
-                     "leverage", "daily_loss", "open_positions", "order_size"]
+                     "leverage", "daily_loss", "open_positions", "order_size",
+                     "risk_budget"]
 
 
 # -- structural: every order path runs the same checks --------------------
@@ -221,15 +223,28 @@ def test_every_module_that_calls_submit_also_calls_the_shared_checks():
     A missing call is the defect, so the test looks for the call rather than
     for a behaviour. `submit.py` itself is exempt because it *is* the check.
     """
+    import ast
+
     root = Path(__file__).resolve().parents[1] / "src" / "bybit_ai_exec"
     offenders = []
+    # Parse rather than grep. `submit(` appears in prose in several docstrings
+    # and comments, and a test that flags prose is a test that gets weakened
+    # until it flags nothing. An AST walk sees calls and only calls.
     for path in root.glob("*.py"):
         if path.name in ("submit.py", "orderpath.py"):
             continue
         text = path.read_text(encoding="utf-8")
-        if "submit(" not in text and "submit_order(" not in text:
-            continue
-        if "order_path_checks" not in text:
+        tree = ast.parse(text)
+        calls_submit = False
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            name = getattr(func, "id", None) or getattr(func, "attr", None)
+            if name in ("submit", "submit_order"):
+                calls_submit = True
+                break
+        if calls_submit and "order_path_checks" not in text:
             offenders.append(path.name)
     assert not offenders, (
         f"these modules reach submit without the shared order-path checks: "
@@ -270,3 +285,60 @@ def test_the_demo_lock_runs_before_any_exchange_call():
     exchange = source.index("BybitTransport()")
     assert lock < exchange, (
         "the demo lock must run before the transport is constructed")
+
+
+# -- the risk budget ------------------------------------------------------
+
+
+def test_a_size_within_the_budget_passes():
+    """0.001 BTC over a 1,326-point stop is 1.33 USDT against a 4.92 budget."""
+    verdict = checks()
+    assert verdict.allowed
+    assert ("risk_budget", True) in verdict.checks
+
+
+def test_a_size_over_the_budget_is_refused():
+    """The check exists because a caller can supply its own quantity.
+
+    `size_ticket` derives the quantity from the budget, but a caller that
+    supplied one directly would never be checked against it. The quantity here
+    is chosen to pass both size caps - 0.005 BTC is 544.64 USDT, inside the
+    1,000 USDT and 0.01 BTC caps - while risking 6.63 USDT against a 4.92
+    budget. Without this check the order would be accepted.
+    """
+    verdict = checks(qty=Decimal("0.005"))
+    assert not verdict.allowed
+    assert "RISK_BUDGET" in verdict.detail
+
+
+def test_a_missing_stop_refuses_rather_than_passing():
+    """A check that cannot run must refuse, not pass silently."""
+    with pytest.raises(OrderPathError, match="cannot be checked without the stop"):
+        checks(stop=None)
+
+
+def test_a_size_exactly_on_the_budget_passes():
+    """A size derived from the budget lands exactly on it.
+
+    Decimal division then multiplication does not always round-trip, so the
+    check allows one part in a million. Without that, a correctly sized order
+    would be refused by a rounding error.
+    """
+    equity = Decimal("984.39")
+    budget = equity * Decimal("0.005")
+    price = Decimal("108927")
+    stop = Decimal("107601")
+    qty = budget / (price - stop)
+    verdict = checks(equity=equity, price=price, stop=stop, qty=qty)
+    assert verdict.allowed, verdict.detail
+
+
+def test_a_size_meaningfully_over_the_budget_is_still_refused():
+    """The tolerance must not swallow a real breach."""
+    equity = Decimal("984.39")
+    budget = equity * Decimal("0.005")
+    price = Decimal("108927")
+    stop = Decimal("107601")
+    qty = (budget * Decimal("1.01")) / (price - stop)
+    verdict = checks(equity=equity, price=price, stop=stop, qty=qty)
+    assert not verdict.allowed

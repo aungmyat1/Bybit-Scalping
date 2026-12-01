@@ -187,11 +187,22 @@ class BybitTransport:
             if wait > 0: self.sleep(wait)
             self._last_call = self.clock()
 
-    def call(self, method, path, params=None, *, private=True, timeout=None):
+    def call(self, method, path, params=None, *, private=True, timeout=None,
+             capability=None):
         method = method.upper()
         if method not in {"GET", "POST"}: raise ValueError("only GET and POST are supported")
         if method == "POST" and path not in POST_ALLOWLIST: raise ValueError(f"POST path is not allowlisted: {path}")
         if method == "POST" and not private: raise ValueError("POST requires private signing")
+        # Order creation requires a capability minted by submit() after a human
+        # CONFIRM. Without this, CONFIRM is a convention in workflow.py that any
+        # caller holding a transport can walk around - which is exactly what the
+        # plumbing tests did before this existed.
+        if method == "POST" and path == "/v5/order/create":
+            from .capability import CapabilityError, consume
+            try:
+                consume(capability, params or {})
+            except CapabilityError as exc:
+                raise ValueError(f"order creation refused: {exc}") from None
         payload = params or {}; param_str = self.param_string(method, payload)
         if method=="POST" and path=="/v5/order/cancel":
             if set(payload)!={"category","symbol","orderLinkId"}:
@@ -332,11 +343,17 @@ class BybitTransport:
         order_side = "Sell" if side == "Buy" else "Buy"
         close_link=make_order_link_id(datetime.now(timezone.utc),
             {"symbol":symbol,"category":category,"position_side":side,"qty":str(qty),"operation":"close"})
-        response=self.call("POST","/v5/order/create",{
+        close_params={
             "category":category,"symbol":symbol,"side":order_side,"orderType":"Market","qty":str(qty),
             "reduceOnly":True,"positionIdx":1 if position_idx == 1 and side == "Buy" else
                           2 if position_idx == 1 and side == "Sell" else 0,"orderLinkId":close_link,
-        },private=True)
+        }
+        # A close is an order creation, so it needs the same capability. The
+        # literal CONFIRM above is the human gate; the capability is what makes
+        # the gate a barrier rather than a convention.
+        from .capability import mint
+        response=self.call("POST","/v5/order/create",close_params,private=True,
+                           capability=mint(close_params))
         if trade is None: return response
         try:
             fill=self._confirmed_fill(response,close_link,parsed)

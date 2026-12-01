@@ -47,9 +47,16 @@ class PlumbingError(ValueError):
 # bucket.
 PLUMBING_REASON = "PLUMBING"
 
-# The one gate a plumbing card may bypass, named so the journal row can say
-# which gate was skipped rather than only that something was.
-BYPASSED_GATE = "COST_VIABILITY"
+# The bypass is gone. It was unreachable at any price the account can trade:
+# the 0.01 BTC quantity cap needs a stop of at least 0.806% of price at 61,100
+# (0.5% of 984.39 USDT over 0.01 BTC), while the cost gate only refuses stops
+# below 0.533%. So every stop tight enough to fail the cost gate is also too
+# tight to size, and the size cap refuses it first. A bypass that can never be
+# reached is dead code that reads as a hole in the wall.
+#
+# Kept as an empty tuple so the journal row still records which gates were
+# skipped, and so a future bypass has an obvious place to be declared.
+BYPASSED_GATE = ""
 
 
 def _d(value, field_name):
@@ -157,17 +164,23 @@ def build_plumbing_card(*, environment, limits, symbol, side, entry, stop,
         raise PlumbingError(verdict.reason)
 
     stop_frac = abs(e - s) / e
-    # The cost in R, computed the same way the strategy path computes it, so
-    # the bypass is visible as a number rather than as an assertion.
+    # The cost in R, computed the same way the strategy path computes it. It is
+    # reported, not bypassed: the cost gate applies to a plumbing card exactly
+    # as it applies to a strategy card.
     from .costs import round_trip_cost
     rt = round_trip_cost(entry_is_maker=True, exit_is_maker=True)
     cost_r = rt / stop_frac
+    if cost_r > limits.max_cost_r:
+        raise PlumbingError(
+            f"COST_TOO_HIGH: {cost_r:.3f}R at a {stop_frac * 100:.3f}% stop "
+            f"exceeds the {limits.max_cost_r}R cap; the plumbing card does not "
+            f"bypass the cost gate")
 
     return PlumbingCard(
         symbol=normalised_symbol, side=normalised_side, entry=e, stop=s,
         target=t, equity=eq, risk_frac=risk, qty=qty, notional=e * qty,
         stop_frac=stop_frac, cost_r=cost_r,
-        bypassed=(BYPASSED_GATE,),
+        bypassed=(),
         created_utc=created_utc or datetime.now(timezone.utc))
 
 
@@ -192,7 +205,13 @@ def to_plan(card, *, leverage=1, created_utc=None):
         qty=str(card.qty), price=str(card.entry), stop=str(card.stop),
         target=str(card.target), equity=str(card.equity),
         leverage=int(leverage),
-        created_utc=created_utc or card.created_utc)
+        created_utc=created_utc or card.created_utc,
+        # The reason code travels with the plan so the journal row carries it.
+        # Without this the row says "order accepted" and the trade cannot be
+        # told apart from a strategy trade by reading the journal.
+        reason=PLUMBING_REASON,
+        notes=(f"card=plumbing bypassed={','.join(card.bypassed) or 'none'} "
+               f"cost={card.cost_r:.3f}R stop={card.stop_frac * 100:.3f}%"))
 
 
 def journal_row(card, *, order_link_id, session_id="plumbing"):
@@ -212,7 +231,7 @@ def journal_row(card, *, order_link_id, session_id="plumbing"):
         "target": str(card.target),
         "risk_usd": float(card.equity * card.risk_frac),
         "reason": PLUMBING_REASON,
-        "notes": (f"card=plumbing bypassed={','.join(card.bypassed)} "
+        "notes": (f"card=plumbing bypassed={','.join(card.bypassed) or 'none'} "
                   f"cost={card.cost_r:.3f}R stop={card.stop_frac * 100:.3f}% "
                   f"session={session_id}"),
         "order_link_id": order_link_id,
