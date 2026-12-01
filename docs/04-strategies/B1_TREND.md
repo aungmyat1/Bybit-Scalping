@@ -1,6 +1,6 @@
 # B1: H4 trend following
 
-Status: candidate. Positive historical net expectancy; statistical validation unresolved; not approved. Demo-only.
+Status: candidate. Positive historical net expectancy; V4 and PBO pass, V2 fails narrowly; not approved. Demo-only.
 Source of truth: `src/bybit_ai_exec/strategy/trend_following.py`, `scripts/backtest_trend.py`, and the generated reports in [../evidence/](../evidence/); the verdict is [METHOD_DECISION.md](METHOD_DECISION.md).
 
 All numbers below are copied from the files named in each table. Nothing here is
@@ -48,7 +48,8 @@ Thresholds: `gates.py`; a sequence stops at the first non-pass. See
 | V1 sample | pass | pass | pass | 149 / 139 / 127 trades over 6.39 / 5.72 / 5.13 years |
 | V2 net expectancy | fail | fail | fail | Deflated Sharpe over 29 trials: BTC 94.6%, SOL 94.8% (both below 95%); ETH fails on its 90% bootstrap lower bound of -0.012R (DSR 82.2%) |
 | V3 plateau | pass | not reached | not reached | BTC: 26 of 26 neighbouring cells net-positive ([B1_GRID.md](../evidence/B1_GRID.md)) |
-| V4 walk-forward | undetermined | not reached | not reached | Calendar buckets are not a walk-forward; none run on this rule |
+| V4 walk-forward | **pass** | **pass** | **pass** | Anchored 180-day test windows, cell frozen on train: BTC +0.152R (6/10 folds), ETH +0.133R (7/9), SOL +0.184R (6/8). See [walk-forward evidence](../evidence/walk-forward/) |
+| PBO (CSCV) | **pass** | **pass** | **pass** | Report-only. Share of splits where the in-sample winner lands in the bottom half out of sample: BTC 1.6%, ETH 22.6%, SOL 13.9% |
 | V5 concentration | not reached | not reached | not reached | Sequence stops earlier |
 | V6 drawdown | not run | not run | not run | Needs Monte Carlo and an owner tolerance |
 | V7 forward demo | not run | not run | not run | |
@@ -82,7 +83,9 @@ constraint, not as a recommendation.
 | Stop fills | A stop touch is filled at the stop price in the backtest, with no slippage |
 | Cost model | 0.080% is the maker-both-sides assumption; measured Demo costs are tracked separately (Track B in [PROFIT_FIRST_PLAN.md](../06-plans/PROFIT_FIRST_PLAN.md)). Funding paid or received during multi-day holds is not in the backtest |
 | V2 margin | BTC and SOL miss the 95% floor by 0.4 and 0.2 points; the memo says that margin is inside the method's own uncertainty, and it is still a fail |
-| V4 not run | No parameter has been frozen on a train window and tested out of sample |
+| V4 passes at the fold-count boundary | BTC has 6 of 10 positive folds against a 60% floor; one more losing fold would fail it |
+| Out-of-sample edge is front-loaded (BTC) | In the walk-forward, the first six test windows (2021-07 to 2024-06) give +0.303R over 64 trades; the last four (2024-06 to 2026-06) give -0.006R over 61 trades. Computed from the fold table in [WALK_FORWARD_B1_BTCUSDT.md](../evidence/walk-forward/WALK_FORWARD_B1_BTCUSDT.md). The pooled +0.152R hides a recent flat period; only forward Demo can say whether it is decay or noise |
+| PBO is within-grid only | The 27 cells are neighbours of one rule, so they are highly correlated and PBO is low by construction. It does not test the choice of B1 among all rules ever tried; that is what the trial ledger and V2 are for |
 | Single cycle | One 5-6 year history per symbol |
 | Wide stops | Median stop 9.8% to 17.6% of price, so per-trade dollar risk depends heavily on quantity rounding |
 
@@ -99,7 +102,7 @@ constraint, not as a recommendation.
 
 | Event | Effect |
 |---|---|
-| Walk-forward with chronological train/test boundaries (V4) | Makes V4 evaluable; failure retires B1 per METHOD_DECISION.md |
+| ~~Walk-forward with chronological train/test boundaries (V4)~~ | **Done** — V4 passes on all three symbols; see `docs/WALK_FORWARD_B1_*.md` |
 | V2 passing under a documented, corrected DSR | Allows V3 to V6 in sequence |
 | V6 with an owner-set tolerance | Needed before adoption |
 | Forward Demo run (V7) | Needed before any move beyond Demo, which is a separate owner decision |

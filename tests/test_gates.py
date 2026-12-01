@@ -540,3 +540,42 @@ def test_the_deflated_sharpe_falls_as_the_trial_count_rises():
     values = [deflated_sharpe_ratio(sr, n, var, 149) for n in (2, 3, 27, 100)]
     assert all(v is not None for v in values)
     assert values == sorted(values, reverse=True)
+
+# -- PBO (CSCV) ------------------------------------------------------------
+
+def test_pbo_is_undetermined_without_aligned_blocks():
+    from bybit_ai_exec.gates import pbo_cscv
+
+    # Ragged cells cannot be aligned, so a PBO from them would be meaningless.
+    ragged = [[Decimal("0.1")] * 8, [Decimal("0.2")] * 6]
+    assert pbo_cscv(ragged).verdict is Verdict.UNDETERMINED
+    # A single cell has nothing to overfit against.
+    assert pbo_cscv([[Decimal("0.1")] * 8]).verdict is Verdict.UNDETERMINED
+    # Too few blocks for a stable estimate.
+    assert pbo_cscv([[Decimal("0.1")] * 4,
+                     [Decimal("0.2")] * 4]).verdict is Verdict.UNDETERMINED
+
+
+def test_pbo_fails_when_the_in_sample_winner_is_noise():
+    from bybit_ai_exec.gates import pbo_cscv
+
+    # Cell 0 is best in the first half of the timeline and worst in the second;
+    # cell 1 is the reverse. Whichever wins in sample loses out of sample, which
+    # is exactly the overfitting signature.
+    blocks = 8
+    cell_a = [Decimal("1")] * 4 + [Decimal("-1")] * 4
+    cell_b = [Decimal("-1")] * 4 + [Decimal("1")] * 4
+    result = pbo_cscv([cell_a, cell_b])
+    assert result.verdict is Verdict.FAIL
+    assert result.measured is not None and result.measured >= Decimal("0.5")
+
+
+def test_pbo_passes_when_one_cell_dominates_everywhere():
+    from bybit_ai_exec.gates import pbo_cscv
+
+    # A cell that is best in every block is not an overfit winner.
+    good = [Decimal("1")] * 8
+    bad = [Decimal("-1")] * 8
+    result = pbo_cscv([good, bad])
+    assert result.verdict is Verdict.PASS
+    assert result.measured == 0

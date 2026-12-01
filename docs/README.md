@@ -59,7 +59,8 @@ record, not a rule.
 
 | Document | Content |
 |---|---|
-| [GATES.md](./03-methodology/GATES.md) | V0 to V7 definitions and thresholds |
+| [GATES.md](./03-methodology/GATES.md) | V0 to V7 definitions and thresholds, plus the report-only PBO gate |
+| [EDGE_STATUS.md](./03-methodology/EDGE_STATUS.md) | Mapping onto the ag-edgelab edge-status vocabulary |
 | [TRIAL_LEDGER.md](./03-methodology/TRIAL_LEDGER.md) | Trial ledger and deflation |
 | [RESEARCH_WORKFLOW.md](./03-methodology/RESEARCH_WORKFLOW.md) | How a strategy is researched and frozen |
 

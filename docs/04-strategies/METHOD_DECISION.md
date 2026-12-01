@@ -12,7 +12,7 @@ This is that scorecard.
 | Method | Holding | Typical stop | V0 cost | V1 sample | V2 net | Verdict |
 |---|---|---:|---|---|---|---|
 | **A** scalping M15/H1/H4 | minutes | 0.145% / 0.305% / 0.666% | fail / fail / **pass** | pass | **negative on all three** | **retired** |
-| **B1** H4 trend following | days | 9.8-17.6% | **pass** (0.005-0.008R) | **pass** (127-149 trades, 5.1-6.4y) | **unresolved** — the DSR was computed from the wrong inputs | **not approved** |
+| **B1** H4 trend following | days | 9.8-17.6% | **pass** (0.005-0.008R) | **pass** (127-149 trades, 5.1-6.4y) | **fail** (94.6% / 82.2% / 94.8% vs 95%) | **not approved** — V4 and PBO pass, V2 fails narrowly |
 | **B2** H1 compression breakout | hours-days | 0.3-0.6% | marginal | not run | not run | **not started** |
 
 ## 2. Method A: retired
@@ -78,7 +78,8 @@ evidence than before, and still not the same thing as an edge.
 | V1 sample | pass | pass | pass | 127-149 trades over 5.1-6.4 years |
 | V2 net expectancy | **fail** (94.6%) | **fail** (82.2%) | **fail** (94.8%) | Corrected DSR over 29 trials. BTC and SOL miss the 95% floor narrowly; ETH's 90% lower bound is -0.012R |
 | V3 plateau | **pass** | not reached | not reached | 26 of 26 neighbouring cells net-positive ([B1_GRID.md](../evidence/B1_GRID.md)) |
-| V4 walk-forward | **undetermined** | not reached | not reached | calendar buckets are not a walk-forward; no train/test boundary exists yet |
+| V4 walk-forward | **pass** | **pass** | **pass** | anchored 180-day test windows, cell frozen on train: BTC +0.152R (6/10 folds), ETH +0.133R (7/9), SOL +0.184R (6/8) |
+| PBO (CSCV) | **pass** | **pass** | **pass** | report-only: BTC 1.6%, ETH 22.6%, SOL 13.9% of splits put the in-sample winner in the bottom half |
 | V5 concentration | not reached | not reached | not reached | the sequence stops at the first non-pass |
 | V6 drawdown | **not run** | **not run** | **not run** | needs a Monte Carlo and an owner tolerance (decision O5) |
 

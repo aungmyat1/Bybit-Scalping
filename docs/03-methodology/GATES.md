@@ -58,6 +58,32 @@ Notes on exact semantics:
 - V5 with `side_results` fails on the first non-positive side; a side with no trades has a total of 0 and therefore fails.
 - V7's `modelled_cost_r` must be positive.
 
+## PBO (CSCV), report-only
+
+`gates.pbo_cscv(block_returns)` implements the Probability of Backtest
+Overfitting from Bailey, Borwein, Lopez de Prado & Zhu, `10.21314/JCF.2016.322`.
+
+It is **not** part of the V0-V7 sequence and cannot adopt or reject a candidate.
+It answers a different question: was the search that produced the winner capable
+of producing one from noise?
+
+| Input | Requirement |
+|---|---|
+| `block_returns` | one sequence per cell, each the per-block mean return, all aligned to the same blocks |
+
+Alignment is the whole requirement. A PBO computed from per-trial summaries
+rather than aligned per-block returns is not a PBO, so the function returns
+UNDETERMINED for ragged input, fewer than 8 blocks, or an odd block count.
+
+`b1_walkforward.aligned_block_returns` produces the aligned input by bucketing
+trades on their **entry bar index**, not on trade count. Bucketing by trade
+count would assume trades are uniformly distributed in time; a trend follower
+clusters them in trending periods, and that clustering is what a PBO is meant to
+see.
+
+A high PBO is bad: it means the in-sample winner usually disappoints out of
+sample. The gate fails at 0.5 or above.
+
 ## Deflated Sharpe (`report.py`)
 
 Used as the `dsr` input of V2. Bailey and Lopez de Prado (2014).
@@ -79,7 +105,7 @@ Used as the `dsr` input of V2. Bailey and Lopez de Prado (2014).
 | V1 | `backtest_trend.py` | `years = bars * 4 / 24 / 365` (assumes H4 bars) and `has_bull_leg=True, has_bear_leg=True` are hard-coded, so the regime condition is asserted, not measured |
 | V2 | `backtest_trend.py` | mean R at 1.0x modelled cost, so the 1.5x stress is not applied |
 | V3 | `b1_grid.py`; `backtest_trend.py` | `b1_grid.py` passes the mean R of all 26 other cells of its 27-cell grid (entry 40/55/70, exit 10/20/30, EMA 150/200/250, base 55/20/200). `backtest_trend.py` reads same-dataset, same-rule ledger entries whose params differ from the current cell, without removing duplicate lines |
-| V4 | none wired | `backtest_trend.py` calls `v4_walk_forward(mean_r, ())`, which is always undetermined, so its sequence always stops at V4 or earlier. `scripts/walk_forward.py` produces folds but does not call the gate |
+| V4 | `b1_walkforward.py` | `scripts/b1_walkforward.py` runs `b1_walkforward.run` (anchored splits, cell frozen on train, scored on test) and passes the pooled out-of-sample mean and per-fold totals to `v4_walk_forward`. `backtest_trend.py` still passes `()`, so its own sequence stops at V4; the walk-forward is a separate report |
 | V5 | `backtest_trend.py` | sides are `long_r` and `short_r`, the summed R per side |
 | V6 | none | implemented and unit-testable, not called by any script |
 | V7 | none | not called by any script; needs forward Demo data |

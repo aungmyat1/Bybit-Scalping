@@ -28,6 +28,7 @@ Pure functions. No I/O, no network, no clock.
 """
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from enum import Enum
@@ -335,6 +336,91 @@ def v7_forward_demo(days, signals, conformance_share, realised_cost_r,
     return GateResult("V7", Verdict.PASS,
                       f"{d} days, {s} signals, 100% conformance, realised cost "
                       f"{ratio:.2f}x the model", ratio, cap)
+
+
+def pbo_cscv(block_returns, *, min_blocks=8):
+    """Probability of Backtest Overfitting, by CSCV.
+
+    Bailey, Borwein, Lopez de Prado & Zhu, "The Probability of Backtest
+    Overfitting", `10.21314/JCF.2016.322`. The method:
+
+    1. Split the timeline into `S` contiguous blocks.
+    2. For every combination of `S/2` blocks as in-sample, the complement is
+       out-of-sample.
+    3. On each split, pick the cell with the best in-sample mean and record its
+       out-of-sample rank among all cells.
+    4. PBO is the share of splits where the in-sample winner lands in the
+       bottom half out of sample.
+
+    `block_returns` is a sequence of cells, each a sequence of per-block mean
+    returns aligned to the same blocks. Alignment is the whole requirement: a
+    PBO computed from per-trial summaries rather than aligned per-block returns
+    is not a PBO, which is why this returns UNDETERMINED rather than a number
+    when the input is ragged.
+
+    Report-only. It is not part of the V0-V7 sequence and cannot adopt or reject
+    a candidate on its own; it exists so a reader can see whether the search
+    that produced the winner was capable of producing one from noise.
+    """
+    cells = [tuple(_d(v, "block return") for v in cell) for cell in block_returns]
+    if len(cells) < 2:
+        return GateResult("PBO", Verdict.UNDETERMINED,
+                          "fewer than 2 cells; overfitting is not defined",
+                          None, None)
+    lengths = {len(cell) for cell in cells}
+    if len(lengths) != 1:
+        return GateResult(
+            "PBO", Verdict.UNDETERMINED,
+            "cells have different block counts, so their returns are not "
+            "aligned; a PBO from unaligned blocks is not a PBO", None, None)
+    blocks = lengths.pop()
+    if blocks < min_blocks:
+        return GateResult(
+            "PBO", Verdict.UNDETERMINED,
+            f"{blocks} blocks is below the {min_blocks} needed for a stable "
+            f"estimate", None, None)
+    if blocks % 2:
+        return GateResult(
+            "PBO", Verdict.UNDETERMINED,
+            f"{blocks} blocks is odd; CSCV needs an even split", None, None)
+
+    half = blocks // 2
+    indices = range(blocks)
+    overfit = 0
+    splits = 0
+    for chosen in itertools.combinations(indices, half):
+        inside = set(chosen)
+        outside = [i for i in indices if i not in inside]
+        # In-sample mean per cell, then the winner.
+        best_cell = None
+        best_mean = None
+        for number, cell in enumerate(cells):
+            mean = sum(cell[i] for i in inside) / Decimal(half)
+            if best_mean is None or mean > best_mean:
+                best_mean, best_cell = mean, number
+        # Out-of-sample mean per cell, then the winner's rank.
+        outside_means = sorted(
+            ((sum(cell[i] for i in outside) / Decimal(half), number)
+             for number, cell in enumerate(cells)),
+            reverse=True)
+        rank = next(pos for pos, (_mean, number) in enumerate(outside_means)
+                    if number == best_cell)
+        splits += 1
+        if rank >= len(cells) / 2:
+            overfit += 1
+    share = Decimal(overfit) / Decimal(splits)
+    # A high PBO is bad: it means the in-sample winner usually disappoints.
+    if share >= Decimal("0.5"):
+        return GateResult(
+            "PBO", Verdict.FAIL,
+            f"the in-sample winner lands in the bottom half out of sample in "
+            f"{overfit} of {splits} splits ({share * 100:.1f}%); the search "
+            f"can produce a winner from noise", share, Decimal("0.5"))
+    return GateResult(
+        "PBO", Verdict.PASS,
+        f"the in-sample winner lands in the bottom half out of sample in "
+        f"{overfit} of {splits} splits ({share * 100:.1f}%)", share,
+        Decimal("0.5"))
 
 
 def evaluate_all(results):
