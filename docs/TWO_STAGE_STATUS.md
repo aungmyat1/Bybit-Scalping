@@ -1,0 +1,97 @@
+# Two-stage plan status
+
+Source: "Bybit AI Exec: Two-Stage Optimization and Implementation Plan"
+(1 Dec 2026). This document tracks the plan's own tasks and gates against what
+the repository actually contains.
+
+The plan splits the work into two stages that must be optimised separately:
+
+- **Stage 1, trade foundation** — connectivity, guards, risk limits, sizing,
+  order lifecycle, reconciliation, journal, measured costs, data, operations.
+  Strategy-agnostic.
+- **Stage 2, strategy method** — what to trade and on which timeframe.
+
+The contract between them: a spec is the only way a strategy reaches the order
+path; `costs.py` and `limits.py` are owned by Stage 1 and read by Stage 2; a
+ticket is the only output toward the owner, and the AI never arms a session,
+confirms a ticket, or places an order.
+
+## Stage 1
+
+| Task | State | Evidence |
+|---|---|---|
+| S1-01 baseline, tag, real test count | **done** | 924 tests, git history from `74fe78b` |
+| S1-02 environment truth table | **done** | `environment.py`, [ENVIRONMENT.md](./ENVIRONMENT.md), banner on every command |
+| S1-03 documentation sync | **done** | README, OBJECTIVE, copilot-instructions agree on endpoint and limits |
+| S1-11 single source of truth for risk | **done** | `limits.py`; a test scans the package for competing constants |
+| S1-12 owner picks values | **partial** | stricter-of-both defaults applied; the owner has not recorded a decision |
+| S1-13 property test: no path bypasses the limits | **done** | `test_no_other_module_defines_a_competing_limit_constant` |
+| S1-14 sizing tests | **done** | `test_sizing.py`, 26 tests |
+| S1-2 order lifecycle on Demo | **partial** | one real demo order placed; partial fill, timeout, and restart scenarios not all exercised |
+| S1-3 measured execution costs | **partial** | `execution_costs.py` + `scripts/measure_costs.py`; 20 fills measured, below the 50-order floor |
+| S1-4 data foundation | **partial** | `dataset.py` + `scripts/verify_data.py`; BTCUSDT only, 1.4 years, no funding or open interest |
+| S1-5 operations and observability | **partial** | signer vendored, kill drill passes, [RUNBOOK.md](./RUNBOOK.md) written; no external alert sink, no scheduler |
+| S1-6 qualification | **partial** | R2 harness built (`conformance.py`); R1 not run live; R3 has no fills |
+
+### Stage 1 gates
+
+| Gate | Requirement | State |
+|---|---|---|
+| G1.0 | baseline tagged, environment unambiguous | **pass** |
+| G1.1 | one limits file, hash visible in every session record | **pass** |
+| G1.2 | every lifecycle scenario passed once with evidence | **fail** — partial fill, timeout, and restart not all exercised |
+| G1.3 | cost defaults trace to a measurement | **fail** — 20 fills, floor is 50 |
+| G1.4 | data verify passes, all three symbols span the same dates | **fail** — one symbol |
+| G1.5 | kill drill passed and documented | **pass** |
+| G1.6 | owner sign-off | **not reached** |
+
+## Stage 2
+
+| Task | State | Evidence |
+|---|---|---|
+| S2-0 frame the decision, pre-registration template | **done** | `preregistration.py`, `specs/scalping-feasibility-v1.json` |
+| S2-1 research harness upgrades | **partial** | `ledger.py` and `gates.py` exist; maker fill model and cost multipliers not wired into the walk-forward |
+| S2-2 scalping feasibility closure | **done** | [SCALPING_CLOSURE.md](./SCALPING_CLOSURE.md) — Method A retired |
+| S2-3 candidate validation gates | **partial** | V0-V7 implemented; B1 measured, B2 not started |
+| S2-4 portfolio and risk integration | **not started** | `exposure.py` treats correlated pairs as one bet; no time stops or funding limit |
+| S2-5 method decision memo | **done** | [METHOD_DECISION.md](./METHOD_DECISION.md) — adopt none, today |
+
+## The defects the plan named
+
+| ID | Finding | State |
+|---|---|---|
+| D1 | environment contradiction | **fixed** — `environment.py`, one resolver, banner on every command |
+| D2 | two risk modules disagreeing | **fixed** — `risk/engine.py` deleted, `limits.py` is the only definition |
+| D3 | no order has ever filled | **partially fixed** — one demo order filled; the lifecycle scenarios are not all exercised |
+| D4 | objective says scalping, evidence says infeasible below H4 | **fixed** — Method A retired with a pre-registered test |
+| D5 | costs are assumptions | **partially fixed** — measurement exists, sample below the floor |
+| D6 | data windows differ by timeframe | **fixed** — `dataset.py` detects it, `--restrict-to` applies it |
+| D7 | walk-forward folds too short; template text contradicts its tables | **fixed** — the template is now rule-agnostic and reads its own summary |
+| D8 | unversioned dependency (external signer) | **fixed** — vendored as `rsa_signer.py`, preferred by default |
+| D9 | no baseline, test counts disagree | **fixed** — git history, `STATUS.md` generated from the real count |
+| D10 | stale statements in copilot-instructions and READINESS | **fixed** — both rewritten against the code |
+
+## What is left, in the plan's order
+
+1. **S1-2 and S1-3 evidence.** Exercise the remaining lifecycle scenarios on
+   Demo and record 50+ fills per path. Both are evidence-gathering, not code.
+2. **S1-4 data.** Three years for BTCUSDT, then ETHUSDT and SOLUSDT, with
+   funding and open interest. This is the gate that blocks B1's V1.
+3. **S2-1 harness upgrades.** Wire the trial ledger and the cost multipliers into
+   the walk-forward so V2 becomes evaluable.
+4. **S2-3 B1 properly.** Anchored walk-forward windows, a trial ledger, a
+   drawdown tolerance chosen in advance.
+5. **S2-4 portfolio integration.** Time stops and a funding limit for multi-day
+   holds.
+
+## The honest summary
+
+Stage 1 is close: the guards, limits, environment, signer, reconciliation, and
+kill drill are done and tested. What remains is *evidence* — fills, lifecycle
+scenarios, and data — not construction.
+
+Stage 2 has produced one clear negative (Method A, retired on a pre-registered
+test) and one unclear positive (B1, +0.158R on 30 trades). Neither is adoptable.
+The project's most valuable output so far is the demonstration that the scalping
+family cannot work here, with the arithmetic and an independent replication
+behind it.
