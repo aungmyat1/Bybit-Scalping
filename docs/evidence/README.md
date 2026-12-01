@@ -20,6 +20,9 @@ and its date line are the authority.
 | [LIFECYCLE_EVIDENCE.md](./LIFECYCLE_EVIDENCE.md) | `scripts/lifecycle_scenarios.py` | Order lifecycle scenarios (11 of 12 pass) |
 | [PLUMBING_EVIDENCE.md](./PLUMBING_EVIDENCE.md) | plumbing card runs | Stage 1 plumbing evidence |
 | [walk-forward/](./walk-forward/README.md) | `scripts/walk_forward.py` | Walk-forward runs by family and timeframe |
+| [THREE_METHODS_CRYPTO_V0.md](./THREE_METHODS_CRYPTO_V0.md) | `scripts/three_methods_v0.py` | V0 cost screen for M1 and M3 on BTC (Binance spot proxy) |
+| [THREE_METHODS_FX_GOLD_EVIDENCE.md](./THREE_METHODS_FX_GOLD_EVIDENCE.md) | hand-built from ag-edgelab and MT5 records | Evidence map for FX and gold cells |
+| [CHECK_T3E_FX_GOLD.md](./CHECK_T3E_FX_GOLD.md), [CHECK_T3E_FX_GOLD_R2.md](./CHECK_T3E_FX_GOLD_R2.md), [CHECK_T3_CRYPTO_V0.md](./CHECK_T3_CRYPTO_V0.md), [CHECK_T3_DECISION.md](./CHECK_T3_DECISION.md) | Checker agents | Independent verification reports for the three-methods cards |
 | [trials.jsonl](./trials.jsonl) | `ledger.py` | The trial ledger (tracked on purpose) |
 
 Raw scenario logs (`lifecycle-evidence.jsonl`, `live-kill-evidence.jsonl`) are

@@ -1,0 +1,28 @@
+{
+  "candidate_id": "m3-crypto-sweep-retest-v1",
+  "cost_model_version": "costs-v1",
+  "dataset_id": "bybit-linear-m5-btcusdt-ethusdt",
+  "grid": [
+    {
+      "gate": "V0",
+      "symbol": "BTCUSDT",
+      "timeframe": "M5"
+    },
+    {
+      "gate": "V0",
+      "symbol": "ETHUSDT",
+      "timeframe": "M5"
+    }
+  ],
+  "hypothesis": "A sweep of the previous UTC day's extreme followed by an M5 market-structure shift and a retest of the broken swing gives positive net expectancy after costs on Bybit BTCUSDT and ETHUSDT. NOT_VERIFIED; the first question is whether the zero-buffer sweep-candle stop clears the cost.",
+  "kill_criteria": [
+    "stop at the first non-pass gate, V0 first: V0 fails when round-trip cost at the median stop exceeds 0.15R on the maker path (gates.v0_feasibility)",
+    "fewer than 50% of events clear the 0.533% maker floor: closed at V0, no later gate is run for that cell",
+    "a failed cell is closed, not re-tuned: any change to a rule, window or parameter is a new registration with its own trial count",
+    "no outcomes (P&L, hit rate) are computed at V0, so none can be used to pick or drop a cell"
+  ],
+  "rules": "TRANSCRIPTION of ST_CRYPTO_CFD_SWEEP_RETEST_V1 v1.1.0 (contract status RESEARCH_ONLY_CONTRACT, EDGE_VERIFIED false; this registration edge_status NOT_VERIFIED). Timeframes: D1 context, H1 direction authority, M5 trigger. Levels: previous UTC calendar day high/low/mid over [D-1 00:00, D 00:00), valid only if exactly 288 closed M5 bars exist, valid for the following UTC day only. Sweep: closed M5 candle with high > PREV_DAY_HIGH and close < PREV_DAY_HIGH (short) or low < PREV_DAY_LOW and close > PREV_DAY_LOW (long); dual-side candle skipped. Direction: H1 structure (swing length 5, close break) bullish allows longs, bearish allows shorts, unresolved allows none; a confirmed D1 break opposing H1 allows none; D1 unresolved lets H1 govern. MSS: a later closed M5 candle closing beyond the latest confirmed M5 swing (swing length 5, current UTC day, confirmed no later than the sweep candle; swing low for a high sweep). Retest: first closed M5 candle strictly after the MSS candle whose wick reaches the swing (zero tolerance), within 3 candles, else the signal expires; sequences die at UTC midnight. Entry: the swing price. Stop: sweep candle high (short) or low (long) with a ZERO buffer. Targets: TP1 previous-day mid (50%), TP2 opposing previous-day extreme; TP2 must be at least 1.5R and both targets strictly beyond entry, else NO_TRADE_TARGET_GEOMETRY. V0 population = events surviving all of the above. INTERPRETATIONS (the contract names a structure module whose text was not available): break direction is read from close-confirmed fractal swings (BOS and CHOCH not distinguished); a new sweep may start after a sequence ends on the same day; a new sweep while a sequence is open is ignored. DEVIATIONS FOR BYBIT (named, not silent): D-A venue: the contracts were written for VT Markets MT5 CFDs (BTCUSD/ETHUSD); this registration reads Bybit linear USDT perpetual BTCUSDT/ETHUSDT M5 bars, so prices, session gaps and tick size differ. D-B costs: Bybit VIP0 maker/taker fees plus the modelled slippage in costs-v1 replace broker spread and commission (commission terms are OPEN in the MT5 programme). D-C spread: bars carry no bid/ask, so any live-spread term in a stop is 0. D-D funding and the CFD swap are not modelled at V0. D-E scope: the contracts forbid BTCUSDT/ETHUSDT identities for the CFD contract (M3) and forbid sizing; this is a research transcription for a cost screen only, not a claim that the CFD contract applies to the perpetual. Stop rule adaptation: none to the formula (zero buffer kept), but a zero-buffer stop at the exact wick is exposed to Bybit tick noise; this is not adjusted. Cost path measured: maker entry and maker exit (costs-v1), with taker reported for reference. TRIAL BUDGET (fixed before any run): 2 V0 trials, one per symbol (BTCUSDT, ETHUSDT), no parameter search.",
+  "sha256": "be6138a4656536e7f8a07af9e6891b751088bb8d2c09dc12e42f165acb6f6ed0",
+  "spec_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "why_the_edge_should_exist": "Resting stops cluster beyond prior extremes; a sweep takes that liquidity and a structure shift marks where the move failed. This is the contract's stated rationale, not evidence: edge_status NOT_VERIFIED and the plan expects most M5 sweep cells to fail V0 by arithmetic."
+}

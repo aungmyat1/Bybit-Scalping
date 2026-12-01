@@ -49,6 +49,16 @@ Checker are assigned per card from the registry in [ROLES.md](../01-charter/ROLE
 | T-D1-replicate | Independent B1 re-implementation matching the baseline trade list | no | planned |
 | T-D2-split | Long/short and regime split of B1 results | no | planned |
 | T-D3-cadence | `scripts/cadence_report.py`, daily summary from the journal only | no | planned |
+| T3-0 | Scope document and role override | no | done |
+| T3-E | Harvest ag-edgelab evidence for FX and gold cells (read-only), map to the method x instrument matrix | no | done (Checker PASS after one rework) |
+| T3-1 | Frozen specs and pre-registration for M1, M2, M3 and LSMC | no | done for M1, M2, M3; LSMC SEMANTICS_UNRESOLVED |
+| T3-2 | Data: Bybit M5 for BTCUSDT and ETHUSDT (FX and gold come from ag-edgelab evidence) | no | done for BTC (Binance spot proxy); ETH BLOCKED, no admitted source |
+| T3-3 | V0 cost screen per method x instrument | no | done for BTC (Checker PASS): M1 fails, M3 passes on 21 events |
+| T3-4 | Event detectors for cells that pass V0 | no | detectors exist for M1 and M3; no cell needs economics yet |
+| T3-5 | Count gate | no | M3 BTC: 21 events over 2.25 years, below the V1 floor; undetermined |
+| T3-6 | DEV economics, null test, gates V0-V3 | no | not started: no cell passed the count gate |
+| T3-7 | Decision memo per cell | no | done (Checker PASS) |
+| T3-8 | Forward Demo plan for surviving Bybit cells | owner approval of thresholds | planned |
 | T-T1-tests | Tests: expired-ticket rejection, duplicate `orderLinkId` stopped before the exchange call (gaps G1-G8 in [ORDER_PATH.md](../02-architecture/ORDER_PATH.md)) | no | planned |
 | T-F1-dryrun | `DRY_RUN` is false for any value except `1`, `true`, `yes`; make an unparseable value fail closed | owner approval (code change) | planned |
 | T-F2-confirm-pass | `confirm --submit` does not check the preflight pass; `ticket --submit` does | owner approval (code change) | planned |

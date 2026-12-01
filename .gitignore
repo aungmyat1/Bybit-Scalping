@@ -18,3 +18,5 @@ build/
 *.egg-info/
 HALT
 .tmp/
+# Regenerable from the admitted Binance 1m archive; the manifest carries the hashes.
+data/BTCUSDT_BINANCE_5m_bars.csv

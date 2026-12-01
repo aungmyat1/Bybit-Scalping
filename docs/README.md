@@ -72,6 +72,7 @@ record, not a rule.
 | [B2_BREAKOUT.md](./04-strategies/B2_BREAKOUT.md) | B2 candidate |
 | [FUNDING_CARRY.md](./04-strategies/FUNDING_CARRY.md) | Carry candidate |
 | [CLOSED_SCALPING.md](./04-strategies/CLOSED_SCALPING.md) | Retired family |
+| [THREE_METHODS_DECISION.md](./04-strategies/THREE_METHODS_DECISION.md) | Per-cell verdicts for M1, M2, M3 and LSMC |
 | [SCALPING_CLOSURE.md](./04-strategies/SCALPING_CLOSURE.md) | Closure memo (generated) |
 
 ## 05 Operations
@@ -90,6 +91,7 @@ record, not a rule.
 |---|---|
 | [ROADMAP.md](./06-plans/ROADMAP.md) | Status and task cards |
 | [PROFIT_FIRST_PLAN.md](./06-plans/PROFIT_FIRST_PLAN.md) | Current plan |
+| [THREE_METHODS_PLAN.md](./06-plans/THREE_METHODS_PLAN.md) | Validation of the three MT5 methods and LSMC |
 | [PROFIT_PATH_PLAN.md](./06-plans/PROFIT_PATH_PLAN.md) | Earlier plan with audit amendments |
 | [DAILY_ENTRY_REQUIREMENTS.md](./06-plans/DAILY_ENTRY_REQUIREMENTS.md) | Daily-session requirements |
 | [PROFIT_RESEARCH.md](./06-plans/PROFIT_RESEARCH.md) | External research |
