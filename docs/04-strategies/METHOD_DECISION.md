@@ -165,7 +165,7 @@ For B1 to become adoptable it needs, in this order:
 
 1. ~~**More data.**~~ **Done.** BTCUSDT, ETHUSDT and SOLUSDT H1/H4 now run from
    2020/2021, and B1 was re-run unchanged on all three.
-2. ~~**A parameter grid, recorded cell by cell.**~~ **Done.** `docs/trials.jsonl`
+2. ~~**A parameter grid, recorded cell by cell.**~~ **Done.** `docs/evidence/trials.jsonl`
    holds 47 distinct trials, 29 in the `trend_following` family, 27 of those on
    BTCUSDT. The grid is in [B1_GRID.md](../evidence/B1_GRID.md) and V3 **passes** on 26 of
    26 neighbouring cells. The grid did not settle V2, because V2's inputs were

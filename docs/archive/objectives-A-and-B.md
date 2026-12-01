@@ -1,3 +1,5 @@
+> **Superseded 2026-12-02.** Kept for history; do not follow it as current. This was an MT5-era objectives note dated 19 Nov. Current document: [OBJECTIVE.md](../01-charter/OBJECTIVE.md).
+
 # Objectives A and B: Description and Implementation Work
 
 Status basis: workspace records reviewed on 19 Nov 2026.

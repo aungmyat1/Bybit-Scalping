@@ -1,3 +1,5 @@
+> **Superseded 2026-12-02.** Kept for history; do not follow it as current. This was the scalping viability analysis; verdict is in the closure memo. Current document: [CLOSED_SCALPING.md](../04-strategies/CLOSED_SCALPING.md).
+
 # What scalping actually is, and whether it is viable here
 
 This document answers the question the objective left implicit: **what does

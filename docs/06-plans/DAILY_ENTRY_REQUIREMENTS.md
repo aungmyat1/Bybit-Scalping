@@ -76,7 +76,7 @@ If the validated total stays below daily, the system still delivers a daily
 | ID | Requirement |
 |---|---|
 | S1 | Every card passes V0 (cost) through V5 before it is enabled; V3 needs a pre-registered parameter grid |
-| S2 | Every grid cell and variant is recorded in `docs/trials.jsonl` so the Deflated Sharpe counts all trials |
+| S2 | Every grid cell and variant is recorded in `docs/evidence/trials.jsonl` so the Deflated Sharpe counts all trials |
 | S3 | A card's net expectancy is measured after the cost model, using measured fills once G1.3 passes |
 | S4 | A symbol is enabled for a card only if that symbol passes on its own data; passing on BTC does not enable ETH or SOL |
 | S5 | New frequency sources are added one at a time, each pre-registered before its result is seen |

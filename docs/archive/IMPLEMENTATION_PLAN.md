@@ -1,3 +1,5 @@
+> **Superseded 2026-12-02.** Kept for history; do not follow it as current. This was the scalping-era phase plan. Current document: [ROADMAP.md](../06-plans/ROADMAP.md).
+
 # Implementation Plan — Bybit AI Manual Scalping System
 
 Companion to [OBJECTIVE.md](../01-charter/OBJECTIVE.md). Objective defines *what done means*; this file defines *what gets built, in what order, and when*.

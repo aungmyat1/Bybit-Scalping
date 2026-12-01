@@ -30,7 +30,7 @@ are true at once, and neither substitutes for the other.
 ## R1 / R2 / R3
 
 Measured by `python scripts/readiness.py --bars data/BTCUSDT_15m_bars.csv --cycles 150`.
-The generated report is `docs/READINESS.generated.md`.
+The generated report is `docs/evidence/READINESS.generated.md`.
 
 | Requirement | Target | Measured | Verdict |
 |---|---|---|---|

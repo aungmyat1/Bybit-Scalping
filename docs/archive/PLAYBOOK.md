@@ -1,3 +1,5 @@
+> **Superseded 2026-12-02.** Kept for history; do not follow it as current. This was the scalping rule sources; the scalping family is closed. Current document: [CLOSED_SCALPING.md](../04-strategies/CLOSED_SCALPING.md).
+
 # Scalping playbook — rules extracted from the two PDFs
 
 Source documents (owner-supplied, in `~/Downloads`):

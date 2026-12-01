@@ -1,0 +1,26 @@
+# Evidence
+
+Generated, dated outputs. Do not edit by hand: rerun the generator. Each file is a
+record of a run, so an older file can disagree with the current code; the generator
+and its date line are the authority.
+
+| Document | Generator | What it records |
+|---|---|---|
+| [BACKTEST.md](./BACKTEST.md) | early scalping backtest | Retired scalping backtest |
+| [BACKTEST_TREND.md](./BACKTEST_TREND.md), [BTC](./BACKTEST_TREND_BTC_FULL.md), [ETH](./BACKTEST_TREND_ETH_FULL.md), [SOL](./BACKTEST_TREND_SOL_FULL.md) | `scripts/backtest_trend.py` | B1 backtest per symbol with gate verdicts |
+| [B1_GRID.md](./B1_GRID.md) | `scripts/b1_grid.py` | 27-cell B1 parameter grid (V3 plateau) |
+| [CALIBRATION_RESULT.md](./CALIBRATION_RESULT.md) | `scripts/calibrate_*.py` | Scalping calibration (retired family) |
+| [COSTS.md](./COSTS.md) | `scripts/measure_costs.py` | Measured fees from Demo fills |
+| [COST_REALITY.md](./COST_REALITY.md) | analysis memo | Why cost binds at short timeframes |
+| [STOP_DISTRIBUTION.md](./STOP_DISTRIBUTION.md) | `scripts/stop_distribution.py` | Stop width distribution and cost in R |
+| [DATASET.md](./DATASET.md) | `scripts/verify_data.py` | Data verification |
+| [CONFORMANCE.md](./CONFORMANCE.md) | `scripts/conformance.py` | R2 rule-agreement check |
+| [READINESS.generated.md](./READINESS.generated.md) | `scripts/readiness.py` | R1 replay-harness result |
+| [KILL_DRILL.md](./KILL_DRILL.md), [PROCESS_KILL_DRILL.md](./PROCESS_KILL_DRILL.md), [LIVE_KILL_DRILL.md](./LIVE_KILL_DRILL.md) | `scripts/kill_drill.py`, `process_kill_drill*.py` | Crash and kill recovery drills |
+| [LIFECYCLE_EVIDENCE.md](./LIFECYCLE_EVIDENCE.md) | `scripts/lifecycle_scenarios.py` | Order lifecycle scenarios (11 of 12 pass) |
+| [PLUMBING_EVIDENCE.md](./PLUMBING_EVIDENCE.md) | plumbing card runs | Stage 1 plumbing evidence |
+| [walk-forward/](./walk-forward/README.md) | `scripts/walk_forward.py` | Walk-forward runs by family and timeframe |
+| [trials.jsonl](./trials.jsonl) | `ledger.py` | The trial ledger (tracked on purpose) |
+
+Raw scenario logs (`lifecycle-evidence.jsonl`, `live-kill-evidence.jsonl`) are
+local and ignored by git.

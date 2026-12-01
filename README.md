@@ -11,8 +11,11 @@ Bybit V5 toolkit for an AI subaccount, **demo by default**. It ships with a read
 >
 > Stage 2 (the strategy method) has produced one clear negative - the scalping
 > family was retired on a pre-registered test - and one positive measurement
-> that fails its deflation gate on two of three symbols. Neither is adoptable.
-> See [docs/METHOD_DECISION.md](docs/04-strategies/METHOD_DECISION.md).
+> (B1 trend following) that fails its deflation gate on all three symbols. Neither is adoptable.
+>
+> **Aim: net profit, Demo first.** Documentation index: [docs/README.md](docs/README.md);
+> objective: [docs/01-charter/OBJECTIVE.md](docs/01-charter/OBJECTIVE.md); roles: [docs/01-charter/ROLES.md](docs/01-charter/ROLES.md).
+> See [docs/04-strategies/METHOD_DECISION.md](docs/04-strategies/METHOD_DECISION.md).
 
 ## Setup
 
@@ -40,7 +43,7 @@ env=demo endpoint=https://api-demo.bybit.com auth=hmac uid=...6168 key=...nkXm
 | `mainnet`, `live`, `prod` | `https://api.bybit.com` | must be asked for by name |
 | anything else | ? | raises; a typo must not decide |
 
-A demo key against mainnet raises, and so does a live key against demo. `BYBIT_EXPECTED_DEMO_UID` is required: without an identity pin there is nothing to verify the account against. See [docs/ENVIRONMENT.md](docs/02-architecture/ENVIRONMENT.md).
+A demo key against mainnet raises, and so does a live key against demo. `BYBIT_EXPECTED_DEMO_UID` is required: without an identity pin there is nothing to verify the account against. See [docs/02-architecture/ENVIRONMENT.md](docs/02-architecture/ENVIRONMENT.md).
 
 ## CLI
 
@@ -54,13 +57,13 @@ A demo key against mainnet raises, and so does a live key against demo. `BYBIT_E
 matches the pin, clock offset within tolerance, the key cannot withdraw or
 transfer, `HALT` is absent, the journal is writable, the limits hash prints, no
 orphan or phantom positions, and the BTCUSDT instrument filters load. See
-[docs/RUNBOOK.md](docs/05-operations/RUNBOOK.md).
+[docs/05-operations/RUNBOOK.md](docs/05-operations/RUNBOOK.md).
 
 `ticket --card plumbing` is the Stage 1 manual path: a real order through the
 real gates with no strategy behind it. It sizes from the stop distance, defaults
 to PostOnly, requires the literal `CONFIRM`, and is demo-only. It bypasses
 exactly one gate - cost viability - and records that bypass in the journal. See
-[docs/PLUMBING_EVIDENCE.md](docs/evidence/PLUMBING_EVIDENCE.md).
+[docs/evidence/PLUMBING_EVIDENCE.md](docs/evidence/PLUMBING_EVIDENCE.md).
 
 verify checks clock, API-key identity, unified wallet balance, linear positions, open orders, and BTCUSDT linear and spot instrument filters using GET requests only. Its JSON lines contain endpoint response bodies with account identifiers and signing material redacted. Wallet endpoint access may vary with key permissions.
 

@@ -37,7 +37,7 @@ each, basis drift).
 | Signals, scanner, session | `strategy/`, `scan.py`, `session.py`, `runner.py` |
 | Journal, reconcile, report | `journal.py`, `reconcile.py`, `report.py` |
 | Cost model and fee measurement | `costs.py`, `execution_costs.py`, `scripts/measure_costs.py` |
-| Gates V0-V7, trial ledger | `gates.py`, `ledger.py`, `docs/trials.jsonl` |
+| Gates V0-V7, trial ledger | `gates.py`, `ledger.py`, `docs/evidence/trials.jsonl` |
 | B1 backtest and grid | `scripts/backtest_trend.py`, `scripts/b1_grid.py` |
 | Data H1/H4/M15, funding, 3 symbols | `data/`, `scripts/verify_data.py` |
 | Preflight, readiness, conformance | `preflight.py`, `scripts/readiness.py`, `scripts/conformance.py` |

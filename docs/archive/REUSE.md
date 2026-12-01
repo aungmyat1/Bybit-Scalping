@@ -1,3 +1,5 @@
+> **Superseded 2026-12-02.** Kept for history; do not follow it as current. This was the donor-code map for the scalping build. Current document: [ARCHITECTURE.md](../02-architecture/ARCHITECTURE.md).
+
 # Reuse map — donor code for P1–P6
 
 Owner GitHub account: **aungmyat1**. All repos below are the owner's own code, so porting is licence-free.

@@ -47,7 +47,7 @@ Current state:
 | Working tree, tracked files | **none** | masked to `...6168` |
 | `HEAD` blobs | 8 files | the pre-masking versions; superseded by the next commit |
 | `.env` and `.env.bak*` | present | gitignored, never tracked, never committed |
-| `docs/lifecycle-evidence.jsonl` | present | gitignored (`*.jsonl`), never tracked |
+| `docs/evidence/lifecycle-evidence.jsonl` | present | gitignored (`*.jsonl`), never tracked |
 
 The 8 `HEAD` files are the versions from before this task. The commit that
 follows this document replaces them, so `HEAD` becomes clean. The *history*

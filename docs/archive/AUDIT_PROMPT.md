@@ -1,3 +1,5 @@
+> **Superseded 2026-12-02.** Kept for history; do not follow it as current. This was a one-off audit prompt; review duties now sit with the Checker role. Current document: [ROLES.md](../01-charter/ROLES.md).
+
 # Audit prompt — Bybit AI Manual Scalping System
 
 Paste the block below into a fresh agent session. It is self-contained: the

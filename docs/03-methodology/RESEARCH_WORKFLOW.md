@@ -12,7 +12,7 @@ every design decision can be traced to a source.
 3. Verify the claim        → read the actual file/section, not a summary
 4. Decide what changes     → one line: what code or doc changes because of it
 5. Implement               → smallest change that reflects the finding
-6. Record the source       → docs/REUSE.md, with what to take and what to reject
+6. Record the source       → docs/archive/REUSE.md, with what to take and what to reject
 7. Test the behaviour      → a test that would fail without the finding
 ```
 

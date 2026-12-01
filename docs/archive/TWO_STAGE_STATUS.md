@@ -1,3 +1,5 @@
+> **Superseded 2026-12-02.** Kept for history; do not follow it as current. This was the two-stage plan status tracker. Current document: [ROADMAP.md](../06-plans/ROADMAP.md).
+
 # Two-stage plan status
 
 Source: "Bybit AI Exec: Two-Stage Optimization and Implementation Plan"

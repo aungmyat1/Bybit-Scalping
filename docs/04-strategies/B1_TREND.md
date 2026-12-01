@@ -1,0 +1,107 @@
+# B1: H4 trend following
+
+Status: candidate. Positive historical net expectancy; statistical validation unresolved; not approved. Demo-only.
+Source of truth: `src/bybit_ai_exec/strategy/trend_following.py`, `scripts/backtest_trend.py`, and the generated reports in [../evidence/](../evidence/); the verdict is [METHOD_DECISION.md](METHOD_DECISION.md).
+
+All numbers below are copied from the files named in each table. Nothing here is
+a forecast or a claim of edge.
+
+## 1. Rules
+
+| Item | Rule | Source |
+|---|---|---|
+| Timeframe | H4 bars, closed bars only | `backtest_trend.py` (data `*_240m_bars.csv`) |
+| Entry signal | Last closed bar closes above the prior 55-bar high (long) or below the prior 55-bar low (short); the range excludes the signal bar | `trend_following.scan`, `donchian` |
+| Trend filter | Close above the 200-period EMA for longs, below for shorts. EMA is seeded with the first value | `trend_following.ema`, `scan` |
+| Entry price | The signal bar's close | `scan` returns `entry=close`; `backtest` uses it |
+| Stop | The opposite side of the 55-bar channel (low for long, high for short) | `scan` |
+| Exit | Trailing: close beyond the prior 20-bar channel in the opposite direction ends the trade at that close. A touch of the stop ends it at the stop. A bar that does both resolves to the stop | `backtest`, `exit_signal` |
+| Target | None; there is no fixed reward-to-risk | `TrendSetup` docstring |
+| Positions | One at a time per symbol | `backtest` |
+| Open trade at end of data | Closed at the last close, not dropped | `backtest` |
+| Cost | Maker round trip charged once per trade: 0.080% of notional (maker fee and limit slippage, both sides) | `costs.round_trip_cost(entry_is_maker=True, exit_is_maker=True)` |
+| Parameters | Entry 55, exit 20, EMA 200; frozen base cell, not tuned | D3 in [DECISIONS.md](../01-charter/DECISIONS.md) |
+
+Risk sizing is owner-managed and is not part of this card.
+
+## 2. Measured results (full history, rule unchanged)
+
+Sources: [BACKTEST_TREND_BTC_FULL.md](../evidence/BACKTEST_TREND_BTC_FULL.md),
+[BACKTEST_TREND_ETH_FULL.md](../evidence/BACKTEST_TREND_ETH_FULL.md),
+[BACKTEST_TREND_SOL_FULL.md](../evidence/BACKTEST_TREND_SOL_FULL.md),
+and the table in [METHOD_DECISION.md](METHOD_DECISION.md) section 3.
+
+| Symbol | Bars | Trades | Years | Mean net R | Win rate | Median stop | Median hold | Long total | Short total | 90% lower bound |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| BTCUSDT H4 | 13999 | 149 | 6.39 | +0.221R | 36.2% | 9.792% | 40 bars | +30.226R | +2.704R | +0.031R |
+| ETHUSDT H4 | 12524 | 139 | 5.72 | +0.123R | 39.6% | 13.386% | 41 bars | +14.090R | +2.942R | -0.012R |
+| SOLUSDT H4 | 11240 | 127 | 5.13 | +0.156R | 43.3% | 17.567% | 40 bars | +17.386R | +2.473R | +0.020R |
+
+## 3. Gate verdicts
+
+Thresholds: `gates.py`; a sequence stops at the first non-pass. See
+[GATES.md](../03-methodology/GATES.md).
+
+| Gate | BTC | ETH | SOL | Detail (from the reports and METHOD_DECISION.md) |
+|---|---|---|---|---|
+| V0 cost | pass | pass | pass | 0.008R / 0.006R / 0.005R at the median stop, limit 0.15R |
+| V1 sample | pass | pass | pass | 149 / 139 / 127 trades over 6.39 / 5.72 / 5.13 years |
+| V2 net expectancy | fail | fail | fail | Deflated Sharpe over 29 trials: BTC 94.6%, SOL 94.8% (both below 95%); ETH fails on its 90% bootstrap lower bound of -0.012R (DSR 82.2%) |
+| V3 plateau | pass | not reached | not reached | BTC: 26 of 26 neighbouring cells net-positive ([B1_GRID.md](../evidence/B1_GRID.md)) |
+| V4 walk-forward | undetermined | not reached | not reached | Calendar buckets are not a walk-forward; none run on this rule |
+| V5 concentration | not reached | not reached | not reached | Sequence stops earlier |
+| V6 drawdown | not run | not run | not run | Needs Monte Carlo and an owner tolerance |
+| V7 forward demo | not run | not run | not run | |
+
+Note on how V3 is reported: the per-symbol report in `BACKTEST_TREND_BTC_FULL.md`
+stops at V2 (fail), so V3 does not appear there; the V3 pass comes from the grid in
+`B1_GRID.md` and `METHOD_DECISION.md`.
+
+### Grid (BTCUSDT, 27 cells)
+
+Entry 40/55/70, exit 10/20/30, EMA 150/200/250. Mean net R ranges from +0.085R
+(70/10/150) to +0.323R (40/20/250); the base cell 55/20/200 is +0.221R on 149 trades.
+All 26 neighbours are net-positive. The grid raised the deflation charge from 3 to 29
+trials ([METHOD_DECISION.md](METHOD_DECISION.md)).
+
+### Sizing blocker (independent of the statistics)
+
+From METHOD_DECISION.md section 4a: on the recorded account state, one BTCUSDT
+quantity step at a 9.792% stop risked more than the budget, so the position sized
+to zero (`SIZE_BELOW_STEP`). ETHUSDT and SOLUSDT sized to a non-zero quantity. This
+depends on equity and the owner's risk setting and is recorded here only as a
+constraint, not as a recommendation.
+
+## 4. Known weaknesses
+
+| Weakness | Detail |
+|---|---|
+| Side asymmetry | BTC long +30.226R against short +2.704R; ETH +14.090R / +2.942R; SOL +17.386R / +2.473R. The memo notes the earlier 1.4-year sample showed the opposite (short-led) and was called a bear-leg artefact; the long dominance may reflect bull-market exposure in the sample, not the rule |
+| Low win rate | 36.2% on BTC; the result depends on a few large winners and the trailing exit |
+| Baseline vs LIMIT-entry | The backtest enters at the signal bar's close and charges maker fees both ways. A LIMIT-first ticket is a different strategy and a different trial (D4 in [DECISIONS.md](../01-charter/DECISIONS.md); [PROFIT_PATH_PLAN.md](../06-plans/PROFIT_PATH_PLAN.md)). Fill risk and missed fills are not in these numbers |
+| Stop fills | A stop touch is filled at the stop price in the backtest, with no slippage |
+| Cost model | 0.080% is the maker-both-sides assumption; measured Demo costs are tracked separately (Track B in [PROFIT_FIRST_PLAN.md](../06-plans/PROFIT_FIRST_PLAN.md)). Funding paid or received during multi-day holds is not in the backtest |
+| V2 margin | BTC and SOL miss the 95% floor by 0.4 and 0.2 points; the memo says that margin is inside the method's own uncertainty, and it is still a fail |
+| V4 not run | No parameter has been frozen on a train window and tested out of sample |
+| Single cycle | One 5-6 year history per symbol |
+| Wide stops | Median stop 9.8% to 17.6% of price, so per-trade dollar risk depends heavily on quantity rounding |
+
+## 5. Code notes
+
+- The module docstring in `trend_following.py` quotes the plan's smoke baseline
+  ("next-bar-open fills, 0.31% round-trip"). The code and the backtest use the
+  signal bar close and the 0.080% maker round trip. The docstring describes the
+  plan, not the implementation.
+- `docs/01-charter/DECISIONS.md` D3 records BTC V2 as 87.1%; `METHOD_DECISION.md` and
+  the BTC report withdraw that figure and give 94.6%.
+
+## 6. What would change the status
+
+| Event | Effect |
+|---|---|
+| Walk-forward with chronological train/test boundaries (V4) | Makes V4 evaluable; failure retires B1 per METHOD_DECISION.md |
+| V2 passing under a documented, corrected DSR | Allows V3 to V6 in sequence |
+| V6 with an owner-set tolerance | Needed before adoption |
+| Forward Demo run (V7) | Needed before any move beyond Demo, which is a separate owner decision |
+
+Last verified against code: 2026-12-02

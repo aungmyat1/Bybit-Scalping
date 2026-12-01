@@ -159,11 +159,11 @@ repo's own generated artifact.**
 
 | Artifact | Said | State |
 |---|---|---|
-| `docs/METHOD_DECISION.md` §3 | "V2 **pass** on BTC, DSR 98.4% over 3 trials" | **stale** |
-| `docs/METHOD_DECISION.md` §3 | "one cell per symbol; there is no parameter neighbourhood" | **stale** — 27 cells exist |
-| `docs/METHOD_DECISION.md` §4 | "19 distinct trials (1 B1 cell, 18 scalping cells)" | **stale** — 47 distinct |
-| `docs/BACKTEST_TREND.md` | "DSR 98.4% over 3 trials" | **stale** |
-| `docs/BACKTEST_TREND_BTC_FULL.md` | "V2 **fail**, DSR 87.1% over 29 trials" | **right verdict, wrong inputs** — see 6a |
+| `docs/04-strategies/METHOD_DECISION.md` §3 | "V2 **pass** on BTC, DSR 98.4% over 3 trials" | **stale** |
+| `docs/04-strategies/METHOD_DECISION.md` §3 | "one cell per symbol; there is no parameter neighbourhood" | **stale** — 27 cells exist |
+| `docs/04-strategies/METHOD_DECISION.md` §4 | "19 distinct trials (1 B1 cell, 18 scalping cells)" | **stale** — 47 distinct |
+| `docs/evidence/BACKTEST_TREND.md` | "DSR 98.4% over 3 trials" | **stale** |
+| `docs/evidence/BACKTEST_TREND_BTC_FULL.md` | "V2 **fail**, DSR 87.1% over 29 trials" | **right verdict, wrong inputs** — see 6a |
 
 Re-running `scripts/backtest_trend.py --no-ledger` against the ledger reproduced
 a V2 failure at DSR 87.1% over 29 trials.
@@ -268,12 +268,12 @@ existing 27 cells still counted against it.
 
 ### 6f. Two reproducibility defects, one fixed
 
-1. **`docs/trials.jsonl` was gitignored.** `.gitignore` line 6 is `*.jsonl`, so
+1. **`docs/evidence/trials.jsonl` was gitignored.** `.gitignore` line 6 is `*.jsonl`, so
    the ledger the DSR depends on was not version controlled. Fixed: the file is
    now explicitly un-ignored and tracked. A DSR computed from an uncommitted
    file cannot be reproduced from the repository, which contradicts OBJECTIVE
    §8 item 3.
-2. **`docs/B1_GRID.md` was untracked.** The V3 evidence is now tracked too.
+2. **`docs/evidence/B1_GRID.md` was untracked.** The V3 evidence is now tracked too.
 
 ### 6g. A concentration the gate does not catch
 
@@ -296,8 +296,8 @@ result as regime-dependent, not a reason to change the gate.
 The order below is the owner's, and it is correct: fix the measurement before
 deciding anything from it.
 
-1. **Preserve and commit the complete trial ledger.** Done — `docs/trials.jsonl`
-   is un-ignored and tracked, and `docs/B1_GRID.md` with it. Every candidate
+1. **Preserve and commit the complete trial ledger.** Done — `docs/evidence/trials.jsonl`
+   is un-ignored and tracked, and `docs/evidence/B1_GRID.md` with it. Every candidate
    ever examined stays recorded; the ledger is append-only and nothing is
    deleted to make a later result look cleaner.
 2. **Correct the DSR inputs and add an independent reference test.** Done for
