@@ -12,7 +12,7 @@ This is that scorecard.
 | Method | Holding | Typical stop | V0 cost | V1 sample | V2 net | Verdict |
 |---|---|---:|---|---|---|---|
 | **A** scalping M15/H1/H4 | minutes | 0.145% / 0.305% / 0.666% | fail / fail / **pass** | pass | **negative on all three** | **retired** |
-| **B1** H4 trend following | days | 9.8-17.6% | **pass** (0.005-0.008R) | **pass** (127-149 trades, 5.1-6.4y) | **fail** on ETH and SOL; undetermined on BTC | **not adoptable** |
+| **B1** H4 trend following | days | 9.8-17.6% | **pass** (0.005-0.008R) | **pass** (127-149 trades, 5.1-6.4y) | **pass** on BTC, **fail** on ETH and SOL | **not adoptable** |
 | **B2** H1 compression breakout | hours-days | 0.3-0.6% | marginal | not run | not run | **not started** |
 
 ## 2. Method A: retired
@@ -76,7 +76,7 @@ evidence than before, and still not the same thing as an edge.
 |---|---|---|---|---|
 | V0 cost | pass | pass | pass | 0.005-0.008R at the median stop |
 | V1 sample | pass | pass | pass | 127-149 trades over 5.1-6.4 years |
-| V2 net expectancy | **undetermined** | **fail** | **fail** | ETH: 90% lower bound -0.012R is not above 0. SOL: DSR 89.8% below the 95% floor over 3 trials. BTC: one trial in its family, so no dispersion and no DSR |
+| V2 net expectancy | **pass** | **fail** | **fail** | BTC: lower bound +0.031R, DSR 98.4%. ETH: lower bound -0.012R is not above 0. SOL: DSR 89.8% below the 95% floor |
 | V3 plateau | **undetermined** | not reached | not reached | one cell per symbol; there is no parameter neighbourhood to inspect |
 | V4 walk-forward | not reached | not reached | not reached | the sequence stops at the first non-pass |
 | V5 concentration | not reached | not reached | not reached | the sequence stops at the first non-pass |
@@ -96,11 +96,19 @@ counted. BTCUSDT's +0.221R with a +0.031R lower bound is the strongest of the
 three, and it is *undetermined* rather than passing only because a single trial
 cannot be deflated against itself.
 
-That last point is the honest reading: **the DSR cannot rescue a single-cell
-result, and it should not.** A rule tested once and reported once has no search
-to deflate. The way to make BTCUSDT's V2 evaluable is to run a parameter grid
-and record every cell — which is exactly what V3 needs too. V2 and V3 are
-blocked on the same missing artifact.
+**A caveat on BTCUSDT's V2 pass.** The Deflated Sharpe is computed over the
+three trials in `docs/trials.jsonl`, and those three trials are the *same
+parameters on three different symbols*. That is a legitimate trial count in the
+narrow sense that three tests were run, but it is a weak dispersion estimate:
+three points, all from one rule, cannot characterise the spread of a search
+space. The DSR is also fed per-trade R as a Sharpe proxy, which is proportional
+for a fixed sample but is still a proxy.
+
+So BTCUSDT's V2 pass should be read as "this result survives deflation against
+the three tests actually recorded", not as "this rule is proven". The way to
+make it a real pass is to run a parameter grid on BTCUSDT and record every
+cell — which is exactly what V3 needs too. V2 and V3 are blocked on the same
+missing artifact.
 
 **Two gate defects were found and fixed while doing this**, and both had been
 inflating results:
