@@ -1,0 +1,42 @@
+{
+  "candidate_id": "scalping-feasibility-v1",
+  "cost_model_version": "costs-v1",
+  "dataset_id": "btcusdt-2025-10-20-2026-11-30",
+  "grid": [
+    {
+      "box_bars": "1",
+      "target": "1"
+    },
+    {
+      "box_bars": "1",
+      "target": "1.5"
+    },
+    {
+      "box_bars": "1",
+      "target": "2"
+    },
+    {
+      "box_bars": "2",
+      "target": "1"
+    },
+    {
+      "box_bars": "2",
+      "target": "1.5"
+    },
+    {
+      "box_bars": "2",
+      "target": "2"
+    }
+  ],
+  "hypothesis": "A swept hourly box on BTCUSDT reverses, so fading the reclaim has positive net expectancy after the maker round-trip.",
+  "kill_criteria": [
+    "fewer than 50% of setups clear the maker cost floor",
+    "net expectancy at or below 0 after 1.5x costs",
+    "the 90% bootstrap lower bound is not above 0",
+    "the Deflated Sharpe is below 95% over the registered trial count"
+  ],
+  "rules": "Pierce the previous hour's high or low by at least 0.1 ATR, close back inside the box, enter on the reclaim, stop beyond the wick, target a fixed multiple of the stop distance.",
+  "sha256": "efbdea4bc8ede6178e0f78b1206bfe4a0708d06b7d4eb0f3b071feed2125705e",
+  "spec_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "why_the_edge_should_exist": "Stops cluster beyond round levels and the previous hour's extreme. A sweep through them takes liquidity that must be replaced, and the reclaim marks the point where the sweep failed."
+}

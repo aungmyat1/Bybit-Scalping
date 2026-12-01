@@ -202,6 +202,30 @@ so even the *relative* claim was partly an artefact of the different windows.
 This is the useful outcome of fixing a data defect: the conclusion was not
 fragile, but the number attached to it was.
 
+## 10b. The pre-registered feasibility test
+
+The plan asked for one pre-registered test on like-for-like dates, with the grid
+and the kill criteria committed before the run. That test is
+`specs/scalping-feasibility-v1.json`, hash
+`efbdea4bc8ede6178e0f78b1206bfe4a0708d06b7d4eb0f3b071feed2125705e`, and its
+result is [SCALPING_CLOSURE.md](./SCALPING_CLOSURE.md).
+
+| Timeframe | Setups | Median stop | Clear the maker floor | Best cell | Net R |
+|---|---:|---:|---:|---|---:|
+| M15 | 5279 | 0.145% | 2.8% | box 2 / 2R | -1.063R |
+| H1 | 1344 | 0.305% | 18.4% | box 2 / 2R | -0.719R |
+| H4 | 331 | 0.666% | 65.6% | box 2 / 2R | -0.533R |
+
+The plan's condition for keeping scalping open was *at least 50% of setups clear
+the maker floor **and** the net result passes V2*. Neither half holds at M15 or
+H1. At H4 the first half holds ? 65.6% clear the floor, and V0 passes at 0.120R
+? and the net result is still -0.533R.
+
+**That is the cleanest statement of the two independent failures the project
+has.** H4 is the one configuration where the venue cost is not the binding
+constraint, and the rule still loses. Cost is a real constraint at M15 and H1;
+the absence of a gross edge is a real constraint everywhere.
+
 ## 11. Conclusion
 
 **Scalping BTCUSDT perps at VIP0 is not structurally viable, and fees are only
