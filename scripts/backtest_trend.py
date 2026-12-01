@@ -52,7 +52,9 @@ DEFAULT_DATA = ROOT / "data" / "BTCUSDT_240m_bars.csv"
 WARMUP_BARS = EMA_PERIOD + 10
 
 
-def backtest(bars, *, rt_cost, require_filter=True):
+def backtest(bars, *, rt_cost, require_filter=True,
+             entry_lookback=ENTRY_LOOKBACK, exit_lookback=EXIT_LOOKBACK,
+             ema_period=EMA_PERIOD):
     """Walk the bars, take every signal, exit on the trailing channel.
 
     One position at a time, which is the plan's portfolio rule for a single
@@ -62,10 +64,13 @@ def backtest(bars, *, rt_cost, require_filter=True):
     conservative reading and the one the project already uses elsewhere.
     """
     trades = []
-    index = WARMUP_BARS
+    index = max(entry_lookback, ema_period) + 10
     while index < len(bars) - 1:
         context = bars[:index + 1]
-        setup, _reason = scan(context, require_filter=require_filter)
+        setup, _reason = scan(context, require_filter=require_filter,
+                              entry_lookback=entry_lookback,
+                              exit_lookback=exit_lookback,
+                              ema_period=ema_period)
         if setup is None:
             index += 1
             continue
@@ -82,7 +87,7 @@ def backtest(bars, *, rt_cost, require_filter=True):
                 if bar.low <= setup.stop:
                     exit_index, exit_price = forward, setup.stop
                     break
-                channel = donchian(bars[:forward + 1], EXIT_LOOKBACK)
+                channel = donchian(bars[:forward + 1], exit_lookback)
                 if channel is not None and bar.close < channel[1]:
                     exit_index, exit_price = forward, bar.close
                     break
@@ -90,7 +95,7 @@ def backtest(bars, *, rt_cost, require_filter=True):
                 if bar.high >= setup.stop:
                     exit_index, exit_price = forward, setup.stop
                     break
-                channel = donchian(bars[:forward + 1], EXIT_LOOKBACK)
+                channel = donchian(bars[:forward + 1], exit_lookback)
                 if channel is not None and bar.close > channel[0]:
                     exit_index, exit_price = forward, bar.close
                     break

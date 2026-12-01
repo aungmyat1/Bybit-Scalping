@@ -86,7 +86,7 @@ R3 is **reporting, not a profit claim**. It answers "was the advice sound?" — 
 
 A clean R1 proves the plumbing. It says nothing about the advice. Keep the two judgements separate.
 
-## 4. Hard limits (non-negotiable, as actually enforced)
+## 4. Mechanical guards (values owner-managed, as actually enforced)
 
 There is one risk module. The original `risk/engine.py` was deleted: only
 `assert_leverage` was ever called, and its other constants (`MAX_RISK_PCT=1.0`,
@@ -122,16 +122,19 @@ it reads as protection.
 deleted and its one live function moved to `sizing.py`. Every limit in the table
 above now has exactly one definition.
 
-## 5. Scalping-specific design rules
+## 5. Design rules
 
-- One position at a time. No pyramiding, no averaging down, no adding to a loser.
-- Stop distance defines size, never the reverse.
-- Time stop: a scalp that has not worked within its stated horizon is closed, not held.
-- Maker entry by default; taker entry is an explicit, justified exception.
-- Every decision — including `NO_SETUP` and `BLOCKED` — is journaled with a reason code.
-- Every setup states its expected gross move and its round-trip cost. A setup whose expected move is below 3× round-trip cost is not a scalping setup; it is noise.
-- PostOnly maker entry is the default because it is the only entry that does not pay the taker fee twice.
+Risk management (position sizing, leverage, loss limits, stop placement relative
+to account size) is **owner-managed**. The project does not derive a strategy's
+viability from risk sizing and does not claim any risk figure is correct for the
+owner. The mechanical guards in section 4 stay in code as a safety net; their
+values are the owner's to set.
+
+- Every decision, including `NO_SETUP` and `BLOCKED`, is journaled with a reason code.
+- Every setup states its expected gross move and its round-trip cost, and is rejected when it cannot clear cost (gate V0).
+- Entry type (maker or taker) is stated on the ticket, and the cost model uses the matching fee.
 - Fee schedule is re-verified against the live account tier before any cost claim.
+- A strategy reaches the order path only as a frozen, hash-pinned spec.
 
 ## 6. What exists vs what must be built
 
@@ -178,9 +181,13 @@ construction: it is the two rows at the bottom, and neither is a coding task.
 
 ## 8. Definition of done
 
-The project is done when, for at least one scalping strategy:
+The method is not fixed to scalping. The project is done when, for at least one
+strategy that has passed the Stage 2 gates (V0-V5, risk-independent):
 
-1. R1 holds — 10 consecutive fault-free sessions on record.
-2. R2 holds — 20 tickets at 100% rule agreement.
-3. R3 holds — a complete decision-quality record exists, reproducible from the journal alone.
-4. The owner can state, from that record, whether the setup is worth continuing — without the system having made that judgement for them.
+1. R1 holds: 10 consecutive fault-free sessions on record.
+2. R2 holds: 20 tickets at 100% rule agreement.
+3. R3 holds: a complete decision-quality record exists, reproducible from the journal alone.
+4. The owner can state, from that record, whether the setup is worth continuing, without the system having made that judgement for them.
+
+Until a strategy passes the gates, the project's done-state is Stage 1 only:
+supervised Demo plumbing with the plumbing card and no strategy attached.
