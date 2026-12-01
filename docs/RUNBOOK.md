@@ -7,12 +7,51 @@ The operations this project needs, in the order an operator needs them. Every
 command prints the resolved target account first; if the banner is not what you
 expect, stop.
 
-## 0. Before anything
+## 0. Preflight - the required first step of every session
 
 ```
 cd 'D:\Bybit Scalping'
-.\.venv\Scripts\python.exe -m bybit_ai_exec.cli clock
+.\.venv\Scripts\python.exe -m bybit_ai_exec.cli preflight
 ```
+
+**Do not start a session unless this exits 0.** It is a single command rather
+than a checklist because a checklist in a document is a checklist that gets
+skipped.
+
+It runs nine checks and reports every one, so a single failure does not hide
+the others:
+
+| Check | Fails when |
+|---|---|
+| `environment` | the resolved endpoint is not demo |
+| `account_pin` | the exchange UID does not match `BYBIT_EXPECTED_DEMO_UID` |
+| `clock` | the measured offset exceeds 1250ms (a quarter of the 5000ms recvWindow) |
+| `permissions` | the key can withdraw or transfer, or is read-only |
+| `halt` | the `HALT` file exists |
+| `journal` | the journal path is not writable |
+| `limits` | the limits do not resolve, or cannot be hashed |
+| `positions` | there is an orphan or phantom position |
+| `instrument` | the BTCUSDT tick, step or minimum quantity does not load |
+
+A clean run looks like this:
+
+```
+env=demo endpoint=https://api-demo.bybit.com auth=hmac uid=...6168 key=...nkXm
+[PASS] environment: demo
+[PASS] account_pin: uid=...6168
+[PASS] clock: offset 89ms within 1250ms
+[PASS] permissions: 5 scope(s), none of them a transfer or withdraw
+[PASS] halt: HALT absent
+[PASS] journal: trades.db writable
+[PASS] limits: sha256=f0ad85ec8cb362fb...
+[PASS] positions: 0 position(s), no drift
+[PASS] instrument: BTCUSDT minQty=0.001 qtyStep=0.001 tick=0.10
+
+PREFLIGHT PASS: 9 checks
+```
+
+Exit codes: `0` all checks passed, `1` at least one check failed, `2` the
+preflight could not run (no credentials, no network).
 
 The banner must read `env=demo`. If it reads `env=mainnet`, `BYBIT_ENV` is set
 somewhere you did not intend. See [ENVIRONMENT.md](./ENVIRONMENT.md).

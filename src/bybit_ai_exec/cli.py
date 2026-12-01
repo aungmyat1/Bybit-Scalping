@@ -401,6 +401,95 @@ def _cmd_confirm(args):
     return 0
 
 
+def _cmd_preflight(args):
+    """The required first step of every session.
+
+    Exits non-zero unless every condition holds. Each check is reported, so one
+    failure does not hide the others.
+    """
+    from pathlib import Path
+
+    from .environment import resolve_environment
+    from .limits import Limits
+    from .preflight import run_preflight
+    from .reconcile import Position
+    from .submit import kill_switch_path
+
+    if _print_banner() is None:
+        return 2
+
+    try:
+        full_limits = Limits.from_env()
+    except Exception as exc:
+        print(f"limits error: {exc}", file=sys.stderr)
+        return 2
+
+    try:
+        environment = resolve_environment()
+    except EnvironmentError as exc:
+        print(f"environment error: {exc}", file=sys.stderr)
+        return 2
+
+    try:
+        client = BybitTransport()
+        offset = client.sync_clock()
+        api_info = client.call("GET", "/v5/user/query-api", {}, private=True)
+        uid = api_info.get("result", {}).get("userID")
+        instrument = client.call(
+            "GET", "/v5/market/instruments-info",
+            {"category": "linear", "symbol": args.symbol}, private=False)
+        positions = client.call(
+            "GET", "/v5/position/list",
+            {"category": "linear", "settleCoin": "USDT"}, private=True)
+    except Exception as exc:
+        print(f"cannot reach the exchange: {exc}", file=sys.stderr)
+        return 2
+
+    exchange_positions = [
+        Position(str(r["symbol"]), str(r["side"]), Decimal(str(r["size"])))
+        for r in positions.get("result", {}).get("list", [])
+        if Decimal(str(r.get("size") or "0")) > 0]
+
+    # The journal's open positions, if the journal exists. A missing journal is
+    # an empty journal, which makes every exchange position an orphan - the
+    # correct reading for a first run.
+    journal_positions = []
+    journal_path = Path(args.db)
+    if journal_path.is_file():
+        import sqlite3
+        try:
+            with sqlite3.connect(f"file:{journal_path}?mode=ro&immutable=1",
+                                 uri=True) as db:
+                db.row_factory = sqlite3.Row
+                # A file that exists but has no trades table is not a journal.
+                # That is an empty journal, not an error: the preflight's own
+                # writability probe creates the file before the schema exists.
+                has_table = db.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' "
+                    "AND name='trades'").fetchone()
+                if has_table is not None:
+                    rows = db.execute(
+                        "SELECT symbol, side, qty FROM trades "
+                        "WHERE closed_utc IS NULL").fetchall()
+                    journal_positions = [
+                        Position(r["symbol"], r["side"], Decimal(r["qty"]))
+                        for r in rows]
+        except sqlite3.Error as exc:
+            print(f"cannot read the journal: {exc}", file=sys.stderr)
+            return 2
+
+    result = run_preflight(
+        environment=environment, actual_uid=uid, clock_offset_ms=offset,
+        api_info=api_info, halt_path=kill_switch_path(),
+        journal_path=journal_path, limits=full_limits,
+        journal_positions=journal_positions,
+        exchange_positions=exchange_positions, instrument_info=instrument,
+        symbol=args.symbol)
+
+    print(result.render())
+    return 0 if result.passed else 1
+
+
 def _cmd_ticket(args):
     """Build a manual plumbing card, print it, and gate it on CONFIRM.
 
@@ -581,6 +670,11 @@ def main():
                       help="run the final risk checks and reach the workflow "
                            "(still blocked by DRY_RUN)")
 
+    pre = sub.add_parser(
+        "preflight", help="the required first step of every session")
+    pre.add_argument("--symbol", default="BTCUSDT")
+    pre.add_argument("--db", default="trades.db")
+
     tick = sub.add_parser(
         "ticket", help="build a manual plumbing card and gate it on CONFIRM")
     tick.add_argument("--card", required=True, choices=["plumbing"])
@@ -601,7 +695,8 @@ def main():
     args=parser.parse_args()
     handlers = {"clock": _cmd_clock, "verify": _cmd_verify,
                 "session": _cmd_session, "reconcile": _cmd_reconcile,
-                "confirm": _cmd_confirm, "ticket": _cmd_ticket}
+                "confirm": _cmd_confirm, "ticket": _cmd_ticket,
+                "preflight": _cmd_preflight}
     try:
         return handlers[args.command](args)
     except EndpointError as exc:
