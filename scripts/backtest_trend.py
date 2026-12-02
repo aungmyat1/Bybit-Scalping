@@ -57,10 +57,17 @@ DEFAULT_DATA = ROOT / "data" / "BTCUSDT_240m_bars.csv"
 WARMUP_BARS = EMA_PERIOD + 10
 
 
-def backtest(bars, *, rt_cost, require_filter=True,
+def _backtest_reference(bars, *, rt_cost, require_filter=True,
              entry_lookback=ENTRY_LOOKBACK, exit_lookback=EXIT_LOOKBACK,
              ema_period=EMA_PERIOD):
-    """Walk the bars, take every signal, exit on the trailing channel.
+    """SLOW REFERENCE, kept for tests only: do not call from production code.
+
+    This is the original O(n^2) implementation of `backtest`, unchanged: it
+    recomputes the EMA and Donchian channels over the full history on every
+    bar (up to ~6700 s on a slow machine for a full BTC run). `backtest` is the
+    fast equivalent; tests/test_backtest_trend_fast.py asserts they agree.
+
+    Walk the bars, take every signal, exit on the trailing channel.
 
     One position at a time, which is the plan's portfolio rule for a single
     symbol. The exit is checked on each bar after entry: a close beyond the
@@ -115,6 +122,96 @@ def backtest(bars, *, rt_cost, require_filter=True,
             "side": setup.side,
             "r": move / risk - cost_r,
             "stop_frac": risk / setup.entry,
+            "bars_held": exit_index - index,
+            "entry_utc": bars[index].open_utc,
+        })
+        index = exit_index + 1
+    return trades
+
+
+def backtest(bars, *, rt_cost, require_filter=True,
+             entry_lookback=ENTRY_LOOKBACK, exit_lookback=EXIT_LOOKBACK,
+             ema_period=EMA_PERIOD):
+    """Walk the bars, take every signal, exit on the trailing channel.
+
+    One position at a time, which is the plan's portfolio rule for a single
+    symbol. The exit is checked on each bar after entry: a close beyond the
+    trailing channel ends the trade at that close, and a touch of the stop ends
+    it at the stop. A bar that does both resolves to the stop, which is the
+    conservative reading and the one the project already uses elsewhere.
+
+    Fast version: the EMA and the Donchian channels are precomputed once as
+    series (`b1_walkforward._ema_series`, `_donchian_series`) instead of being
+    recomputed over the whole history on every bar, so a run is O(n). Results
+    are identical, Decimal for Decimal, to `_backtest_reference` (the original
+    O(n^2) implementation); tests/test_backtest_trend_fast.py asserts that. As
+    before, the last bar is never an entry, and a trade still open at the end
+    is closed at the last close.
+    """
+    from bybit_ai_exec.b1_walkforward import _donchian_series, _ema_series
+
+    closes = [b.close for b in bars]
+    highs = [b.high for b in bars]
+    lows = [b.low for b in bars]
+    ema_values = _ema_series(closes, ema_period)
+    entry_channel = _donchian_series(highs, lows, entry_lookback)
+    exit_channel = _donchian_series(highs, lows, exit_lookback)
+
+    trades = []
+    index = max(entry_lookback, ema_period) + 10
+    while index < len(bars) - 1:
+        channel = entry_channel[index]
+        if channel is None:
+            index += 1
+            continue
+        upper, lower = channel
+        entry = closes[index]
+        if entry > upper:
+            side, stop = "Buy", lower
+        elif entry < lower:
+            side, stop = "Sell", upper
+        else:
+            index += 1
+            continue
+        ema_value = ema_values[index]
+        filtered = (entry > ema_value) if side == "Buy" else (entry < ema_value)
+        if require_filter and not filtered:
+            index += 1
+            continue
+        risk = abs(entry - stop)
+        if risk <= 0:
+            index += 1
+            continue
+        cost_r = rt_cost / (risk / entry)
+        exit_index = None
+        exit_price = None
+        for forward in range(index + 1, len(bars)):
+            bar = bars[forward]
+            channel_out = exit_channel[forward]
+            if side == "Buy":
+                if bar.low <= stop:
+                    exit_index, exit_price = forward, stop
+                    break
+                if channel_out is not None and bar.close < channel_out[1]:
+                    exit_index, exit_price = forward, bar.close
+                    break
+            else:
+                if bar.high >= stop:
+                    exit_index, exit_price = forward, stop
+                    break
+                if channel_out is not None and bar.close > channel_out[0]:
+                    exit_index, exit_price = forward, bar.close
+                    break
+        if exit_index is None:
+            # Still open at the end of the data. Excluding it would flatter the
+            # result by dropping the trade that never resolved.
+            exit_index = len(bars) - 1
+            exit_price = bars[-1].close
+        move = (exit_price - entry) if side == "Buy" else (entry - exit_price)
+        trades.append({
+            "side": side,
+            "r": move / risk - cost_r,
+            "stop_frac": risk / entry,
             "bars_held": exit_index - index,
             "entry_utc": bars[index].open_utc,
         })

@@ -59,6 +59,8 @@ Checker are assigned per card from the registry in [ROLES.md](../01-charter/ROLE
 | T3-6 | DEV economics, null test, gates V0-V3 | no | not started: no cell passed the count gate |
 | T3-7 | Decision memo per cell | no | done (Checker PASS) |
 | T3-8 | Forward Demo plan for surviving Bybit cells | owner approval of thresholds | planned |
+| T-P1-backtest-speed | `scripts/backtest_trend.py::backtest()` is O(n^2) (about 6700 s on the checker's machine) so the scanner equivalence test takes hours: precompute EMA and Donchian series as in `b1_walkforward.py`, keep every trade identical on BTC, ETH and SOL | no | done (Checker PASS; full BTC run about 0.25 s, 149/139/127 trades identical) |
+| T-P2-first-index-test | Test weakness found by the T-P1 Checker: a +11 first-scan-index off-by-one in `backtest()` is not caught by `tests/test_backtest_trend_fast.py`; add a test that pins the first scanned index | no | planned |
 | T-T1-tests | Tests: expired-ticket rejection, duplicate `orderLinkId` stopped before the exchange call (gaps G1-G8 in [ORDER_PATH.md](../02-architecture/ORDER_PATH.md)) | no | planned |
 | T-F1-dryrun | `DRY_RUN` is false for any value except `1`, `true`, `yes`; make an unparseable value fail closed | owner approval (code change) | planned |
 | T-F2-confirm-pass | `confirm --submit` does not check the preflight pass; `ticket --submit` does | owner approval (code change) | planned |
