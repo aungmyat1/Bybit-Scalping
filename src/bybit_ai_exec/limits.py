@@ -239,7 +239,7 @@ class Limits:
             source.append((_key_for(name), "env"))
             return raw
 
-        dry_run = str(_env(env, "DRY_RUN", "true")).lower() in ("1", "true", "yes")
+        dry_run = parse_dry_run(_env(env, "DRY_RUN"))
         source.append(("dry_run", "env" if _env(env, "DRY_RUN") else "default"))
 
         return cls(
@@ -266,6 +266,30 @@ class Limits:
             dry_run=dry_run,
             source=tuple(source),
         )
+
+
+DRY_RUN_TRUE = ("1", "true", "yes")
+DRY_RUN_FALSE = ("0", "false", "no")
+
+
+def parse_dry_run(raw):
+    """DRY_RUN from a closed set of values, or raise (T-F1, fail closed).
+
+    Unset (or empty, which `_env` treats as unset) keeps the default: dry run.
+    Case-insensitive, whitespace-trimmed. Anything outside the two sets - a
+    typo such as `ofl`, or `off` - raises, so a mistyped switch can never
+    decide that real orders are sent.
+    """
+    if raw is None:
+        return True
+    value = str(raw).strip().lower()
+    if value in DRY_RUN_TRUE:
+        return True
+    if value in DRY_RUN_FALSE:
+        return False
+    raise LimitsError(
+        f"DRY_RUN={raw!r} is not one of {'/'.join(DRY_RUN_TRUE)} (dry run) or "
+        f"{'/'.join(DRY_RUN_FALSE)} (submit); refusing to guess")
 
 
 def _key_for(env_name):

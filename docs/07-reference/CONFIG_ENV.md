@@ -13,7 +13,7 @@ Every variable below is read from the process environment. Scripts in `scripts/`
 5. Signing scheme follows the credential that is present: `BYBIT_API_SECRET` gives HMAC; `BYBIT_API_PRIVATE_KEY_PATH` gives RSA. Both set, or neither set, raises.
 6. The account pin is `BYBIT_EXPECTED_DEMO_UID`, falling back to `EXPECTED_DEMO_UID` when the first is unset or empty. If neither is set, `resolve_environment()` and `Limits.from_env()` both raise.
 7. Limit variables (`Limits.from_env`, `limits.py`): empty or whitespace-only counts as unset. Required ones raise when unset; optional ones fall back to the default and are recorded as `default` in the limits `source`. Explicit values win over defaults. The limits are hashed (SHA-256) and the hash is logged.
-8. Boolean `DRY_RUN`: true when the lowercased value is one of `1`, `true`, `yes`; anything else (including `0`, `false`, `no`, `off`, or a typo) is false. Unset means true.
+8. Boolean `DRY_RUN` (T-F1): case-insensitive and whitespace-trimmed; `1`, `true`, `yes` mean true and `0`, `false`, `no` mean false. Any other value (`off`, `on`, a typo such as `ofl`) makes `Limits.from_env` raise `LimitsError` naming `DRY_RUN`, so every command that loads limits refuses. Unset or empty means true.
 
 ## Exchange connection and credentials
 

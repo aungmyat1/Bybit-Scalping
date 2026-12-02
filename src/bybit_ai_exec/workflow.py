@@ -24,11 +24,26 @@ class OrderPlan:
             fields={k:getattr(self,k) for k in ("symbol","category","side","qty","price","stop","target","equity","leverage")}
             object.__setattr__(self,"order_link_id",make_order_link_id(self.created_utc,fields))
         else: _validate_link_id(self.order_link_id)
-def confirmation_card(plan,notional):
+DRY_RUN_LABEL="[DRY RUN - no order will be sent]"
+UNRESOLVED_LABEL="[ENVIRONMENT UNRESOLVED - target account unknown]"
+def environment_label(environment=None,dry_run=False):
+    """The card's first line, from the resolved environment (T-F4).
+
+    Never a hard-coded account: DEMO, DRY RUN, or a loud MAINNET warning when
+    environment.py resolved mainnet. No environment means UNRESOLVED, never a
+    guess in either direction.
+    """
+    name=getattr(environment,"name",None)
+    if name=="mainnet": env_part="[MAINNET - WARNING: REAL FUNDS, LIVE ACCOUNT]"
+    elif name=="demo": env_part="[DEMO]"
+    elif name is None: env_part=UNRESOLVED_LABEL
+    else: env_part=f"[UNKNOWN ENVIRONMENT {name!r}]"
+    return f"{DRY_RUN_LABEL} {env_part}" if dry_run else env_part
+def confirmation_card(plan,notional,environment=None,dry_run=False):
     warning=""
     if Decimal(str(notional))>Decimal(str(plan.equity))*Decimal(".20") or Decimal(str(notional))>10000:
         warning="\nWARNING: estimated value exceeds 20% of equity or $10,000"
-    return (f"[MAINNET]\nSymbol: {plan.symbol}\nCategory: {plan.category}\nDirection: {plan.side}\nQty: {plan.qty}"
+    return (f"{environment_label(environment,dry_run)}\nSymbol: {plan.symbol}\nCategory: {plan.category}\nDirection: {plan.side}\nQty: {plan.qty}"
             f"\nPrice: {plan.price}\nEstimated value: {notional}\nTP: {plan.target}\nSL: {plan.stop}"
             f"\nOrderLinkId: {plan.order_link_id}{warning}")
 class Workflow:
@@ -47,7 +62,7 @@ class Workflow:
         result=fn(*args)
         if result is False: raise WorkflowError(f"{stage.name} did not pass")
         self.stage+=1; return result
-    def prepare(self,plan,max_leverage=None):
+    def prepare(self,plan,max_leverage=None,environment=None):
         if not plan.stop or not plan.target: raise WorkflowError("both stop loss and take profit are required")
         # The configured cap, not the module default: a limit that is declared
         # in limits.py and never passed here is a limit that does not exist.
@@ -59,7 +74,7 @@ class Workflow:
                          (Stage.SETUP_TRIGGER,self.setup_check),(Stage.RISK_SIZING,self.risk_check)):
             self._stage(stage,fn,plan)
         notional=Decimal(str(plan.qty))*Decimal(str(plan.price))
-        card=confirmation_card(plan,notional)
+        card=confirmation_card(plan,notional,environment)
         self.stage=Stage.EXECUTION-1
         return card
     def execute(self,plan,confirmation):
@@ -99,7 +114,7 @@ class Workflow:
         else: raise WorkflowError("unsupported order category")
         for check in self.final_risk_checks:
             # Fail closed: only an explicit True passes. A callback that returns
-            # None, or raises, must not be read as "no objection" — that is how
+            # None, or raises, must not be read as "no objection" â€” that is how
             # a kill switch silently stops being a kill switch.
             try:
                 verdict=check(plan)

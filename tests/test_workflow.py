@@ -52,7 +52,7 @@ def test_card_precedes_validator():
     order=[]
     w=Workflow(Client(),journal,passing,passing,passing,passing,lambda p: order.append("validated") or {"notional":10},final_checks())
     card=w.prepare(plan())
-    assert "[MAINNET]" in card and order==[]
+    assert "[ENVIRONMENT UNRESOLVED" in card and order==[]
     w.execute(plan(),"CONFIRM")
     assert order==["validated"]
 def test_false_validator_blocks_execution():
@@ -92,7 +92,7 @@ def test_final_risk_recheck_blocks_post():
     assert not c.calls
 def test_void_stage_check_passes():
     c=Client(); w=Workflow(c,journal,lambda _:None,lambda _:None,lambda _:None,lambda _:None,validator,final_checks())
-    assert "[MAINNET]" in w.prepare(plan())
+    assert "[ENVIRONMENT UNRESOLVED" in w.prepare(plan())
 def test_stable_plan_link_id_and_distinct_plan():
     now=datetime(2026,1,1,tzinfo=timezone.utc)
     a=OrderPlan("BTCUSDT","linear","Buy","1","100","90","120","100",created_utc=now)

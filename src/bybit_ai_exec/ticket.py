@@ -187,14 +187,16 @@ class Review:
     dry_run: bool
 
 
-def review(plan, *, dry_run=True):
-    """Render the confirmation card and pin the plan's fingerprint."""
+def review(plan, *, dry_run=True, environment=None):
+    """Render the confirmation card and pin the plan's fingerprint.
+
+    The card's label comes from `environment` (an `environment.Environment`),
+    never from a hard-coded string; `None` renders as UNRESOLVED.
+    """
     if not isinstance(plan, OrderPlan):
         raise TicketError("plan must be an OrderPlan")
     notional = _d(plan.qty, "qty") * _d(plan.price, "price")
-    card = confirmation_card(plan, notional)
-    if dry_run:
-        card = card.replace("[MAINNET]", "[DRY RUN - no order will be sent]")
+    card = confirmation_card(plan, notional, environment, dry_run=dry_run)
     return Review(card=card, fingerprint=plan_fingerprint(plan),
                   notional=notional, qty=_d(plan.qty, "qty"), dry_run=dry_run)
 

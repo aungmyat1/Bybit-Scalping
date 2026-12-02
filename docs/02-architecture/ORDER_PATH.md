@@ -71,7 +71,7 @@ on the owner having typed the word first.
 | HALT kill switch | `test_submit.py` (file present, absent, empty file halts); `test_preflight.py` (engaged halt fails) |
 | Preflight pass file | `test_preflight.py` (written only on success, missing, expired, different limits, different account, TTL, survives `DRY_RUN` flip) |
 | CONFIRM literal and fingerprint | `test_ticket.py`; `test_workflow.py::test_confirmation_exact_and_protected_order`, `::test_confirmation_rejects_whitespace`; `test_submit.py` (wrong word, changed plan) |
-| `DRY_RUN` | `test_ticket.py`; `test_submit.py::test_submit_short_circuits_under_dry_run` |
+| `DRY_RUN` | `test_ticket.py`; `test_submit.py::test_submit_short_circuits_under_dry_run`; parsing (closed set, typo refuses): `test_dryrun_parse.py` |
 | Final checks fail closed | `test_workflow.py` (none, truthy non-True, raises, blocks post); `test_submit.py::test_submit_refuses_when_a_final_risk_check_returns_none` |
 | Capability | `test_capability.py` (bound to payload, expiry, no capability refused, only `submit` mints, mints only after CONFIRM check) |
 | `after_accept_hook` / journal window | `test_workflow.py::test_the_after_accept_hook_runs_between_accept_and_journal`; drill evidence in `docs/evidence/` (kill drills) |
@@ -91,6 +91,6 @@ on the owner having typed the word first.
 | G5 | No test that `confirm --submit` calls `order_path_checks` in the CLI (the test covers modules that call `submit`, by source inspection) | `test_orderpath.py:219` |
 | G6 | Journal write happens after the exchange accepts; a crash in that window leaves an unrecorded order. Mitigated by reconcile and the drill hook, not prevented | `workflow.py` comments; kill-drill evidence |
 | G7 | Staged checks in the CLI paths are `lambda p: True` (session, bias, setup, risk), so `workflow.prepare` stages 1 to 4 do not add checks on these paths; the real checks are the shared ones | `cli.py:722-723` |
-| G8 | `confirmation_card` prints a `[MAINNET]` label; `ticket.review` rewrites it only when `dry_run`. A non-dry-run Demo card is still labelled `[MAINNET]` | `workflow.py:31`, `ticket.py:196` |
+| G8 | Closed by T-F4 (Maker, pending Checker): the card label comes from `workflow.environment_label` using the resolved `Environment`: `[DEMO]`, `[MAINNET - WARNING: REAL FUNDS, LIVE ACCOUNT]`, prefixed by `[DRY RUN - no order will be sent]` under `DRY_RUN`, and `[ENVIRONMENT UNRESOLVED ...]` when no environment is passed (`Workflow.prepare` without one, or `confirm` when resolution fails). No hard-coded label | `workflow.py` `environment_label`, `ticket.review`, `test_card_label.py` |
 
 Last verified against code: 2026-12-02

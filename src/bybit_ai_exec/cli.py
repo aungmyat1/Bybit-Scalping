@@ -308,7 +308,13 @@ def _cmd_confirm(args):
         plan = build_plan(candidate, equity=Decimal(args.equity),
                           risk_frac=Decimal(args.risk_frac), limits=limits,
                           qty_step=qty_step)
-        shown = review(plan, dry_run=limits.dry_run)
+        # The card label comes from the resolved environment (T-F4). A failed
+        # resolution shows UNRESOLVED; --submit resolves again and refuses.
+        try:
+            card_env = resolve_environment()
+        except EnvironmentError:
+            card_env = None
+        shown = review(plan, dry_run=limits.dry_run, environment=card_env)
     except TicketError as exc:
         print(f"cannot build a plan: {exc}", file=sys.stderr)
         return 2
@@ -354,7 +360,6 @@ def _cmd_confirm(args):
     # enforced none of the account pin, the symbol allowlist, the leverage cap
     # or the daily-loss cap, so the path that actually submits was the least
     # guarded one. Every order path calls this, and a test asserts it.
-    from .environment import resolve_environment
     from .orderpath import OrderPathError, order_path_checks
 
     try:
@@ -637,7 +642,8 @@ def _cmd_ticket(args):
             target=args.target, equity=equity,
             risk_frac=Decimal(args.risk_frac), qty_step=qty_step)
         plan = to_plan(card)
-        shown = review(plan, dry_run=full_limits.dry_run)
+        shown = review(plan, dry_run=full_limits.dry_run,
+                       environment=environment)
     except (PlumbingError, TicketError) as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2

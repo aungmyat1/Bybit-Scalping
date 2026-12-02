@@ -28,6 +28,7 @@ and its date line are the authority.
 | [CHECK_TA1_B1_SPEC.md](./CHECK_TA1_B1_SPEC.md), [CHECK_TA2_SIGNAL_LOG.md](./CHECK_TA2_SIGNAL_LOG.md), [CHECK_TA_R2.md](./CHECK_TA_R2.md), [CHECK_TA_R3.md](./CHECK_TA_R3.md) | Checker agents | Review rounds for the frozen B1 spec, signal log and scanner (cards T-A1, T-A2) |
 | [CHECK_TP1_BACKTEST_SPEED.md](./CHECK_TP1_BACKTEST_SPEED.md) | Checker agent | Identity check of the fast backtest() against the reference (card T-P1) |
 | [CHECK_TP2_FIRST_INDEX.md](./CHECK_TP2_FIRST_INDEX.md) | Checker agent | First-examined-index tests for backtest() (card T-P2), two rounds |
+| [CHECK_TF1_TF4.md](./CHECK_TF1_TF4.md) | Checker agent | DRY_RUN fail-closed and environment label (cards T-F1, T-F4), two rounds |
 | [trials.jsonl](./trials.jsonl) | `ledger.py` | The trial ledger (tracked on purpose) |
 
 Raw scenario logs (`lifecycle-evidence.jsonl`, `live-kill-evidence.jsonl`) are
