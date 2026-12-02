@@ -380,6 +380,16 @@ def _cmd_confirm(args):
         print(f"refused: {verdict.detail}", file=sys.stderr)
         return 2
 
+    # Preflight is a requirement, not a recommendation, on every order path.
+    from .preflight import PreflightError, read_pass
+    try:
+        read_pass(limits=full_limits, uid=live_uid)
+    except PreflightError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        print(f"  limits sha256={full_limits.sha256()[:16]} "
+              f"uid_tail={str(live_uid).strip()[-4:]}", file=sys.stderr)
+        return 2
+
     from .journal import Journal
     journal = Journal(args.db)
     trades = _closed_trades_today(journal)
