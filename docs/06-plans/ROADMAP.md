@@ -97,6 +97,8 @@ Plan: [NEXT_STAGE_PLAN.md](./NEXT_STAGE_PLAN.md). Owner decisions: [OWNER_DECISI
 
 Validation efficiency audit and cards T-E1..T-E8 (proposal, not approved): [VALIDATION_EFFICIENCY.md](./VALIDATION_EFFICIENCY.md).
 
+Assigned to DeepSeek (D26): [cards/T-E1-E4_DEEPSEEK.md](./cards/T-E1-E4_DEEPSEEK.md).
+
 ## Open owner decisions
 
 1. Alert sink for tickets: local file or a push channel.

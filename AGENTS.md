@@ -6,6 +6,7 @@ holds them: [docs/01-charter/ROLES.md](docs/01-charter/ROLES.md). Aim and scope:
 [docs/README.md](docs/README.md).
 
 ## Always
+- Follow the token usage policy: [docs/05-operations/TOKEN_POLICY.md](docs/05-operations/TOKEN_POLICY.md).
 - Read the task card first. Stay inside its file scope.
 - Demo only. Never arm a session, confirm a ticket or place an order. Never read, print or commit `.env` or key material.
 - Risk sizing, leverage and loss limits are owner-managed; do not derive requirements from them.
