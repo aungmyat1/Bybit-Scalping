@@ -90,6 +90,7 @@ record, not a rule.
 | [AGENT_PROMPT.md](./05-operations/AGENT_PROMPT.md) | The working brief to paste into any AI role, and why it is written that way |
 | [NEXT_STAGE_AGENT_PROMPT.md](./05-operations/NEXT_STAGE_AGENT_PROMPT.md) | Ready-to-paste prompt and card text for the next stage (D14-D20 decided) |
 | [MT5_BACKTEST_PROCEDURE.md](./05-operations/MT5_BACKTEST_PROCEDURE.md) | MT5 Strategy Tester procedure (T-X1, D25) |
+| [MT5_FAST_VALIDATION.md](./05-operations/MT5_FAST_VALIDATION.md) | Reviewed fast-validation guidance, flowchart, evidence limits and current tooling boundary |
 | [MT5_STRATEGY_DATABASE.md](./05-operations/MT5_STRATEGY_DATABASE.md) | The 32 MT5 candidates and what each needs |
 
 ## 06 Plans
