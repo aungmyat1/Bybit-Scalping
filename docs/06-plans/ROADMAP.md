@@ -95,6 +95,8 @@ Checker are assigned per card from the registry in [ROLES.md](../01-charter/ROLE
 
 Plan: [NEXT_STAGE_PLAN.md](./NEXT_STAGE_PLAN.md). Owner decisions: [OWNER_DECISION_SHEET.md](./OWNER_DECISION_SHEET.md). Merge assessment: [MERGE_READINESS.md](./MERGE_READINESS.md).
 
+Validation efficiency audit and cards T-E1..T-E8 (proposal, not approved): [VALIDATION_EFFICIENCY.md](./VALIDATION_EFFICIENCY.md).
+
 ## Open owner decisions
 
 1. Alert sink for tickets: local file or a push channel.
