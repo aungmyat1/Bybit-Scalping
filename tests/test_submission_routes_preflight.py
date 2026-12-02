@@ -95,6 +95,7 @@ def wired(tmp_path, monkeypatch):
     for k, v in {"BYBIT_API_KEY": "demo-key-0001",
                  "BYBIT_API_SECRET": "s" * 16,
                  "BYBIT_EXPECTED_DEMO_UID": UID,
+                 "TICKET_MAX_AGE_SECONDS": "300",
                  "ALLOWED_SYMBOLS": "BTCUSDT", "MAX_DAILY_LOSS_USDT": "10",
                  "MAX_ORDER_USDT": "1000", "MAX_ORDER_QTY_BTC": "0.1",
                  "DRY_RUN": "true",
@@ -125,12 +126,12 @@ def _run(route, tmp):
             c.execute("CREATE TABLE decisions(symbol, category, spec_sha256, "
                       "session_id, decision)")
             c.execute("CREATE TABLE alerts(id INTEGER PRIMARY KEY, session_id,"
-                      " symbol, side, entry, stop, target)")
+                      " symbol, side, entry, stop, target, alerted_utc)")
             c.execute("INSERT INTO decisions VALUES('BTCUSDT','linear',?,'s1',"
                       "'TICKET')", ("ab" * 32,))
             c.execute("INSERT INTO alerts(session_id,symbol,side,entry,stop,"
-                      "target) VALUES('s1','BTCUSDT','Buy','60000','59700',"
-                      "'60600')")
+                      "target,alerted_utc) VALUES('s1','BTCUSDT','Buy','60000',"
+                      "'59700','60600','2026-12-01T07:00:00+00:00')")
         args = argparse.Namespace(db=str(db), equity="1000",
                                   risk_frac="0.005", confirm="CONFIRM",
                                   submit=True)

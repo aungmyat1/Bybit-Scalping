@@ -252,6 +252,26 @@ def _read_qty_step(client, symbol, category="linear"):
     return Decimal(str(step))
 
 
+def _utcnow():
+    """The submission clock (T-T1b). A function so tests can inject one."""
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc)
+
+
+def _read_ticket_max_age(args):
+    """D17 maximum ticket age for --submit, or None after printing a refusal.
+
+    Read before any exchange call so a missing or invalid value refuses
+    without touching the network (fail closed, no default).
+    """
+    from .limits import LimitsError, ticket_max_age_from_env
+    try:
+        return ticket_max_age_from_env()
+    except LimitsError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return None
+
+
 def _cmd_confirm(args):
     """Turn a recorded ticket into a reviewed plan, then gate it on CONFIRM.
 
@@ -273,12 +293,18 @@ def _cmd_confirm(args):
         print(f"limits error: {exc}", file=sys.stderr)
         return 2
 
+    max_age = None
+    if getattr(args, "submit", False):
+        max_age = _read_ticket_max_age(args)
+        if max_age is None:
+            return 2
+
     try:
         with sqlite3.connect(args.db) as db:
             db.row_factory = sqlite3.Row
             row = db.execute(
                 "SELECT d.symbol, d.category, d.spec_sha256, d.session_id, "
-                "a.side, a.entry, a.stop, a.target "
+                "a.* "
                 "FROM decisions d JOIN alerts a "
                 "ON d.session_id = a.session_id AND d.symbol = a.symbol "
                 "WHERE d.decision = 'TICKET' ORDER BY a.id DESC LIMIT 1"
@@ -305,9 +331,29 @@ def _cmd_confirm(args):
         except Exception as exc:
             print(f"warning: could not read qtyStep ({exc}); "
                   f"the size may be rejected", file=sys.stderr)
+        # The ticket's age runs from when the runner recorded it
+        # (`alerts.alerted_utc`), not from when this command rebuilt the plan,
+        # so re-running confirm cannot refresh a stale ticket (T-T1b).
+        # Fail closed (T-T1b F1): with --submit, a recorded ticket without an
+        # alerted_utc has no age origin, and the build time must not stand in
+        # for it. A preview (no --submit) still renders from build time.
+        raw_alerted = (str(row["alerted_utc"] or "").strip()
+                       if "alerted_utc" in row.keys() else "")
+        created = None
+        if raw_alerted:
+            from datetime import datetime, timezone
+            try:
+                created = datetime.fromisoformat(raw_alerted)
+            except ValueError:
+                raise TicketError("alerted_utc is not an ISO timestamp") from None
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=timezone.utc)
+        elif getattr(args, "submit", False):
+            raise TicketError("ticket expiry refused: the recorded ticket has "
+                              "no alerted_utc, so its age cannot be checked")
         plan = build_plan(candidate, equity=Decimal(args.equity),
                           risk_frac=Decimal(args.risk_frac), limits=limits,
-                          qty_step=qty_step)
+                          qty_step=qty_step, created_utc=created)
         # The card label comes from the resolved environment (T-F4). A failed
         # resolution shows UNRESOLVED; --submit resolves again and refuses.
         try:
@@ -412,7 +458,8 @@ def _cmd_confirm(args):
             dry_run=limits.dry_run,
             max_leverage=full_limits.max_leverage,
             environment=environment, limits=full_limits, actual_uid=live_uid,
-            open_count=position_reader, equity=live_equity, trades=trades)
+            open_count=position_reader, equity=live_equity, trades=trades,
+            ticket_max_age_seconds=max_age, now=_utcnow())
     except SubmitError as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
@@ -610,6 +657,12 @@ def _cmd_ticket(args):
         print(f"limits error: {exc}", file=sys.stderr)
         return 2
 
+    max_age = None
+    if getattr(args, "submit", False):
+        max_age = _read_ticket_max_age(args)
+        if max_age is None:
+            return 2
+
     try:
         environment = resolve_environment()
     except EnvironmentError as exc:
@@ -742,7 +795,8 @@ def _cmd_ticket(args):
             dry_run=full_limits.dry_run,
             max_leverage=full_limits.max_leverage,
             environment=environment, limits=full_limits, actual_uid=live_uid,
-            open_count=position_reader, equity=equity, trades=trades)
+            open_count=position_reader, equity=equity, trades=trades,
+            ticket_max_age_seconds=max_age, now=_utcnow())
     except SubmitError as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2

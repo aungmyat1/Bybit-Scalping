@@ -39,6 +39,7 @@ Every variable below is read from the process environment. Scripts in `scripts/`
 | `MAX_ORDER_QTY_BTC` | Maximum order quantity; must be positive | none | yes | `limits.py` |
 | `MAX_DAILY_LOSS_USDT` | Daily loss cap in USDT. The binding cap is the lower of this and `MAX_DAILY_LOSS_PCT` of equity | none | yes | `limits.py` |
 | `DRY_RUN` | When true, nothing is submitted (see rule 8) | `true` | no | `limits.py` |
+| `TICKET_MAX_AGE_SECONDS` | Ticket maximum age in whole seconds (T-T1b, D17: owner value 300). A plan is also refused at the next UTC H4 open after it was created, whichever is sooner. Unset, empty, zero, negative or non-integer makes `ticket --submit` and `confirm --submit` refuse before any exchange call; not read by other commands | none | yes, for `--submit` | `limits.py` (`ticket_max_age_from_env`), `ticket.py`, `submit.py` |
 | `RISK_FRAC` | Risk per trade as a fraction of equity (must be below 1) | `0.005` | no | `limits.py` |
 | `MAX_OPEN_POSITIONS` | Maximum simultaneous open positions | `1` | no | `limits.py` |
 | `MAX_DAILY_LOSS_PCT` | Daily loss cap as a fraction of equity (must be below 1) | `0.03` | no | `limits.py` |
@@ -68,7 +69,7 @@ None of these is a secret except the UID pin, which is an account identifier: it
 
 ## Cross-check with `.env.example`
 
-`.env.example` lists: `BYBIT_API_KEY`, `BYBIT_API_PRIVATE_KEY_PATH`, `BYBIT_RECV_WINDOW=5000`, `BYBIT_JOURNAL_PATH=trades.db`, `BYBIT_KILL_SWITCH_PATH=HALT`.
+`.env.example` lists: `BYBIT_API_KEY`, `BYBIT_API_PRIVATE_KEY_PATH`, `BYBIT_RECV_WINDOW=5000`, `BYBIT_JOURNAL_PATH=trades.db`, `BYBIT_KILL_SWITCH_PATH=HALT`, `TICKET_MAX_AGE_SECONDS=300`.
 
 - `BYBIT_JOURNAL_PATH` is in `.env.example` but is not read anywhere in `src/` or `scripts/`. Journal locations come from the `--db` flags (default `trades.db`; the `Journal` constructor also defaults to `trades.db`). Setting it has no effect.
 - `.env.example` says secrets live outside the repo and are loaded by VS Code (`python.envFile`); the code additionally loads `./.env` from the working directory via `load_dotenv()`.

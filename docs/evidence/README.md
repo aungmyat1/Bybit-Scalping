@@ -34,6 +34,7 @@ and its date line are the authority.
 | [CHECK_TF1_TF4.md](./CHECK_TF1_TF4.md) | Checker agent | DRY_RUN fail-closed and environment label (cards T-F1, T-F4), two rounds |
 | [CHECK_TF2_PREFLIGHT.md](./CHECK_TF2_PREFLIGHT.md) | Checker agent | Preflight gate on confirm --submit (card T-F2, D22) |
 | [CHECK_TT1A_DUPLICATE.md](./CHECK_TT1A_DUPLICATE.md) | Checker agent | Duplicate submission refused before the exchange (card T-T1a) |
+| [CHECK_TT1B_EXPIRY.md](./CHECK_TT1B_EXPIRY.md) | Checker agent | Ticket expiry, 5 minutes or next H4 open (card T-T1b, D17), two rounds |
 | [trials.jsonl](./trials.jsonl) | `ledger.py` | The trial ledger (tracked on purpose) |
 
 Raw scenario logs (`lifecycle-evidence.jsonl`, `live-kill-evidence.jsonl`) are

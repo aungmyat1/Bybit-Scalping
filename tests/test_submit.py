@@ -59,7 +59,8 @@ def path_inputs(**overrides):
     """The shared order-path inputs every submit call now requires."""
     base = dict(environment=demo_environment(), limits=full_limits(),
                 actual_uid="...6168", open_count=0,
-                equity=Decimal("984.39"))
+                equity=Decimal("984.39"), ticket_max_age_seconds=300,
+                now=CREATED.replace(second=30))
     base.update(overrides)
     return base
 

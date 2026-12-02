@@ -292,6 +292,34 @@ def parse_dry_run(raw):
         f"{'/'.join(DRY_RUN_FALSE)} (submit); refusing to guess")
 
 
+TICKET_MAX_AGE_ENV = "TICKET_MAX_AGE_SECONDS"
+
+
+def parse_ticket_max_age(raw):
+    """The ticket maximum age in whole seconds, or raise (T-T1b, D17).
+
+    There is deliberately no default: the number is the owner's decision
+    (D17: 5 minutes, i.e. 300), and a missing value must stop a submission
+    rather than be guessed. Only a positive whole number of seconds is
+    accepted; anything else raises `LimitsError` naming the variable.
+    """
+    if raw is None or str(raw).strip() == "":
+        raise LimitsError(
+            f"{TICKET_MAX_AGE_ENV} is not set; refusing to submit without a "
+            "ticket maximum age (D17, no default)")
+    text = str(raw).strip().strip('"').strip("'")
+    if not (text.isascii() and text.isdigit()) or int(text) <= 0:
+        raise LimitsError(
+            f"{TICKET_MAX_AGE_ENV}={raw!r} is not a positive whole number of "
+            "seconds; refusing to guess")
+    return int(text)
+
+
+def ticket_max_age_from_env(env=None):
+    """Read `TICKET_MAX_AGE_SECONDS` from the environment, failing closed."""
+    return parse_ticket_max_age(_env(env, TICKET_MAX_AGE_ENV))
+
+
 def _key_for(env_name):
     """Environment variable name -> canonical field name."""
     return {

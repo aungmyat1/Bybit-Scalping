@@ -60,11 +60,12 @@ def test_cli_refuses_repeated_plan_before_order_post(
             CREATE TABLE decisions (symbol, category, spec_sha256, session_id,
                                     decision);
             CREATE TABLE alerts (id INTEGER PRIMARY KEY, session_id, symbol,
-                                 side, entry, stop, target);
+                                 side, entry, stop, target, alerted_utc);
             INSERT INTO decisions VALUES
                 ('BTCUSDT','linear','test-spec','test-session','TICKET');
             INSERT INTO alerts VALUES
-                (1,'test-session','BTCUSDT','Buy','108927','107601','111579');
+                (1,'test-session','BTCUSDT','Buy','108927','107601','111579',
+                 '2026-12-01T07:00:00+00:00');
         """)
 
     # Isolate account/network reads, while retaining the actual shared checks,
@@ -84,6 +85,11 @@ def test_cli_refuses_repeated_plan_before_order_post(
     monkeypatch.setattr(submit, "make_kill_switch_check", lambda: lambda p: True)
     monkeypatch.setattr(ticket, "build_plan", lambda *args, **kwargs: plan)
     monkeypatch.setattr(plumbing, "to_plan", lambda card: plan)
+    # T-T1b: a configured maximum age and a clock 30 s after the plan, so the
+    # expiry gate passes and the duplicate guard is what refuses the retry.
+    monkeypatch.setenv("TICKET_MAX_AGE_SECONDS", "300")
+    monkeypatch.setattr(cli, "_utcnow", lambda: datetime(
+        2026, 12, 1, 7, 0, 30, tzinfo=timezone.utc))
 
     args = SimpleNamespace(
         db=str(database), card="plumbing", symbol=plan.symbol, side=plan.side,

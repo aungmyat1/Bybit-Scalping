@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_DOWN
 
 from .account import AccountError, AccountLimits, check_order_size
@@ -174,6 +174,68 @@ def plan_fingerprint(plan):
     fields = (plan.symbol, plan.category, plan.side, plan.qty, plan.price,
               plan.stop, plan.target, plan.equity, str(plan.leverage))
     return hashlib.sha256("|".join(fields).encode()).hexdigest()
+
+
+class TicketExpiredError(TicketError):
+    """A reviewed plan that is too old, or past the next H4 open (T-T1b, D17)."""
+
+
+H4_HOURS = 4
+
+
+def next_h4_open(created):
+    """The first UTC H4 bar open strictly after `created`.
+
+    H4 bars open at 00, 04, 08, 12, 16 and 20 UTC. A plan created exactly on
+    an open belongs to that bar, so its expiry is the following open.
+    """
+    if created.tzinfo is None:
+        raise TicketError("created_utc must be timezone-aware")
+    created = created.astimezone(timezone.utc)
+    bar_open = created.replace(hour=created.hour - created.hour % H4_HOURS,
+                               minute=0, second=0, microsecond=0)
+    return bar_open + timedelta(hours=H4_HOURS)
+
+
+def check_ticket_fresh(plan, *, now, max_age_seconds):
+    """Refuse a plan older than `max_age_seconds` or past the next H4 open.
+
+    D17: the ticket expires after the maximum age or at the next H4 open,
+    whichever is sooner. `max_age_seconds` has no default; None refuses.
+    The age origin is `plan.created_utc`, which `build_plan` and
+    `plumbing.build_plumbing_card` stamp from the process clock (the confirm
+    route uses the runner's recorded `alerted_utc`); no CLI argument sets it.
+    """
+    if not isinstance(plan, OrderPlan):
+        raise TicketError("plan must be an OrderPlan")
+    if max_age_seconds is None:
+        raise TicketExpiredError(
+            "ticket expiry refused: no ticket maximum age configured "
+            "(TICKET_MAX_AGE_SECONDS, D17, no default)")
+    if isinstance(max_age_seconds, bool) or not isinstance(max_age_seconds, int) \
+            or max_age_seconds <= 0:
+        raise TicketExpiredError(
+            f"ticket expiry refused: invalid maximum age {max_age_seconds!r}")
+    if now is None or now.tzinfo is None:
+        raise TicketError("now must be a timezone-aware datetime")
+    created = plan.created_utc
+    if created is None or created.tzinfo is None:
+        raise TicketExpiredError("ticket expiry refused: plan has no created_utc")
+    age = (now - created).total_seconds()
+    if age < 0:
+        raise TicketExpiredError(
+            f"ticket expiry refused: plan created_utc {created.isoformat()} is "
+            f"after now {now.isoformat()}")
+    if age > max_age_seconds:
+        raise TicketExpiredError(
+            f"ticket expired (max age): plan is {int(age)}s old, maximum "
+            f"{max_age_seconds}s")
+    boundary = next_h4_open(created)
+    if now >= boundary:
+        raise TicketExpiredError(
+            f"ticket expired (H4 open): plan created {created.isoformat()} "
+            f"expired at the next H4 open {boundary.isoformat()}")
+    return True
 
 
 @dataclass(frozen=True)

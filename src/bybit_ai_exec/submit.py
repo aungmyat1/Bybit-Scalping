@@ -25,12 +25,13 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from .account import AccountError, AccountLimits, check_open_positions
 from .guard import GuardError, TradeOutcome, evaluate as guard_evaluate
-from .ticket import TicketError, confirm as confirm_ticket
+from .ticket import TicketError, check_ticket_fresh, confirm as confirm_ticket
 from .workflow import OrderPlan, Workflow, WorkflowError
 
 
@@ -177,7 +178,7 @@ def submit(*, plan, review_result, confirmation, client, journal,
            session_check, bias_check, setup_check, risk_check,
            final_risk_checks, validator, dry_run=True, max_leverage=None,
            environment=None, limits=None, actual_uid=None, open_count=None,
-           equity=None, trades=()):
+           equity=None, trades=(), ticket_max_age_seconds=None, now=None):
     """Run the whole chain and submit only if every gate passes.
 
     The order of operations is the safety property:
@@ -192,6 +193,10 @@ def submit(*, plan, review_result, confirmation, client, journal,
     `max_leverage` is the configured cap from `limits.Limits`. When it is None
     the module default applies, which is what the unit tests exercise; the
     operational path always passes it.
+
+    `ticket_max_age_seconds` (D17, no default) and `now` (an injectable
+    timezone-aware clock reading; None means the system UTC clock) drive the
+    expiry gate. A real submission without a configured maximum age refuses.
     """
     if not isinstance(plan, OrderPlan):
         raise SubmitError("plan must be an OrderPlan")
@@ -244,6 +249,16 @@ def submit(*, plan, review_result, confirmation, client, journal,
     # (G6: accepted, not yet journalled) is not covered by this lookup; the
     # exchange's own orderLinkId uniqueness and reconcile cover that.
     check_not_already_submitted(plan, journal)
+
+    # Gate 4 (T-T1b, G1, D17): ticket expiry. A plan older than the configured
+    # maximum age, or past the next H4 open after it was created, is refused
+    # before any exchange call. No maximum age configured means refuse.
+    try:
+        check_ticket_fresh(
+            plan, now=now or datetime.now(timezone.utc),
+            max_age_seconds=ticket_max_age_seconds)
+    except TicketError as exc:
+        raise SubmitError(str(exc)) from None
 
     workflow = Workflow(
         client=client, journal=journal, session_check=session_check,
