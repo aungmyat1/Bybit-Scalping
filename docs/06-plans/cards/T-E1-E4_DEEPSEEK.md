@@ -15,3 +15,4 @@ Rules: no change to frozen specs, gate thresholds or existing ledger rows; no `.
 
 Ready-to-paste prompt: [DEEPSEEK_PROMPT_T-E1-E4.md](./DEEPSEEK_PROMPT_T-E1-E4.md).
 Checker prompt for Codex: [CODEX_CHECK_T-E1-E4.md](./CODEX_CHECK_T-E1-E4.md).
+Round 1: Codex FAIL. Rework prompt: [DEEPSEEK_REWORK_T-E1-E4.md](./DEEPSEEK_REWORK_T-E1-E4.md).

@@ -38,6 +38,7 @@ and its date line are the authority.
 | [CHECK_TX1_MT5_BACKTEST.md](./CHECK_TX1_MT5_BACKTEST.md) | Checker agent | MT5 backtest procedure port (card T-X1, D25), two rounds |
 | [CHECK_MT5_STRATEGY_DB.md](./CHECK_MT5_STRATEGY_DB.md) | Checker agent | MT5 strategy database (T-X1, D25); completeness fixed by an exclusions table |
 | [CHECK_TE0_AUDIT.md](./CHECK_TE0_AUDIT.md) | Checker agent | Validation efficiency audit: measurements and cards T-E1..T-E8 approved; no optimisation approved |
+| [CHECK_TE1_TE4.md](./CHECK_TE1_TE4.md) | Codex Checker | Efficiency batch T-E1..T-E4, round 1 FAIL (trial-count inflation, cache not wired, stale CSV risk, test gap) |
 | [trials.jsonl](./trials.jsonl) | `ledger.py` | The trial ledger (tracked on purpose) |
 
 Raw scenario logs (`lifecycle-evidence.jsonl`, `live-kill-evidence.jsonl`) are
