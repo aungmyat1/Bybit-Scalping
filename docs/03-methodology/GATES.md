@@ -112,6 +112,8 @@ Used as the `dsr` input of V2. Bailey and Lopez de Prado (2014).
 
 Generated reports land in `docs/evidence/` (for example `BACKTEST_TREND*.md`, `B1_GRID.md`). Where gates sit in the research process: [RESEARCH_WORKFLOW.md](RESEARCH_WORKFLOW.md).
 
+Report-only EdgeLab diagnostics (funnel, pre-OOS robustness gate, sealed holdout registry) and how they map to V0-V7: [EDGELAB_PORT.md](EDGELAB_PORT.md).
+
 ## Older G-gates (stage 1)
 
 The G-gates (G1.0 to G1.6) are the stage 1 readiness gates of the earlier two-stage plan: baseline and environment, one limits file, lifecycle scenarios, cost defaults traced to measurement, data verification, kill drill, owner sign-off. They are not implemented in `gates.py`; they exist as a table in [TWO_STAGE_STATUS.md](../archive/TWO_STAGE_STATUS.md) and as references in the evidence documents (G1.2 in `lifecycle_scenarios.py`, G1.5 in the kill drill scripts). The V gates are the stage 2 research gates and are the only gates implemented as code.

@@ -11,6 +11,9 @@ and its date line are the authority.
 | [B1_GRID.md](./B1_GRID.md) | `scripts/b1_grid.py` | 27-cell B1 parameter grid (V3 plateau) |
 | [walk-forward/](./walk-forward/) | `scripts/b1_walkforward.py` | B1 walk-forward (V4) and PBO per symbol |
 | [CHECK_TA_CODEX.md](./CHECK_TA_CODEX.md) | Checker | Review of the B1 forward machinery |
+| [HOLDOUT_EXPOSURE.md](./HOLDOUT_EXPOSURE.md) | Planner | The one-time holdout open: window, result, and what it spends |
+| [B1_EDGELAB_DIAGNOSIS.md](./B1_EDGELAB_DIAGNOSIS.md) | `scripts/b1_edgelab_report.py` | B1 funnel and robustness diagnosis (report-only, not a gate) |
+| [CHECK_EDGELAB_PORT.md](./CHECK_EDGELAB_PORT.md) | Checker | Review of the EdgeLab port (FAIL: undisclosed robustness deviations) |
 | [CALIBRATION_RESULT.md](./CALIBRATION_RESULT.md) | `scripts/calibrate_*.py` | Scalping calibration (retired family) |
 | [COSTS.md](./COSTS.md) | `scripts/measure_costs.py` | Measured fees from Demo fills |
 | [COST_REALITY.md](./COST_REALITY.md) | analysis memo | Why cost binds at short timeframes |
