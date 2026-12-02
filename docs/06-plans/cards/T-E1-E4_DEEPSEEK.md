@@ -14,3 +14,4 @@ Order: T-E1 first (identity), then T-E2, T-E3, T-E4. Check-reordering (T-E6) is 
 Rules: no change to frozen specs, gate thresholds or existing ledger rows; no `.env`; no orders; no network; no MT5. Report exact before/after timings and test counts. Do not mark your own work as checked.
 
 Ready-to-paste prompt: [DEEPSEEK_PROMPT_T-E1-E4.md](./DEEPSEEK_PROMPT_T-E1-E4.md).
+Checker prompt for Codex: [CODEX_CHECK_T-E1-E4.md](./CODEX_CHECK_T-E1-E4.md).
