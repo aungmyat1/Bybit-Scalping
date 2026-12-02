@@ -12,6 +12,10 @@ offline: it prepares frozen inputs before a run and checks evidence after it.
 broker contract (for example VT Markets `BTCUSD`) inside the Tester. It is
 never evidence about Bybit perpetuals, and no Bybit gate row is written from it.
 
+Companion guidance: [MT5_FAST_VALIDATION.md](MT5_FAST_VALIDATION.md) reviews
+fast screening, real-tick fidelity, search bias and stress testing. Its optional
+screening stages do not change this package's model-4, fixed-settings rules.
+
 ## Files
 
 | Path | Role |
@@ -133,11 +137,14 @@ same with `HOLD_AUTHORIZED`. `validate` refuses any other order.
 
 ## Caveats
 
-- **Every tick based on real ticks** (model 4) still generates ticks where the
-  broker's history has gaps, and uses the terminal's current symbol spec for
-  spread, commission and swap. Check `History Quality` in the report.
-- **The Tester's forward partition is still history.** It is never an unseen
-  window; only dates registered UNSEEN and opened once count.
+- **Every tick based on real ticks** (model 4) can generate ticks where M1 bars
+  exist without tick history. Real-tick bid/ask spreads can vary within a minute;
+  inspect coverage, the Tester journal and configured cost/contract assumptions.
+  Current settings do not establish historical execution costs.
+- **The Tester's forward partition is still history.** It can be unused
+  historical evidence only when the exposure record supports that status and
+  authorization precedes access. Selecting candidates from its results consumes
+  it as validation evidence; it is not also a final untouched holdout.
 - **Tester costs are a model.** The record carries the label
   `MODEL: historical Strategy Tester costs`. Measured VT Markets friction comes
   from ag-edgelab's read-only capture (`scripts/capture_vtmarkets_friction.py`,
