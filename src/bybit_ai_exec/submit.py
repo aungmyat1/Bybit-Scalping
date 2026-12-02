@@ -145,6 +145,24 @@ def make_validator(client, *, equity):
     return _validate
 
 
+class DuplicateSubmissionError(SubmitError):
+    """The plan's orderLinkId is already recorded: it was submitted before."""
+
+
+def check_not_already_submitted(plan, journal):
+    """Refuse a plan whose orderLinkId the journal already holds.
+
+    Runs before any exchange call. With no journal there is nothing to look
+    up; that case is left to the workflow, which refuses a journal-less order
+    (unchanged behaviour).
+    """
+    if journal is not None and journal.get_by_order_link_id(plan.order_link_id) is not None:
+        raise DuplicateSubmissionError(
+            f"duplicate submission refused: orderLinkId {plan.order_link_id} "
+            "is already in the journal")
+    return True
+
+
 @dataclass(frozen=True)
 class SubmissionResult:
     """What happened, in terms the operator can act on."""
@@ -217,6 +235,15 @@ def submit(*, plan, review_result, confirmation, client, journal,
         return SubmissionResult(
             submitted=False, dry_run=True, order_link_id=plan.order_link_id,
             detail="DRY_RUN: confirmed but not submitted")
+
+    # Gate 3 (T-T1a, G4): duplicate submission. A plan whose orderLinkId is
+    # already in the journal was submitted before; refuse it before any
+    # exchange call (margin read, position-mode read or POST). The journal's
+    # UNIQUE index stays as the second line of defence, but it only fires
+    # after the exchange has accepted, which is too late. The crash window
+    # (G6: accepted, not yet journalled) is not covered by this lookup; the
+    # exchange's own orderLinkId uniqueness and reconcile cover that.
+    check_not_already_submitted(plan, journal)
 
     workflow = Workflow(
         client=client, journal=journal, session_check=session_check,

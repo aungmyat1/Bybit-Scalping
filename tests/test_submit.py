@@ -365,3 +365,83 @@ def test_submit_refuses_a_symbol_outside_the_allowlist():
             dry_run=False,
             **path_inputs(limits=full_limits(allowed_symbols=("ETHUSDT",))),
         )
+
+
+# -- duplicate submission (T-T1a, G4) -------------------------------------
+
+
+class RecordingClient:
+    """A fake transport that records every call, reads included."""
+
+    def __init__(self):
+        self.calls = []
+
+    def verify_margin_mode(self, symbol, category="linear"):
+        self.calls.append(("verify_margin_mode", symbol))
+        return True
+
+    def detect_position_mode(self, category, symbol):
+        self.calls.append(("detect_position_mode", symbol))
+        return 0
+
+    def call(self, method, path, params=None, private=True, capability=None):
+        self.calls.append((method, path, (params or {}).get("orderLinkId")))
+        return {"retCode": 0, "result": {"orderId": "abc"}}
+
+
+def _submit_live(plan, shown, client, journal):
+    return submit(
+        plan=plan, review_result=shown, confirmation="CONFIRM",
+        client=client, journal=journal,
+        session_check=lambda p: True, bias_check=lambda p: True,
+        setup_check=lambda p: True, risk_check=lambda p: True,
+        final_risk_checks=(lambda p: True, lambda p: True, lambda p: True),
+        **path_inputs(), validator=lambda p: True, dry_run=False)
+
+
+def test_a_second_submission_of_the_same_plan_makes_no_exchange_call(tmp_path):
+    from bybit_ai_exec.journal import Journal
+    from bybit_ai_exec.submit import DuplicateSubmissionError
+
+    plan, shown = plan_and_review(dry_run=False)
+    journal = Journal(tmp_path / "dup.db")
+
+    first = RecordingClient()
+    assert _submit_live(plan, shown, first, journal).submitted is True
+    posts = [c for c in first.calls if c[0] == "POST"]
+    assert posts == [("POST", "/v5/order/create", plan.order_link_id)]
+
+    second = RecordingClient()
+    with pytest.raises(DuplicateSubmissionError, match="duplicate submission"):
+        _submit_live(plan, shown, second, journal)
+    assert second.calls == []
+
+
+def test_a_rebuilt_identical_plan_is_also_refused(tmp_path):
+    # Same ticket, same created time: same orderLinkId, so a re-run of the
+    # ticket is the same submission.
+    from bybit_ai_exec.journal import Journal
+    from bybit_ai_exec.submit import DuplicateSubmissionError
+
+    journal = Journal(tmp_path / "dup.db")
+    plan, shown = plan_and_review(dry_run=False)
+    _submit_live(plan, shown, RecordingClient(), journal)
+    again, shown_again = plan_and_review(dry_run=False)
+    assert again.order_link_id == plan.order_link_id
+    client = RecordingClient()
+    with pytest.raises(DuplicateSubmissionError):
+        _submit_live(again, shown_again, client, journal)
+    assert client.calls == []
+
+
+def test_both_cli_submit_routes_go_through_submit():
+    # ticket --submit and confirm --submit must share the guarded path, or the
+    # duplicate check covers only one of them.
+    import inspect
+
+    from bybit_ai_exec import cli
+
+    source = inspect.getsource(cli)
+    assert source.count("submit as submit_order") == 2
+    assert source.count("submit_order(") == 2
+    assert "Workflow(" not in source

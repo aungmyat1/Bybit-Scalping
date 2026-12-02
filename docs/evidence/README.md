@@ -33,6 +33,7 @@ and its date line are the authority.
 | [CHECK_TP2_FIRST_INDEX.md](./CHECK_TP2_FIRST_INDEX.md) | Checker agent | First-examined-index tests for backtest() (card T-P2), two rounds |
 | [CHECK_TF1_TF4.md](./CHECK_TF1_TF4.md) | Checker agent | DRY_RUN fail-closed and environment label (cards T-F1, T-F4), two rounds |
 | [CHECK_TF2_PREFLIGHT.md](./CHECK_TF2_PREFLIGHT.md) | Checker agent | Preflight gate on confirm --submit (card T-F2, D22) |
+| [CHECK_TT1A_DUPLICATE.md](./CHECK_TT1A_DUPLICATE.md) | Checker agent | Duplicate submission refused before the exchange (card T-T1a) |
 | [trials.jsonl](./trials.jsonl) | `ledger.py` | The trial ledger (tracked on purpose) |
 
 Raw scenario logs (`lifecycle-evidence.jsonl`, `live-kill-evidence.jsonl`) are
