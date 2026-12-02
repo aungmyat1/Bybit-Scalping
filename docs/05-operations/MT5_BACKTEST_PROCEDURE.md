@@ -26,6 +26,8 @@ never evidence about Bybit perpetuals, and no Bybit gate row is written from it.
 | `mt5/backtest/tools/mt5bt.py` | CLI: `validate`, `build-manifest`, `readiness`, `generate`, `register-window`, `collect` |
 | `src/bybit_ai_exec/mt5_backtest.py` | The library behind the CLI |
 
+Candidate strategies and what each needs before a DEV run: [MT5_STRATEGY_DATABASE.md](MT5_STRATEGY_DATABASE.md).
+
 ## What was taken from the source package
 
 | Source (`mt5-1144985` `engineering/backtest_package`) | Here | Why |

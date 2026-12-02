@@ -36,6 +36,7 @@ and its date line are the authority.
 | [CHECK_TT1A_DUPLICATE.md](./CHECK_TT1A_DUPLICATE.md) | Checker agent | Duplicate submission refused before the exchange (card T-T1a) |
 | [CHECK_TT1B_EXPIRY.md](./CHECK_TT1B_EXPIRY.md) | Checker agent | Ticket expiry, 5 minutes or next H4 open (card T-T1b, D17), two rounds |
 | [CHECK_TX1_MT5_BACKTEST.md](./CHECK_TX1_MT5_BACKTEST.md) | Checker agent | MT5 backtest procedure port (card T-X1, D25), two rounds |
+| [CHECK_MT5_STRATEGY_DB.md](./CHECK_MT5_STRATEGY_DB.md) | Checker agent | MT5 strategy database (T-X1, D25); completeness fixed by an exclusions table |
 | [trials.jsonl](./trials.jsonl) | `ledger.py` | The trial ledger (tracked on purpose) |
 
 Raw scenario logs (`lifecycle-evidence.jsonl`, `live-kill-evidence.jsonl`) are
