@@ -1,6 +1,6 @@
 # B1 forward pre-registration (BTCUSDT H4)
 
-Status: **PROPOSED, not in force.** Written 2026-12-02 by the temporary Maker (D12) for card T-A1, before any forward signal and before any forward result. It binds nothing until the owner approves it. The numeric thresholds in section 6 are the owner's to change **before approval is recorded**; after approval and the first forward signal they are frozen. Revised after Checker review ([CHECK_TA1_B1_SPEC.md](../evidence/CHECK_TA1_B1_SPEC.md), FAIL on fidelity labelling, history length, stopping-rule wording, sampling figures, freeze time and cap extension); the revision is not yet re-checked.
+Status: **thresholds approved by the owner (D15, 2026-12-02); not yet in force for any signal.** The forward test starts only when D16 readiness is satisfied; at that point the spec's provisional `freeze_utc` is re-stamped and the spec re-hashed (D14), and the spec's own wording (`freeze_utc_note`, `cap_rule`, `evidence_rules`, which still say PROPOSED) is updated in that same re-hash. Originally written 2026-12-02 by the temporary Maker (D12) for card T-A1.
 Demo only; live is not authorized. Risk management is owner-managed and is not part of this document. Nothing here is a profit claim or a forecast.
 
 Spec: [b1-btcusdt-h4-v1.json](../../specs/b1-btcusdt-h4-v1.json), pinned by `specs/b1-btcusdt-h4-v1.sha256`.
@@ -44,9 +44,9 @@ The two are evaluated and reported separately. Neither's results are blended int
 - Calendar cap: **24 months** from forward start. At about 23 BTC trades a year, n = 20 is roughly 10 months and n = 40 roughly 21 months; both are estimates. If the cap arrives first, the rules in section 6 apply to whatever n exists, with the n-below-20 rule below.
 - n = 10 is **descriptive only**: report the statistics, take no decision and no stopping action.
 - **Deliberate departure from the audit amendment.** The audit amendment in PROFIT_PATH_PLAN.md says interim checkpoints are descriptive only, with no stopping rule. This document does not follow that wording at n = 20: n = 20 is the pre-registered primary decision point (the audit's own horizon), not an interim look, and the early RETIRE rule there is a one-sided stop (it can only stop toward retire; no result at n = 20 can confirm an edge). Reasoning: a clearly bad forward result (mean <= -0.25R) is worth stopping on, and the rule cannot be used to declare success. This departure is owner-reviewable; approving this document approves it.
-- Fewer than 20 closed trades at the 24-month cap: outcome INCONCLUSIVE. PROPOSED (D14), not approved by the owner: the owner may extend ONCE, by up to 12 months, and the extension must be recorded in [DECISIONS.md](../01-charter/DECISIONS.md) BEFORE the owner reads any outcome; no other extension. No retirement on fewer than 20 trades.
+- Fewer than 20 closed trades at the 24-month cap: outcome INCONCLUSIVE. APPROVED (D14, option A): one extension of 12 months applies automatically, decided on trade count and data completeness only, never on profitability; see [DECISIONS.md](../01-charter/DECISIONS.md) D14 for the exact rule. No other extension. No retirement on fewer than 20 trades.
 
-## 6. Decision rules (PROPOSED thresholds)
+## 6. Decision rules (thresholds approved, D15)
 
 All thresholds are on B1-C mean net R at the checkpoint and its 90% interval. They are proposals; the owner may change any number before approval is recorded. They are asymmetric on purpose: with this noise, the data can rule out a clearly bad strategy far more reliably than it can confirm a good one.
 

@@ -20,7 +20,7 @@ amendments in [PROFIT_PATH_PLAN.md](./PROFIT_PATH_PLAN.md).
 | Journal, reconciliation, flatten plan | done | [JOURNAL_SCHEMA.md](../07-reference/JOURNAL_SCHEMA.md) |
 | Lifecycle scenarios | 11 of 12 pass; partial fill needs a counterparty | [LIFECYCLE_EVIDENCE.md](../evidence/LIFECYCLE_EVIDENCE.md) |
 | Kill and restart drills | done | [KILL_DRILL.md](../evidence/KILL_DRILL.md) |
-| Measured costs (G1.3) | **open**: 20 of 50 fills | [COSTS.md](../evidence/COSTS.md) |
+| Measured costs (G1.3) | **open**: 16 of 50 fills (2 maker, 14 taker) | [COSTS.md](../evidence/COSTS.md) |
 | Scheduler for per-bar scans | **open** | - |
 | R1: 10 consecutive fault-free sessions | **open** (replay harness only) | [READINESS.md](../05-operations/READINESS.md) |
 
@@ -60,7 +60,7 @@ Checker are assigned per card from the registry in [ROLES.md](../01-charter/ROLE
 | T3-7 | Decision memo per cell | no | done (Checker PASS) |
 | T3-8 | Forward Demo plan for surviving Bybit cells | owner approval of thresholds | planned |
 | T-P1-backtest-speed | `scripts/backtest_trend.py::backtest()` is O(n^2) (about 6700 s on the checker's machine) so the scanner equivalence test takes hours: precompute EMA and Donchian series as in `b1_walkforward.py`, keep every trade identical on BTC, ETH and SOL | no | done (Checker PASS; full BTC run about 0.25 s, 149/139/127 trades identical) |
-| T-P2-first-index-test | Test weakness found by the T-P1 Checker: a +11 first-scan-index off-by-one in `backtest()` is not caught by `tests/test_backtest_trend_fast.py`; add a test that pins the first scanned index | no | planned |
+| T-P2-first-index-test | **Verified 2026-12-02:** `tests/test_backtest_trend_fast.py` exists (5 tests) and `backtest_trend.py:57` already has `WARMUP_BARS = EMA_PERIOD + 10`, but a +11 mutation still passes all 5 tests. Extend that file: pin the first scanned index at 210 for defaults and two overrides, and place a qualifying breakout at index 209/210/211 so the 209 case is not traded. Acceptance: the +11, +1 and -1 mutations each fail at least one test. Scope is `tests/test_backtest_trend_fast.py` only; `scripts/backtest_trend.py` is read-only | no | done: Checker PASS round 2, commit d231651 (D21) |
 | T-S1-refresh | Permitted refresh of BTCUSDT H4 bars with validation and atomic replace; refuses other symbols and venues ([NEXT_STAGE_PLAN.md](./NEXT_STAGE_PLAN.md)) | owner provides data access | planned |
 | T-S2-schedule | UTC schedule for refresh then scan, Rangoon conversion, corrected scheduler example | no | planned |
 | T-S3-alert-coverage | Visible BLOCKED alert and daily coverage report | alert sink choice | planned |
@@ -69,11 +69,12 @@ Checker are assigned per card from the registry in [ROLES.md](../01-charter/ROLE
 | T-B1-S3-forward | Operate the forward collection under the approved rules | decision sheet | blocked until approval and readiness |
 | T-F5a-cost-stress | Apply the stated cost multiplier in V2 (split from T-F5-gates) | Checker review | planned |
 | T-F5b-ledger | Complete and reproducible trial history and statistical inputs (split from T-F5-gates) | approval before any row is appended | planned |
-| T-T1-tests | Tests: expired-ticket rejection, duplicate `orderLinkId` stopped before the exchange call (gaps G1-G8 in [ORDER_PATH.md](../02-architecture/ORDER_PATH.md)) | no | planned |
-| T-F1-dryrun | `DRY_RUN` is false for any value except `1`, `true`, `yes`; make an unparseable value fail closed | owner approval (code change) | planned |
-| T-F2-confirm-pass | `confirm --submit` does not check the preflight pass; `ticket --submit` does | owner approval (code change) | planned |
+| T-T1a-duplicate | **Verified 2026-12-02:** no test asserts a duplicate `orderLinkId` is refused before the exchange call. Add one: a fake transport records zero POSTs when the same `orderLinkId` is submitted twice. No production change expected | no | planned |
+| T-T1b-expiry | **Verified 2026-12-02:** no expiry gate exists; `created_utc` is recorded but never compared to now. Add a maximum ticket age and refuse a stale ticket. The number is the owner's (decision sheet 4.4); the code takes it as a parameter with no default | owner sets the maximum age | planned |
+| T-F1-dryrun | **Verified 2026-12-02:** `limits.py:242` parses `DRY_RUN` as `in ("1","true","yes")`, so `off`, `ofl`, `0`, `false`, `no` all yield `dry_run=False` (measured). Only an empty string falls back to the default. Make an unparseable value fail closed: accept a closed set of true and false values, refuse anything else with a named reason. Acceptance: a test enumerates the accepted values and asserts every other value raises; reverting the check fails that test | owner approval (code change) | approved (D21); Maker in progress |
+| T-F2-confirm-pass | **Corrected 2026-12-02:** the claim was stale. `cli.py:696` already calls `read_pass(limits=full_limits, uid=live_uid)` inside `_cmd_confirm`, and it is in `master` (added in `bf8c519`). The real gap is that **no test drives `_cmd_confirm` end-to-end**; all 18 confirm tests exercise `ticket.confirm` or `submit`. Card is now: add a test that `confirm --submit` without a current preflight pass is refused, and that a stale pass is refused. No production code change expected; if the test passes immediately, the card closes as already-satisfied | no (test only) | test-only verification in progress (D20, D21) |
 | T-F3-env-example | `.env.example` omits required variables and lists an unused one | no | planned |
-| T-F4-card-label | `workflow.confirmation_card` prints `[MAINNET]` on a non-dry-run Demo order | owner approval (code change) | planned |
+| T-F4-card-label | **Verified 2026-12-02:** `workflow.py:31` hard-codes `[MAINNET]`; `ticket.py:197` only replaces it in dry-run, so a real Demo order shows `[MAINNET]`. Show the resolved environment from `environment.py` instead. **Ordering constraint:** this and T-F1 are both in the confirmation path and are only harmless today because `assert_demo_environment` refuses non-demo endpoints. Both must land before any change to that guard | owner approval (code change) | approved (D21); Maker in progress |
 | T-F5-gates | `v2_net_expectancy` ignores its `cost_multiplier`; `backtest_trend.py` stops the sequence at V4; V6 and V7 have no caller; ledger trial key ignores `sharpe_r`; DSR trial filter counts ETH and SOL cells for BTC | Checker review | planned |
 | T-F6-data | `docs/evidence/DATASET.md` is stale; `verify_data.py` checks BTC only and no manifest hashes; SOL funding has 2-hour gaps in Nov-Dec 2022 | no | planned |
 | T-F7-docstring | `strategy/trend_following.py` docstring says next-bar-open and 0.31% round trip; code uses signal-bar close and 0.080% | no | planned |
