@@ -87,6 +87,10 @@ record, not a rule.
 | [RUNTIME_FILES.md](./05-operations/RUNTIME_FILES.md) | Files the system writes |
 | [B1_SIGNAL_SCAN.md](./05-operations/B1_SIGNAL_SCAN.md) | Running the B1 signal scanner and reading its log |
 | [CHECKER_PROMPT.md](./05-operations/CHECKER_PROMPT.md) | Reusable Checker prompt and the B1 review fill |
+| [AGENT_PROMPT.md](./05-operations/AGENT_PROMPT.md) | The working brief to paste into any AI role, and why it is written that way |
+| [NEXT_STAGE_AGENT_PROMPT.md](./05-operations/NEXT_STAGE_AGENT_PROMPT.md) | Ready-to-paste prompt and card text for the next stage (D14-D20 decided) |
+| [MT5_BACKTEST_PROCEDURE.md](./05-operations/MT5_BACKTEST_PROCEDURE.md) | MT5 Strategy Tester procedure (T-X1, D25) |
+| [MT5_STRATEGY_DATABASE.md](./05-operations/MT5_STRATEGY_DATABASE.md) | The 32 MT5 candidates and what each needs |
 
 ## 06 Plans
 
@@ -96,6 +100,7 @@ record, not a rule.
 | [PROFIT_FIRST_PLAN.md](./06-plans/PROFIT_FIRST_PLAN.md) | Current plan |
 | [NEXT_STAGE_PLAN.md](./06-plans/NEXT_STAGE_PLAN.md) | Cards, forward data design and operating routine |
 | [OWNER_DECISION_SHEET.md](./06-plans/OWNER_DECISION_SHEET.md) | Concrete owner choices for the B1 study |
+| [MT5_OWNER_INPUT_PACK.md](./06-plans/MT5_OWNER_INPUT_PACK.md) | The five owner inputs that unblock the first MT5 run |
 | [MERGE_READINESS.md](./06-plans/MERGE_READINESS.md) | Whether `restructure` can merge |
 | [THREE_METHODS_PLAN.md](./06-plans/THREE_METHODS_PLAN.md) | Validation of the three MT5 methods and LSMC |
 | [PROFIT_PATH_PLAN.md](./06-plans/PROFIT_PATH_PLAN.md) | Earlier plan with audit amendments |

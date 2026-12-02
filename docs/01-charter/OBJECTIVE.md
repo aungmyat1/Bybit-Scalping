@@ -45,6 +45,68 @@ source is a **card**: a frozen, hash-pinned spec that must pass the gates in
 
 Current plan: [PROFIT_FIRST_PLAN.md](../06-plans/PROFIT_FIRST_PLAN.md).
 
+### Expected result in plain language
+
+The intended result is a repeatable trading process: reliable prices arrive,
+the system follows a precisely written method, the owner reviews eligible
+trades, and the record shows whether that method earns after execution costs.
+More signals, faster backtests and a working order connection are useful
+capabilities; they do not establish the profit result.
+
+| Result | What the owner receives | How it is validated |
+|---|---|---|
+| A clearly defined method | Written entry, exit, cancellation and execution rules | A pinned spec and independent comparison against the rules |
+| Reliable observation | Every completed H4 bar checked, with a reason when no trade is proposed | Coverage records, visible data failures and the approved collection-readiness checks |
+| A reviewed trade opportunity | Instrument, direction, entry, stop, expiry and estimated costs | Rule-conformance checks and owner review; no automatic submission |
+| Honest performance evidence | Historical, paper and executed Demo results shown separately | Reproducible records including missed fills, actual fees, slippage and funding |
+| A decision supported by evidence | Continue, retire or remain inconclusive | Existing gates and the approved evaluation rules, without changing thresholds after results |
+
+### Path from objective to evidence
+
+This diagram shows the target process and its approval boundaries, not a claim
+that every connection is operational today.
+
+```mermaid
+flowchart TD
+    A[Objective: earn net of trading costs] --> B[Define exact method and execution rules]
+    B --> C[Historical tests, independent checks and cost stress]
+    C --> D{Evidence supports next step?}
+    D -->|No or insufficient| E[Retire, resolve gaps or collect more evidence]
+    D -->|Preliminary observation authorized| F[Reliable H4 prices and prospective signal log]
+    F --> G[Paper outcomes and missed fills recorded]
+    G --> H[Apply approved preliminary study rules]
+    H --> I{Further evaluation justified?}
+    I -->|No or inconclusive| E
+    I -->|Yes| J[Complete remaining gates and execution qualification]
+    J --> K[Owner-authorized Demo tickets and measured fills]
+    K --> L[Assess net results under the approved profit-evidence protocol]
+    L --> M[Owner decision: continue, retire or extend]
+```
+
+B1 is currently an unverified candidate. Its approved preliminary paper study
+can support further evaluation, but cannot by itself satisfy tier P. The
+historical close-price reference, the limit-entry paper variant and actual
+owner-confirmed Demo trades must remain separate. Demo results do not establish
+live profitability or authorize a move beyond Demo.
+
+The approved study thresholds and start conditions are recorded in
+[DECISIONS.md](DECISIONS.md) D14-D20 and explained in the
+[OWNER_DECISION_SHEET.md](../06-plans/OWNER_DECISION_SHEET.md). The start requires
+the collection checks, a three-day dry run covering 18 closed H4 bars and an
+externally saved signal-log checkpoint. Approval alone does not start the clock.
+
+### Operating routine
+
+- Each completed H4 bar: receive and verify prices, scan, and record the decision or blocking reason.
+- Daily: check coverage, data freshness, alerts and operating faults. No setup is a valid result.
+- Weekly: review rule adherence and execution costs; record findings without tuning the running study.
+- At approved checkpoints: apply the fixed evaluation rules and report uncertainty, including inconclusive results.
+
+Automatic bot execution for crypto or FX/Gold and prop-firm capital scaling are
+owner-recorded future directions in
+[PROFIT_PATH_PLAN.md](../06-plans/PROFIT_PATH_PLAN.md). They require separate
+scope and authorization; they are not acceptance criteria for this Demo project.
+
 ## 2. Evidence tiers
 
 | Tier | Question | Claim allowed when |
@@ -100,17 +162,20 @@ Every row has an enforcing call site and a test. File and function for each:
 | Guarded order path, `CONFIRM` gate, demo lock, kill switch | exists | `orderpath.py`, `workflow.py`, `guard.py` |
 | Journal, reconciliation, flatten plan | exists | `journal.py`, `reconcile.py` |
 | Session, scan, decision record, alerts, report | exists | `session.py`, `scan.py`, `alert.py`, `report.py` |
-| Cost model and fee measurement | exists (20 of 50 fills) | `costs.py`, `execution_costs.py` |
+| Cost model and fee measurement | exists (16 of 50 fills: 2 maker, 14 taker) | `costs.py`, `execution_costs.py` |
 | Gates V0-V7, trial ledger, pre-registration | exists | `gates.py`, `ledger.py`, `preregistration.py` |
 | Trend-following signal (B1) | exists | `strategy/trend_following.py` |
-| Scheduler for per-bar scans | **missing** | - |
-| Frozen B1 spec with pre-registered evidence rules | **missing** | `specs/` |
-| Tamper-evident signal log | **missing** | - |
+| Scheduled per-bar data supply and scan | deployment and readiness not established; source-machine CSV copy chosen in D19 | `scripts/b1_signal_scan.py` |
+| Pinned B1 spec and forward evidence rules | spec exists; thresholds approved in D15; final freeze/start awaits D16 readiness | `specs/`, [owner decisions](DECISIONS.md) |
+| Tamper-evident signal log | exists; external checkpoints and forward operation still required | `signal_log.py`, `scripts/b1_signal_scan.py` |
 | Funding carry backtest | **missing** | - |
 | A card that passes V0-V5 | **missing** | - |
 | Measured fees from at least 50 fills | **missing** | `scripts/measure_costs.py` |
 
 See [ARCHITECTURE.md](../02-architecture/ARCHITECTURE.md) for the full module map.
+See [ORDER_PATH.md](../02-architecture/ORDER_PATH.md) for recorded execution
+gaps and [NEXT_STAGE_PLAN.md](../06-plans/NEXT_STAGE_PLAN.md) for the current
+work cards. Module presence is not operational qualification.
 
 ## 6. Non-goals
 

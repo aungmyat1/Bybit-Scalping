@@ -1,8 +1,9 @@
 # Next-stage plan: preliminary B1 Demo study, forward data and execution gaps
 
-Status: proposed 2026-12-02 by the PM and Planner. Written for the owner. Demo only; owner confirmation stays
-mandatory. This document prepares task cards and verification. It authorizes no owner decision, no order, no
-merge and no push.
+Status: **cards issued 2026-12-02.** The owner accepted the Planner's recommendations; the decisions are D14-D20 in
+[DECISIONS.md](../01-charter/DECISIONS.md). Ready-to-paste card text is in
+[NEXT_STAGE_AGENT_PROMPT.md](../05-operations/NEXT_STAGE_AGENT_PROMPT.md). Demo only; owner confirmation stays
+mandatory. This document authorizes no order, no merge and no push.
 
 Objective: develop evidence that at least one supervised trading method earns after realistic costs.
 Today no method has that evidence: B1 is `INSUFFICIENT_EVIDENCE`, DEV_SCREENED, not approved for strategy
@@ -33,7 +34,7 @@ with every number traced to a file. A card marked **owner approval** changes beh
 | Field | Content |
 |---|---|
 | Goal | Prove the fast `backtest()` first examines prices at exactly the original's first index, and that a one-bar shift is caught |
-| Scope | `tests/test_backtest_trend_fast.py` only; `scripts/backtest_trend.py` is read-only for this card |
+| Scope | `tests/test_backtest_trend_fast.py` only (the file exists with 5 tests; this card **extends** it); `scripts/backtest_trend.py` is read-only for this card |
 | Acceptance | (1) test asserts the first scanned index equals `max(entry_lookback, ema_period) + 10` for the defaults (210) and for two parameter overrides; (2) synthetic bars place a qualifying breakout at index 209, 210 and 211: the reference and fast versions agree on which trades exist, and the 209 breakout is not traded while 210 and 211 are; (3) the Checker's scratch mutations (first index +11, +1, -1) each make at least one test fail; (4) all trading rules unchanged: fast == reference on BTC, ETH, SOL first 2000 bars |
 | Depends on | none |
 | Checker | Codex: re-run the three mutations on a scratch copy |
@@ -44,10 +45,11 @@ Existing roadmap cards are reused, not duplicated. Order: safety first, then mea
 
 | Order | Card | Gap | Scope | Acceptance | Needs owner |
 |---|---|---|---|---|---|
-| 2.1 | T-F1-dryrun | Invalid `DRY_RUN` must refuse submission (today anything but `1/true/yes` is false, so a typo turns dry-run off) | `src/bybit_ai_exec/environment.py` (or where read), `tests/test_environment.py`, `tests/test_cli.py` | `DRY_RUN` accepts a closed set of true and false values; any other value (typo, `off`, empty-but-set) makes `ticket --submit` and `confirm --submit` refuse with a named reason; default when unset unchanged; mutation test: reverting the check fails a test | code-change approval |
-| 2.2 | T-F2-confirm-pass | Every submission route must require a valid preflight pass (today only `ticket --submit` does; G2, G5) | `src/bybit_ai_exec/cli.py`, `submit.py`, `preflight.py`, tests | one shared check called by every route that can reach the order path; `confirm --submit` without a current pass is refused; test enumerates all routes by source inspection plus behaviour; expired pass refused | code-change approval |
-| 2.3 | T-T1-tests (split in two) | G1 expired tickets; G4 duplicate `orderLinkId` must be refused before the exchange call | `tests/`, then `workflow.py`/`ticket.py` only if a test proves the gap | (a) expired-ticket test fails today if there is no expiry gate; add a gate with a stated maximum age (owner sets the number); (b) duplicate `orderLinkId` is refused before any POST (fake transport records zero calls) | owner sets ticket maximum age |
-| 2.4 | T-F4-card-label | Demo confirmation screen must identify the environment (G8: prints `[MAINNET]`) | `src/bybit_ai_exec/workflow.py`, `ticket.py`, tests | the card shows the resolved environment (DEMO, DRY-RUN or other) from `environment.py`, never a hard-coded label; a mainnet resolution still prints a clear MAINNET warning; tests for each environment | code-change approval |
+| 2.1 | T-F1-dryrun | Invalid `DRY_RUN` must refuse submission. **Measured 2026-12-02:** `off`, `ofl`, `0`, `false`, `no` all yield `dry_run=False`; only an empty string falls back to the default | `src/bybit_ai_exec/environment.py` (or where read), `tests/test_environment.py`, `tests/test_cli.py` | `DRY_RUN` accepts a closed set of true and false values; any other value (typo, `off`, empty-but-set) makes `ticket --submit` and `confirm --submit` refuse with a named reason; default when unset unchanged; mutation test: reverting the check fails a test | code-change approval |
+| 2.2 | T-F2-confirm-pass | **Corrected 2026-12-02: the gap is test coverage, not code.** `cli.py:696` already calls `read_pass` inside `_cmd_confirm`, and it is in `master` (added in `bf8c519`). No test drives `_cmd_confirm` end-to-end | `tests/` only | a test asserts `confirm --submit` without a current pass is refused, and that a stale pass is refused; if it passes immediately the card closes as already-satisfied | no (test only) |
+| 2.3a | T-T1a-duplicate | No test asserts a duplicate `orderLinkId` is refused before the exchange call | `tests/` | a fake transport records zero POSTs when the same `orderLinkId` is submitted twice | no |
+| 2.3b | T-T1b-expiry | No expiry gate exists; `created_utc` is recorded but never compared to now | `ticket.py`, `workflow.py`, `tests/` | a ticket older than the maximum age is refused with a named reason; the age is a parameter with no default | owner sets the maximum age (4.4) |
+| 2.4 | T-F4-card-label | Demo confirmation screen must identify the environment. **Verified:** `workflow.py:31` hard-codes `[MAINNET]`; `ticket.py:197` only replaces it in dry-run. **Ordering:** this and T-F1 must land before any change to `assert_demo_environment`, because that guard is the only thing making them harmless today | `src/bybit_ai_exec/workflow.py`, `ticket.py`, tests | the card shows the resolved environment (DEMO, DRY-RUN or other) from `environment.py`, never a hard-coded label; a mainnet resolution still prints a clear MAINNET warning; tests for each environment | code-change approval |
 | 2.5 | T-F5a-cost-stress | `v2_net_expectancy` validates but ignores `cost_multiplier` (1.5x stress not applied) | `src/bybit_ai_exec/gates.py`, `scripts/backtest_trend.py`, `tests/test_gates.py` | V2 is fed mean R recomputed with costs multiplied by the stated factor; unit test with a known trade list; report states both 1.0x and 1.5x results; existing verdicts that change are listed, not hidden | Checker review |
 | 2.6 | T-F5b-ledger | Trial history and statistical inputs complete and reproducible: ledger key ignores `sharpe_r`; DSR trial filter counts ETH and SOL cells for BTC; 92 of 119 older rows lack `sharpe_r`; V6/V7 have no caller | `src/bybit_ai_exec/ledger.py`, `report.py`, `scripts/backtest_trend.py`, tests | trial count per dataset family is explicit and documented; a re-run with changed results is not silently ignored; missing `sharpe_r` is reported as a count, never defaulted; no existing row edited or deleted (append-only; a correction is a new row that references the old one) | owner approval before any row is appended |
 | 2.7 | T-F6-data | Data identities complete: `verify_data.py` checks BTC only and no manifest hashes; `DATASET.md` stale; SOL funding gaps | `scripts/verify_data.py`, `docs/evidence/DATASET.md` (regenerated), tests | every file in `data/` has a manifest with sha256 verified; row counts, first and last bar and gap list match; SOL 2022 funding gap reported, not filled | no |
@@ -137,16 +139,34 @@ Unresolved findings carried forward:
 |---|---|
 | First-scan-index off-by-one not caught by tests | T-P2 |
 | `DRY_RUN` typo fails open | T-F1-dryrun |
-| `confirm --submit` skips the preflight pass | T-F2-confirm-pass |
+| `confirm --submit` preflight gate is **untested** (the check itself exists at `cli.py:696`) | T-F2-confirm-pass |
 | No ticket expiry; duplicate `orderLinkId` not tested before the exchange call | T-T1-tests |
 | Demo card labelled `[MAINNET]` | T-F4-card-label |
 | V2 cost stress not applied; V6/V7 uncalled | T-F5a-cost-stress |
 | Ledger key and DSR filter; 92 older rows without `sharpe_r` | T-F5b-ledger |
 | `verify_data.py` BTC-only, no manifest hashes; stale `DATASET.md` | T-F6-data |
 | Bybit public data blocked from this network; no fresh bars | owner access (section 4) |
-| B1 thresholds unapproved; D14 proposed | [OWNER_DECISION_SHEET.md](./OWNER_DECISION_SHEET.md) |
-| Fee measurement at 20 of 50 fills | T-B-fills (needs owner `CONFIRM`) |
+| ~~B1 thresholds unapproved; D14 proposed~~ | **Decided 2026-12-02: D14-D20.** See [OWNER_DECISION_SHEET.md](./OWNER_DECISION_SHEET.md) |
+| Fee measurement at 16 of 50 fills (2 maker, 14 taker) | T-B-fills (needs owner `CONFIRM`) |
 | Tail truncation of the signal log undetectable without an external anchor | operating routine (section 3) |
+
+## 6a. Planner review of this plan (2026-12-02)
+
+The plan was checked against the repository before any card was issued. Five claims were wrong or
+incomplete; the cards above are corrected. Nothing here changes a verdict or a threshold.
+
+| Claim in the first draft | What the repository shows | Correction |
+|---|---|---|
+| T-F2: "`confirm --submit` does not check the preflight pass" | `cli.py:696` calls `read_pass` inside `_cmd_confirm`; present in `master` since `bf8c519` | The gap is **test coverage**, not code. Card is now test-only and closes as already-satisfied if the test passes |
+| T-P2: "add a test" (implying none exists) | `tests/test_backtest_trend_fast.py` exists with 5 tests; `backtest_trend.py:57` already has `WARMUP_BARS = EMA_PERIOD + 10` | Card now says **extend** the file. The gap is real: a +11 mutation still passes all 5 tests (measured) |
+| T-F1: "anything but `1/true/yes` is false" | Measured: `off`, `ofl`, `0`, `false`, `no` all yield `dry_run=False`; only `""` falls back | Claim was right; the measured list is now in the card |
+| T-T1: one card for expiry and duplicates | Expiry needs an owner number; duplicates do not | Split into T-T1a (no owner) and T-T1b (owner sets the age) |
+| T-F4: label only | `workflow.py:31` hard-codes `[MAINNET]`; `ticket.py:197` only replaces it in dry-run | Claim was right; added the ordering constraint that T-F1 and T-F4 must land before any change to `assert_demo_environment` |
+
+Two further corrections to the numbers in this plan:
+
+- The ledger has **121 rows, 94 of them without `sharpe_r`** (the draft said 92 of 119).
+- Fee measurement is at **16 fills** (2 maker, 14 taker), not 20.
 
 ## 7. Adoption of the reviewed version
 

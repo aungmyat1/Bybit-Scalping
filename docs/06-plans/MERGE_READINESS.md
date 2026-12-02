@@ -30,16 +30,31 @@ Do not read "ready to merge" as "ready to trade". B1 is `INSUFFICIENT_EVIDENCE`;
 | Finding | Severity | Card |
 |---|---|---|
 | `DRY_RUN` typo fails open | safety | T-F1-dryrun |
-| `confirm --submit` does not check the preflight pass | safety | T-F2-confirm-pass |
+| `confirm --submit` preflight gate is untested (the check exists at `cli.py:696`) | test gap | T-F2-confirm-pass |
 | No ticket expiry; duplicate `orderLinkId` not tested before the exchange call | safety | T-T1-tests |
 | Demo confirmation card labelled `[MAINNET]` | clarity | T-F4-card-label |
-| V2 cost stress not applied; V6/V7 not called; ledger key and DSR trial filter | evidence quality | T-F5a, T-F5b |
+| V2 cost stress not applied (`cost_multiplier` is validated then only printed); V6/V7 not called; ledger key and DSR trial filter; 94 of 121 rows lack `sharpe_r` | evidence quality | T-F5a, T-F5b |
 | `verify_data.py` BTC-only, no manifest hashes; stale `DATASET.md` | evidence quality | T-F6-data |
 | First-scan-index off-by-one not caught by tests | test gap | T-P2 |
 | No fresh H4 bars; Bybit data host blocked from this network | blocks forward test | owner access |
 | B1 thresholds unapproved; D14 proposed | blocks forward test | [OWNER_DECISION_SHEET.md](./OWNER_DECISION_SHEET.md) |
-| Fee measurement at 20 of 50 fills | evidence quality | T-B-fills |
+| Fee measurement at 16 of 50 fills (2 maker, 14 taker) | evidence quality | T-B-fills |
 | Stand-in agents (D10, D12) hold the Maker and Checker roles | process | decision sheet 4.7 |
+
+## 3a. Planner review (2026-12-02)
+
+The assessment was checked against the repository. The verified facts in section 1 all hold: branch,
+ancestry, no conflicts, 1182 tests, 0 broken links, spec pin, 121 ledger rows, and the order path
+untouched (the only `src/` diffs outside new files are docstring path updates).
+
+Three findings in section 3 were corrected above: the T-F2 gap is test coverage rather than missing
+code, the fee count is 16 not 20, and the ledger gap is 94 of 121 rows.
+
+**One condition on the recommendation.** Merge is ready as a documentation, tooling and evidence
+release, but two cards must be corrected before they are issued, because a card that asks for
+already-built work wastes a Maker cycle and a Checker cycle. Both are corrected in
+[NEXT_STAGE_PLAN.md](./NEXT_STAGE_PLAN.md) section 6a and in the roadmap: T-F2 (test-only) and T-P2
+(extend, not create).
 
 ## 4. Suggested merge steps for the owner (not performed)
 
