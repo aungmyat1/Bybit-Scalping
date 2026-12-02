@@ -61,6 +61,14 @@ Checker are assigned per card from the registry in [ROLES.md](../01-charter/ROLE
 | T3-8 | Forward Demo plan for surviving Bybit cells | owner approval of thresholds | planned |
 | T-P1-backtest-speed | `scripts/backtest_trend.py::backtest()` is O(n^2) (about 6700 s on the checker's machine) so the scanner equivalence test takes hours: precompute EMA and Donchian series as in `b1_walkforward.py`, keep every trade identical on BTC, ETH and SOL | no | done (Checker PASS; full BTC run about 0.25 s, 149/139/127 trades identical) |
 | T-P2-first-index-test | Test weakness found by the T-P1 Checker: a +11 first-scan-index off-by-one in `backtest()` is not caught by `tests/test_backtest_trend_fast.py`; add a test that pins the first scanned index | no | planned |
+| T-S1-refresh | Permitted refresh of BTCUSDT H4 bars with validation and atomic replace; refuses other symbols and venues ([NEXT_STAGE_PLAN.md](./NEXT_STAGE_PLAN.md)) | owner provides data access | planned |
+| T-S2-schedule | UTC schedule for refresh then scan, Rangoon conversion, corrected scheduler example | no | planned |
+| T-S3-alert-coverage | Visible BLOCKED alert and daily coverage report | alert sink choice | planned |
+| T-B1-S1-reference | B1 historical-reference study under the original assumptions | no | planned |
+| T-B1-S2-executable | B1 executable study with fills, misses, fees, slippage and funding, kept separate | measured fees need T-B-fills | planned |
+| T-B1-S3-forward | Operate the forward collection under the approved rules | decision sheet | blocked until approval and readiness |
+| T-F5a-cost-stress | Apply the stated cost multiplier in V2 (split from T-F5-gates) | Checker review | planned |
+| T-F5b-ledger | Complete and reproducible trial history and statistical inputs (split from T-F5-gates) | approval before any row is appended | planned |
 | T-T1-tests | Tests: expired-ticket rejection, duplicate `orderLinkId` stopped before the exchange call (gaps G1-G8 in [ORDER_PATH.md](../02-architecture/ORDER_PATH.md)) | no | planned |
 | T-F1-dryrun | `DRY_RUN` is false for any value except `1`, `true`, `yes`; make an unparseable value fail closed | owner approval (code change) | planned |
 | T-F2-confirm-pass | `confirm --submit` does not check the preflight pass; `ticket --submit` does | owner approval (code change) | planned |
@@ -69,6 +77,10 @@ Checker are assigned per card from the registry in [ROLES.md](../01-charter/ROLE
 | T-F5-gates | `v2_net_expectancy` ignores its `cost_multiplier`; `backtest_trend.py` stops the sequence at V4; V6 and V7 have no caller; ledger trial key ignores `sharpe_r`; DSR trial filter counts ETH and SOL cells for BTC | Checker review | planned |
 | T-F6-data | `docs/evidence/DATASET.md` is stale; `verify_data.py` checks BTC only and no manifest hashes; SOL funding has 2-hour gaps in Nov-Dec 2022 | no | planned |
 | T-F7-docstring | `strategy/trend_following.py` docstring says next-bar-open and 0.31% round trip; code uses signal-bar close and 0.080% | no | planned |
+
+## Next stage
+
+Plan: [NEXT_STAGE_PLAN.md](./NEXT_STAGE_PLAN.md). Owner decisions: [OWNER_DECISION_SHEET.md](./OWNER_DECISION_SHEET.md). Merge assessment: [MERGE_READINESS.md](./MERGE_READINESS.md).
 
 ## Open owner decisions
 

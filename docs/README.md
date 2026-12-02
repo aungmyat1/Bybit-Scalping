@@ -94,6 +94,9 @@ record, not a rule.
 |---|---|
 | [ROADMAP.md](./06-plans/ROADMAP.md) | Status and task cards |
 | [PROFIT_FIRST_PLAN.md](./06-plans/PROFIT_FIRST_PLAN.md) | Current plan |
+| [NEXT_STAGE_PLAN.md](./06-plans/NEXT_STAGE_PLAN.md) | Cards, forward data design and operating routine |
+| [OWNER_DECISION_SHEET.md](./06-plans/OWNER_DECISION_SHEET.md) | Concrete owner choices for the B1 study |
+| [MERGE_READINESS.md](./06-plans/MERGE_READINESS.md) | Whether `restructure` can merge |
 | [THREE_METHODS_PLAN.md](./06-plans/THREE_METHODS_PLAN.md) | Validation of the three MT5 methods and LSMC |
 | [PROFIT_PATH_PLAN.md](./06-plans/PROFIT_PATH_PLAN.md) | Earlier plan with audit amendments |
 | [DAILY_ENTRY_REQUIREMENTS.md](./06-plans/DAILY_ENTRY_REQUIREMENTS.md) | Daily-session requirements |
