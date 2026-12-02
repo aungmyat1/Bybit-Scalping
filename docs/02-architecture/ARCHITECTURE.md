@@ -135,4 +135,6 @@ code in the same interpreter (stated in `capability.py`).
 - `runner.py` also gates scans to the spec's named windows (`london_open`,
   `us_equity_open`), a scalping-era assumption that does not suit an H4 rule.
 
+MT5 Strategy Tester track (separate from Bybit claims, D25): [MT5_BACKTEST_PROCEDURE.md](../05-operations/MT5_BACKTEST_PROCEDURE.md), code in `src/bybit_ai_exec/mt5_backtest.py` and `mt5/backtest/`.
+
 Last verified against code: 2026-12-02

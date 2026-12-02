@@ -1,0 +1,20 @@
+{
+  "schema": "BYBIT_MT5_BACKTEST_REGISTRY_V1",
+  "decision": "D25 (T-X1): procedure and tooling only. No Strategy Tester run is started by an agent.",
+  "claim_scope": "MT5 results are claims about a broker contract in the MT5 Strategy Tester. They are never Bybit perpetual claims.",
+  "protected_periods": [],
+  "units": [
+    {
+      "unit_id": "B1",
+      "strategy": "B1 H4 trend (Python reference: scripts/backtest_trend.py)",
+      "symbol": null,
+      "timeframe": "H4",
+      "ea_path": null,
+      "ea_sha256": null,
+      "data_source_id": null,
+      "parameters": {},
+      "parity_reference": "scripts/backtest_trend.py",
+      "note": "No MT5 EA exists. Needs an EA and trade-for-trade parity with scripts/backtest_trend.py before any run."
+    }
+  ]
+}

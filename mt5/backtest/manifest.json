@@ -1,0 +1,12 @@
+{
+  "files": {
+    "config.json": "bdf223f4f29cd01825ca85308803831014bdb140e863b281f1d6bac1ecfe260f",
+    "edgelab_exposure.json": "9cb8d95780cada7d4df54493ef0f63aacf0a21c37d8815acfcb943d16fb19844",
+    "gate_status.json": "10a1c4068fa84926db5f1317f268da70144a74fce49c0a46e8a0ba71a628b54e",
+    "registry.json": "7a6960788ed26f88bffa3b19ee1105122a4b82d50b0a3b8d69b54f1db4a344d9",
+    "run_matrix.csv": "134ef441462d9f6222d0de0c52b8a9d35ef74a6daa62045f327d9b229b156b82",
+    "run_segments.csv": "c826265a194be3354d8bd50a1a3061c0857c35a8b46d57d9320bbfdb239006e5"
+  },
+  "manifest_sha256": "174d5134bcadaf9fad1f0b95624a3a034929bdcc36d7ea8123209376adc5a205",
+  "schema": "BYBIT_MT5_BACKTEST_MANIFEST_V1"
+}

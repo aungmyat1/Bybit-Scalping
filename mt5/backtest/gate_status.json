@@ -1,0 +1,13 @@
+{
+  "schema": "BYBIT_MT5_BACKTEST_GATE_V1",
+  "mt5_launch_allowed": false,
+  "edge_evidence_allowed": false,
+  "units": {
+    "B1": {
+      "status": "BLOCKED",
+      "reason": "No MT5 EA exists; needs an EA and trade-for-trade parity with scripts/backtest_trend.py before any run.",
+      "authorization_id": null,
+      "history": []
+    }
+  }
+}
