@@ -12,3 +12,5 @@ Status: assigned 2026-12-02 by the PM and Planner (D26). Checker: Codex or a Cla
 Order: T-E1 first (identity), then T-E2, T-E3, T-E4. Check-reordering (T-E6) is NOT in this batch.
 
 Rules: no change to frozen specs, gate thresholds or existing ledger rows; no `.env`; no orders; no network; no MT5. Report exact before/after timings and test counts. Do not mark your own work as checked.
+
+Ready-to-paste prompt: [DEEPSEEK_PROMPT_T-E1-E4.md](./DEEPSEEK_PROMPT_T-E1-E4.md).
