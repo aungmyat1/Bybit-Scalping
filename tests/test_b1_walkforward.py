@@ -154,3 +154,28 @@ def test_the_summary_counts_only_out_of_sample_trades():
     assert summary["folds"] == len(folds)
     assert summary["pooled_trades"] == len(pooled)
     assert summary["positive_folds"] <= summary["folds"]
+
+@pytest.mark.skipif(not DATA.is_file(), reason="BTCUSDT H4 data not present")
+def test_the_warmup_matches_the_rule_it_reproduces():
+    """The first scanned index must be the rule's, not a stricter one.
+
+    `scripts/backtest_trend.py` starts at `EMA_PERIOD + 10` = 210 and the spec
+    records 210 as governing. A stricter warmup silently drops the first trade,
+    which is how this module once scored 148 trades against a 149-trade
+    baseline.
+    """
+    from bybit_ai_exec.strategy.trend_following import EMA_PERIOD
+
+    assert WARMUP_BARS == EMA_PERIOD + 10
+
+
+@pytest.mark.skipif(not DATA.is_file(), reason="BTCUSDT H4 data not present")
+def test_the_base_cell_reproduces_the_baseline_trade_count():
+    """149 trades and +0.221R, the numbers every B1 document cites."""
+    bars = _bars(limit=None)
+    rt = round_trip_cost(entry_is_maker=True, exit_is_maker=True)
+    rs = _simulate(bars, entry_lookback=55, exit_lookback=20, ema_period=200,
+                   rt_cost=rt)
+    assert len(rs) == 149
+    mean = sum(rs, Decimal("0")) / len(rs)
+    assert f"{mean:+.3f}" == "+0.221"

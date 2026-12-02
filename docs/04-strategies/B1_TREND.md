@@ -48,8 +48,8 @@ Thresholds: `gates.py`; a sequence stops at the first non-pass. See
 | V1 sample | pass | pass | pass | 149 / 139 / 127 trades over 6.39 / 5.72 / 5.13 years |
 | V2 net expectancy | fail | fail | fail | Deflated Sharpe over 29 trials: BTC 94.6%, SOL 94.8% (both below 95%); ETH fails on its 90% bootstrap lower bound of -0.012R (DSR 82.2%) |
 | V3 plateau | pass | not reached | not reached | BTC: 26 of 26 neighbouring cells net-positive ([B1_GRID.md](../evidence/B1_GRID.md)) |
-| V4 walk-forward | **pass** | **pass** | **pass** | Anchored 180-day test windows, cell frozen on train: BTC +0.152R (6/10 folds), ETH +0.133R (7/9), SOL +0.184R (6/8). See [walk-forward evidence](../evidence/walk-forward/) |
-| PBO (CSCV) | **pass** | **pass** | **pass** | Report-only. Share of splits where the in-sample winner lands in the bottom half out of sample: BTC 1.6%, ETH 22.6%, SOL 13.9% |
+| V4 walk-forward | **pass** | **pass** | **pass** | Anchored 180-day test windows, cell frozen on train: BTC +0.152R (6/10 folds), ETH +0.132R (7/9), SOL +0.193R (6/8). See [walk-forward evidence](../evidence/walk-forward/) |
+| PBO (CSCV) | **pass** | **pass** | **pass** | Report-only. Share of splits where the in-sample winner lands in the bottom half out of sample: BTC 1.6%, ETH 23.8%, SOL 13.9% |
 | V5 concentration | not reached | not reached | not reached | Sequence stops earlier |
 | V6 drawdown | not run | not run | not run | Needs Monte Carlo and an owner tolerance |
 | V7 forward demo | not run | not run | not run | |

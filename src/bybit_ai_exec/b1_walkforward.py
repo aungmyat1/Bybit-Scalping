@@ -55,10 +55,15 @@ ENTRY_GRID = (40, 55, 70)
 EXIT_GRID = (10, 20, 30)
 EMA_GRID = (150, 200, 250)
 
-# Bars of history an indicator needs before its first value is meaningful. The
-# warmup comes from *before* the window, so a fold's first bar sees the same
+# The first bar index this module will scan. It must match the rule it claims to
+# reproduce: `scripts/backtest_trend.py` starts at `EMA_PERIOD + 10` = 210, and
+# `specs/b1-btcusdt-h4-v1.json` records 210 as the governing first scanned index
+# (202 is only `scan()`'s hard minimum). An earlier value of
+# `max(entry, ema) + 2` = 252 was stricter than the rule and silently dropped the
+# first trade, so the walk-forward scored 148 trades where the baseline has 149.
+# The warmup still comes from *before* the window, so a fold's first bar sees the
 # history it would have had live.
-WARMUP_BARS = max(max(ENTRY_GRID), max(EMA_GRID)) + 2
+WARMUP_BARS = EMA_PERIOD + 10
 
 
 @dataclass(frozen=True)

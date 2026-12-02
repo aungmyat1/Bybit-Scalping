@@ -9,6 +9,8 @@ and its date line are the authority.
 | [BACKTEST.md](./BACKTEST.md) | early scalping backtest | Retired scalping backtest |
 | [BACKTEST_TREND.md](./BACKTEST_TREND.md), [BTC](./BACKTEST_TREND_BTC_FULL.md), [ETH](./BACKTEST_TREND_ETH_FULL.md), [SOL](./BACKTEST_TREND_SOL_FULL.md) | `scripts/backtest_trend.py` | B1 backtest per symbol with gate verdicts |
 | [B1_GRID.md](./B1_GRID.md) | `scripts/b1_grid.py` | 27-cell B1 parameter grid (V3 plateau) |
+| [walk-forward/](./walk-forward/) | `scripts/b1_walkforward.py` | B1 walk-forward (V4) and PBO per symbol |
+| [CHECK_TA_CODEX.md](./CHECK_TA_CODEX.md) | Checker | Review of the B1 forward machinery |
 | [CALIBRATION_RESULT.md](./CALIBRATION_RESULT.md) | `scripts/calibrate_*.py` | Scalping calibration (retired family) |
 | [COSTS.md](./COSTS.md) | `scripts/measure_costs.py` | Measured fees from Demo fills |
 | [COST_REALITY.md](./COST_REALITY.md) | analysis memo | Why cost binds at short timeframes |

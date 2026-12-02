@@ -14,7 +14,7 @@ Selection: on each train window the best cell by mean net R is chosen from the f
 | train0 | 2021-10-15..2022-10-15 | 2022-10-15..2023-04-13 | 70/30/250 | 16 | +0.175R | 11 | -0.008R | -0.09R |
 | train1 | 2021-10-15..2023-04-13 | 2023-04-13..2023-10-10 | 70/30/150 | 30 | +0.112R | 9 | +0.195R | +1.75R |
 | train2 | 2021-10-15..2023-10-10 | 2023-10-10..2024-04-07 | 70/30/250 | 35 | +0.141R | 5 | +1.988R | +9.94R |
-| train3 | 2021-10-15..2024-04-07 | 2024-04-07..2024-10-04 | 40/30/250 | 50 | +0.523R | 16 | -0.264R | -4.23R |
+| train3 | 2021-10-15..2024-04-07 | 2024-04-07..2024-10-04 | 40/30/250 | 50 | +0.523R | 16 | -0.214R | -3.42R |
 | train4 | 2021-10-15..2024-10-04 | 2024-10-04..2025-04-02 | 40/30/150 | 70 | +0.343R | 12 | +0.149R | +1.79R |
 | train5 | 2021-10-15..2025-04-02 | 2025-04-02..2025-09-29 | 40/30/250 | 75 | +0.343R | 12 | +0.016R | +0.19R |
 | train6 | 2021-10-15..2025-09-29 | 2025-09-29..2026-03-28 | 40/30/250 | 87 | +0.294R | 12 | +0.031R | +0.37R |
@@ -28,15 +28,15 @@ Selection: on each train window the best cell by mean net R is chosen from the f
 | Folds with trades | 8 |
 | Positive folds | 6 |
 | Pooled out-of-sample trades | 88 |
-| Pooled mean net R | +0.1841R |
-| Pooled total R | +16.20R |
+| Pooled mean net R | +0.1933R |
+| Pooled total R | +17.01R |
 | Distinct cells chosen | 4 |
 
 ## The gates
 
 | Gate | Verdict | Detail |
 |---|---|---|
-| V4 walk-forward | pass | pooled out-of-sample +0.184R with 6 of 8 folds positive |
+| V4 walk-forward | pass | pooled out-of-sample +0.193R with 6 of 8 folds positive |
 | PBO (CSCV) | pass | the in-sample winner lands in the bottom half out of sample in 35 of 252 splits (13.9%) |
 
 ## What this does and does not establish

@@ -11,15 +11,15 @@ Selection: on each train window the best cell by mean net R is chosen from the f
 
 | Fold | Train | Test | Cell | Train n | Train R | Test n | Test R | Test total |
 |---|---|---|---|---:|---:|---:|---:|---:|
-| train0 | 2021-03-15..2022-03-15 | 2022-03-15..2022-09-11 | 70/30/150 | 14 | +0.296R | 12 | +0.266R | +3.19R |
-| train1 | 2021-03-15..2022-09-11 | 2022-09-11..2023-03-10 | 70/30/150 | 26 | +0.282R | 10 | +0.318R | +3.18R |
-| train2 | 2021-03-15..2023-03-10 | 2023-03-10..2023-09-06 | 70/30/150 | 36 | +0.274R | 11 | -0.290R | -3.19R |
-| train3 | 2021-03-15..2023-09-06 | 2023-09-06..2024-03-04 | 55/30/150 | 53 | +0.155R | 10 | +0.479R | +4.79R |
+| train0 | 2021-03-15..2022-03-15 | 2022-03-15..2022-09-11 | 70/30/150 | 14 | +0.308R | 12 | +0.266R | +3.19R |
+| train1 | 2021-03-15..2022-09-11 | 2022-09-11..2023-03-10 | 70/30/150 | 26 | +0.289R | 10 | +0.318R | +3.18R |
+| train2 | 2021-03-15..2023-03-10 | 2023-03-10..2023-09-06 | 70/30/150 | 36 | +0.279R | 11 | -0.290R | -3.19R |
+| train3 | 2021-03-15..2023-09-06 | 2023-09-06..2024-03-04 | 55/30/150 | 53 | +0.154R | 10 | +0.479R | +4.79R |
 | train4 | 2021-03-15..2024-03-04 | 2024-03-04..2024-08-31 | 55/30/150 | 62 | +0.220R | 13 | +0.066R | +0.86R |
 | train5 | 2021-03-15..2024-08-31 | 2024-08-31..2025-02-27 | 55/30/150 | 74 | +0.199R | 13 | -0.044R | -0.57R |
-| train6 | 2021-03-15..2025-02-27 | 2025-02-27..2025-08-26 | 55/30/150 | 86 | +0.170R | 11 | +0.365R | +4.02R |
-| train7 | 2021-03-15..2025-08-26 | 2025-08-26..2026-02-22 | 40/30/200 | 102 | +0.213R | 13 | +0.039R | +0.51R |
-| train8 | 2021-03-15..2026-02-22 | 2026-02-22..2026-08-21 | 40/30/200 | 114 | +0.201R | 11 | +0.096R | +1.06R |
+| train6 | 2021-03-15..2025-02-27 | 2025-02-27..2025-08-26 | 55/30/150 | 86 | +0.169R | 11 | +0.365R | +4.02R |
+| train7 | 2021-03-15..2025-08-26 | 2025-08-26..2026-02-22 | 40/30/200 | 102 | +0.212R | 13 | +0.039R | +0.51R |
+| train8 | 2021-03-15..2026-02-22 | 2026-02-22..2026-08-21 | 40/30/200 | 114 | +0.199R | 11 | +0.090R | +0.99R |
 
 ## Summary
 
@@ -29,16 +29,16 @@ Selection: on each train window the best cell by mean net R is chosen from the f
 | Folds with trades | 9 |
 | Positive folds | 7 |
 | Pooled out-of-sample trades | 104 |
-| Pooled mean net R | +0.1330R |
-| Pooled total R | +13.83R |
+| Pooled mean net R | +0.1324R |
+| Pooled total R | +13.77R |
 | Distinct cells chosen | 3 |
 
 ## The gates
 
 | Gate | Verdict | Detail |
 |---|---|---|
-| V4 walk-forward | pass | pooled out-of-sample +0.133R with 7 of 9 folds positive |
-| PBO (CSCV) | pass | the in-sample winner lands in the bottom half out of sample in 57 of 252 splits (22.6%) |
+| V4 walk-forward | pass | pooled out-of-sample +0.132R with 7 of 9 folds positive |
+| PBO (CSCV) | pass | the in-sample winner lands in the bottom half out of sample in 60 of 252 splits (23.8%) |
 
 ## What this does and does not establish
 
