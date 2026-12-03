@@ -233,3 +233,5 @@ text. That is five answers and one file, and it makes the first real MT5 run
 possible.
 
 Everything else can wait.
+
+B1-specific requirements: [B1_MT5_REQUIREMENTS.md](./B1_MT5_REQUIREMENTS.md).

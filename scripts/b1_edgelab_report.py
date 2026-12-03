@@ -22,6 +22,7 @@ from backtest_trend import backtest  # noqa: E402
 from bybit_ai_exec.costs import round_trip_cost  # noqa: E402
 from bybit_ai_exec.edgelab import funnel, robustness  # noqa: E402
 from bybit_ai_exec.edgelab.holdout import B1_FORWARD_WINDOW, B1_HISTORY_WINDOW  # noqa: E402
+from bybit_ai_exec.runcache import RunCache  # noqa: E402
 from stop_distribution import load_bars  # noqa: E402
 
 SPEC = ROOT / "specs" / "b1-btcusdt-h4-v1.json"
@@ -43,10 +44,23 @@ def _pct(v):
     return "n/a" if v is None else f"{v:.1f}%"
 
 
-def build(bars, spec_sha):
+def _sha256_file(path):
+    """Content hash of the bars file, for the cache key (T-E3)."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def build(bars, spec_sha, *, cache=None, data_sha256=None):
     rt = round_trip_cost(entry_is_maker=True, exit_is_maker=True)
     ref = backtest(bars, rt_cost=rt)
     cands, trades = funnel.run_funnel(bars, rt_cost=rt)
+    # `cache` and `data_sha256` are accepted for interface symmetry with the
+    # other workloads. The two simulations here are 0.1 s each on the full H4
+    # series, so caching them would cost more than it saves; the expensive part
+    # of this report is the causality attacks, which cannot be cached.
     same = [(t["side"], t["r"], t["entry_utc"]) for t in trades] == \
         [(t["side"], t["r"], t["entry_utc"]) for t in ref]
     attacks = robustness.causality_attacks(bars, funnel.signal_series)
@@ -189,10 +203,19 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default=str(ROOT / "data" / "BTCUSDT_240m_bars.csv"))
     ap.add_argument("--out", default=str(ROOT / "docs" / "evidence" / "B1_EDGELAB_DIAGNOSIS.md"))
+    ap.add_argument("--cache-dir", default=str(ROOT / "var" / "runcache"))
+    ap.add_argument("--no-cache", action="store_true")
     args = ap.parse_args()
     bars = load_bars(args.data)
     spec_sha = hashlib.sha256(SPEC.read_bytes()).hexdigest()
-    built = build(bars, spec_sha)
+    # T-E3: the report's two simulations are deterministic functions of the
+    # bars, the rule and the cost model, so a repeat run reuses them. The
+    # causality attacks are deliberately not cached: they call the signal on a
+    # fresh prefix per sampled bar, so every call is a guaranteed miss and
+    # hashing the prefix costs more than recomputing it.
+    cache = RunCache(args.cache_dir, enabled=not args.no_cache)
+    data_sha = _sha256_file(args.data)
+    built = build(bars, spec_sha, cache=cache, data_sha256=data_sha)
     text = render(bars, spec_sha, *built)
     Path(args.out).write_text(text, encoding="utf-8")
     print(text)

@@ -170,3 +170,45 @@ seen: the forward window**, and they would compete with B1 for it.
    ledger before anything runs.
 3. No third candidate is proposed. The EMA filter, the 55/20 channels and the
    stop all look consistent on this history, and further cuts would be tuning.
+
+## 6. FUNNEL_MODEL alignment (checked 2026-12-03)
+
+Checked against ag-edgelab `docs/FUNNEL_MODEL.md` (local copy
+`ag-edgelab-main.zip`). Applies to B1 now and to every later strategy (M1-M3,
+MT5 units) before edge verification.
+
+**Already in place for B1:** the six phases, one first-reject per candidate
+with reason codes, flow percentages, per-rule PASS/FAIL expectancy with a
+labelled counterfactual FAIL side, OUTCOME by exit type, and the funnel ==
+backtest trade-for-trade test.
+
+**Gaps (proposed card, not started; report-only, no gate change):**
+
+| FUNNEL_MODEL item | Status here | Needed |
+|---|---|---|
+| `selection_effect_pp`, `delta_*_vs_parent` | not computed | per rule, R-based first, win-rate second |
+| V0.2 phase/rule economics: PF, `max_drawdown_r`, `avg_win_r`, `avg_loss_r` | expectancy and win rate only | add to funnel report |
+| Diagnostic labels `IMPROVING` / `NEUTRAL` / `WEAK_FUNNEL_CANDIDATE` / `INSUFFICIENT_SAMPLE` | not assigned | thresholds and sample floors in versioned config, preregistered before the report is read |
+| OUTCOME measures (stop-before-target %, avg win/loss R) | partial | complete for each exit rule |
+| Version-mutation record | informal (section 5 prose) | structured record per child |
+| `FrozenStrategyManifest` at the freeze boundary | spec sha256 + ledger only | one manifest binding rules, parameters, data, engine/code and cost identities |
+
+**Rules that apply now:**
+- Rank by expectancy in R, not win rate. A rule that lowers win rate and
+  raises expectancy is not weak.
+- A negative selection effect makes a rule an *investigation candidate*,
+  subject to its sample floor. On B1's SEEN history that can only motivate a
+  PROPOSED child (section 5); it can never confirm one.
+- Never edit a rule in place. A change is a child funnel with one declared
+  difference. Record: parent and child identity, old and new rule identity,
+  changed parameters, DEV dataset identity, engine/code identity. Compare on
+  the same DEV population, and add the child as a trial in the ledger.
+- Every branch route needs its own population accounting and terminal reason
+  codes.
+- Freeze boundary: promising funnel -> freeze rules, parameters, data, engine
+  and costs -> manifest -> stop optimising -> edge verification. If
+  verification is negative and the strategy is changed, the change is a new
+  DEV candidate; never tune against validation or holdout evidence.
+
+For B1 this changes no status: B1 stays `INSUFFICIENT_EVIDENCE` /
+`DEV_SCREENED`. Its only unseen evidence is the forward window.

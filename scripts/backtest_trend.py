@@ -284,6 +284,16 @@ def bootstrap_lower(values, *, draws=2000, seed=7):
     return means[int(Decimal("0.05") * Decimal(len(means) - 1))]
 
 
+def _sha256_file(path):
+    """Content hash of the bars file, for the trial key (T-E1)."""
+    import hashlib
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", default=str(DEFAULT_DATA))
@@ -315,6 +325,7 @@ def main():
             setups=stats["count"],
             expectancy_r=stats["mean_r"],
             sharpe_r=stats["sharpe_r"],
+            data_sha256=_sha256_file(args.data),
             note=f"{Path(args.data).name}"))
 
     trials = ledger.trial_count(rule="trend_following")

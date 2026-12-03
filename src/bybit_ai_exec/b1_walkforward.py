@@ -32,6 +32,7 @@ Pure functions over bars. No network, no clock, no file I/O.
 """
 from __future__ import annotations
 
+import hashlib
 import itertools
 from dataclasses import dataclass
 from decimal import Decimal
@@ -104,7 +105,85 @@ class Fold:
                 f"{self.chosen.exit_lookback}/{self.chosen.ema_period}")
 
 
-def _ema_series(closes, period):
+# --------------------------------------------------------------------------
+# T-E2: indicator cache
+#
+# The 27 grid cells share three EMA periods and six Donchian lookbacks, and the
+# walk-forward re-simulates all 27 cells on every anchored train window. Without
+# a cache each cell recomputes its series from scratch, so the same EMA(200) is
+# built 9 times per window and 9 times per fold.
+#
+# The cache is keyed by the *content* of the input series, not by object
+# identity, because a walk-forward window is a fresh list every fold. Two
+# windows with the same closes must produce the same EMA, and two windows with
+# different closes must not share one. Hashing the closes is the only key that
+# guarantees both.
+#
+# The card's warning is the reason the key includes the whole input: an EMA on a
+# window that starts at the window's warm-up is NOT the full-history EMA, so a
+# full-series cache cannot be sliced. Keying on the exact input makes that
+# mistake impossible rather than merely discouraged.
+# --------------------------------------------------------------------------
+
+_INDICATOR_CACHE: dict = {}
+_INDICATOR_CACHE_HITS = [0]
+_INDICATOR_CACHE_MISSES = [0]
+
+
+# A series longer than this is not cached *by default*. The causality attacks
+# call the signal on a fresh prefix for every sampled bar, so each call is a
+# guaranteed miss; hashing a 14,000-element prefix to discover that made the
+# EdgeLab report 7x slower (42 s -> 324 s, measured).
+#
+# The Checker's finding was that this guard also disabled caching for the full
+# H4 history (13,999 bars), which is exactly the series the grid and the
+# walk-forward reuse. The guard is therefore a *caller* choice, not a global
+# ceiling: `_cacheable()` takes the limit as an argument, and the workloads that
+# reuse long series pass `cache_long_series=True`. The causality attacks keep
+# the default and stay fast.
+CACHE_MAX_SERIES = 4000
+
+# The limit used when a caller opts into caching long series. Above the largest
+# dataset in the repo (BTC H4, 13,999 bars) with room for a refreshed file.
+CACHE_MAX_SERIES_LONG = 100_000
+
+
+def _series_key(values, *extra):
+    """A content key for a numeric series plus the parameters that shape it."""
+    digest = hashlib.sha256()
+    for value in values:
+        digest.update(str(value).encode("ascii"))
+        digest.update(b",")
+    digest.update(repr(extra).encode("ascii"))
+    return digest.hexdigest()
+
+
+def _cacheable(values, *, long_series=False):
+    """Whether a series is worth caching.
+
+    Short series are the ones that repeat (a walk-forward window, a grid cell's
+    slice). Long series are usually one-shot prefixes from the causality
+    attacks, where the hash costs more than the recompute — unless the caller
+    says it is reusing a full history, which is what the grid and the
+    walk-forward do.
+    """
+    limit = CACHE_MAX_SERIES_LONG if long_series else CACHE_MAX_SERIES
+    return len(values) <= limit
+
+
+def cache_stats():
+    """(hits, misses) since import. For tests and the timing report."""
+    return _INDICATOR_CACHE_HITS[0], _INDICATOR_CACHE_MISSES[0]
+
+
+def clear_cache():
+    """Empty the indicator cache. Tests use this to measure a cold run."""
+    _INDICATOR_CACHE.clear()
+    _INDICATOR_CACHE_HITS[0] = 0
+    _INDICATOR_CACHE_MISSES[0] = 0
+
+
+def _ema_series(closes, period, *, long_series=False):
     """The EMA at every index, seeded with the first close.
 
     Precomputed once per cell instead of recomputed per bar. `scan` calls
@@ -113,6 +192,22 @@ def _ema_series(closes, period):
     same one `trend_following.ema` uses, so the values are identical; only the
     cost changes.
     """
+    if not _cacheable(closes, long_series=long_series):
+        _INDICATOR_CACHE_MISSES[0] += 1
+        return _ema_series_uncached(closes, period)
+    key = ("ema", _series_key(closes, period))
+    cached = _INDICATOR_CACHE.get(key)
+    if cached is not None:
+        _INDICATOR_CACHE_HITS[0] += 1
+        return cached
+    _INDICATOR_CACHE_MISSES[0] += 1
+    out = _ema_series_uncached(closes, period)
+    _INDICATOR_CACHE[key] = out
+    return out
+
+
+def _ema_series_uncached(closes, period):
+    """The EMA recurrence, with no cache. The single definition of the value."""
     alpha = Decimal(2) / (Decimal(period) + Decimal(1))
     out = []
     current = None
@@ -122,7 +217,7 @@ def _ema_series(closes, period):
     return out
 
 
-def _donchian_series(highs, lows, lookback):
+def _donchian_series(highs, lows, lookback, *, long_series=False):
     """The (upper, lower) channel at every index, excluding that index's bar.
 
     Same definition as `trend_following.donchian`: the range *before* the bar
@@ -133,6 +228,25 @@ def _donchian_series(highs, lows, lookback):
     minutes; the values are identical, which
     `tests/test_b1_walkforward.py` asserts against `trend_following.donchian`.
     """
+    from collections import deque
+
+    if not _cacheable(highs, long_series=long_series):
+        _INDICATOR_CACHE_MISSES[0] += 1
+        return _donchian_series_uncached(highs, lows, lookback)
+    key = ("donchian", _series_key(highs, lookback),
+           _series_key(lows, lookback))
+    cached = _INDICATOR_CACHE.get(key)
+    if cached is not None:
+        _INDICATOR_CACHE_HITS[0] += 1
+        return cached
+    _INDICATOR_CACHE_MISSES[0] += 1
+    out = _donchian_series_uncached(highs, lows, lookback)
+    _INDICATOR_CACHE[key] = out
+    return out
+
+
+def _donchian_series_uncached(highs, lows, lookback):
+    """The Donchian deque sweep, with no cache. The single definition."""
     from collections import deque
 
     out = [None] * len(highs)
@@ -161,7 +275,7 @@ def _donchian_series(highs, lows, lookback):
 
 
 def _simulate(bars, *, entry_lookback, exit_lookback, ema_period, rt_cost,
-              with_index=False):
+              with_index=False, cache=None, data_sha256=None):
     """Trade one cell over `bars`, returning the per-trade R list.
 
     This mirrors `scripts/backtest_trend.py::backtest` exactly, including the
@@ -175,12 +289,37 @@ def _simulate(bars, *, entry_lookback, exit_lookback, ema_period, rt_cost,
     reproduce `trend_following.ema` and `trend_following.donchian` value for
     value, and `tests/test_b1_walkforward.py` asserts that against the originals.
     """
+    # T-E3: a cell already simulated for this data, code and cost model is
+    # reused. The cache is a memo, not a record: a hit returns the same trade
+    # list and appends nothing anywhere.
+    key = None
+    if cache is not None and data_sha256:
+        from bybit_ai_exec.runcache import cache_key, code_version
+        from pathlib import Path as _Path
+
+        key = cache_key(
+            data_sha256=data_sha256,
+            code_sha256=code_version(_Path(__file__).resolve().parents[2]),
+            params={"entry_lookback": entry_lookback,
+                    "exit_lookback": exit_lookback,
+                    "ema_period": ema_period,
+                    "rt_cost": str(rt_cost),
+                    "with_index": with_index},
+            cost_model_version="costs-v1")
+        payload = cache.get(key)
+        if payload is not None:
+            return _trades_from_json(payload["trades"])
+
     closes = [b.close for b in bars]
     highs = [b.high for b in bars]
     lows = [b.low for b in bars]
-    ema_values = _ema_series(closes, ema_period)
-    entry_channel = _donchian_series(highs, lows, entry_lookback)
-    exit_channel = _donchian_series(highs, lows, exit_lookback)
+    # `long_series=True`: this is the workload that reuses a full history
+    # across 27 cells and every fold, which is what the cache is for.
+    ema_values = _ema_series(closes, ema_period, long_series=True)
+    entry_channel = _donchian_series(highs, lows, entry_lookback,
+                                     long_series=True)
+    exit_channel = _donchian_series(highs, lows, exit_lookback,
+                                    long_series=True)
 
     trades = []
     index = WARMUP_BARS
@@ -238,10 +377,37 @@ def _simulate(bars, *, entry_lookback, exit_lookback, ema_period, rt_cost,
         r = move / risk - cost_r
         trades.append((index, r) if with_index else r)
         index = exit_index + 1
+    if key is not None:
+        cache.put(key, {"trades": _trades_to_json(trades)})
     return trades
 
 
-def aligned_block_returns(bars, *, rt_cost, blocks=10):
+def _trades_to_json(trades):
+    """Serialise a trade list for the cache without losing Decimal precision."""
+    out = []
+    for trade in trades:
+        if isinstance(trade, tuple):
+            out.append([int(trade[0]), str(trade[1])])
+        else:
+            out.append(str(trade))
+    return out
+
+
+def _trades_from_json(payload):
+    """Rebuild a trade list from the cache, restoring Decimal values."""
+    from decimal import Decimal
+
+    out = []
+    for item in payload:
+        if isinstance(item, list):
+            out.append((int(item[0]), Decimal(item[1])))
+        else:
+            out.append(Decimal(item))
+    return out
+
+
+def aligned_block_returns(bars, *, rt_cost, blocks=10, cache=None,
+                          data_sha256=None):
     """Per-block mean R for every grid cell, aligned to the same time blocks.
 
     This is the input `gates.pbo_cscv` requires. The alignment is by *bar index*
@@ -270,6 +436,7 @@ def aligned_block_returns(bars, *, rt_cost, blocks=10):
     cells = []
     for entry, exit_, ema in itertools.product(ENTRY_GRID, EXIT_GRID, EMA_GRID):
         pairs = _simulate(bars, entry_lookback=entry, exit_lookback=exit_,
+                      cache=cache, data_sha256=data_sha256,
                           ema_period=ema, rt_cost=rt_cost, with_index=True)
         buckets = [[] for _ in range(blocks)]
         for index, r in pairs:
@@ -287,7 +454,7 @@ def _mean(values):
     return sum(values, Decimal("0")) / Decimal(len(values))
 
 
-def _choose_cell(train_bars, rt_cost):
+def _choose_cell(train_bars, rt_cost, *, cache=None, data_sha256=None):
     """Pick the train window's best cell by a rule fixed before the run.
 
     Highest mean net R wins. Ties break on the smallest entry lookback, then the
@@ -298,7 +465,8 @@ def _choose_cell(train_bars, rt_cost):
     best = None
     for entry, exit_, ema in itertools.product(ENTRY_GRID, EXIT_GRID, EMA_GRID):
         rs = _simulate(train_bars, entry_lookback=entry,
-                       exit_lookback=exit_, ema_period=ema, rt_cost=rt_cost)
+                       exit_lookback=exit_, ema_period=ema, rt_cost=rt_cost,
+                       cache=cache, data_sha256=data_sha256)
         if not rs:
             continue
         mean_r = _mean(rs)
@@ -311,7 +479,8 @@ def _choose_cell(train_bars, rt_cost):
     return entry, exit_, ema, count, mean_r
 
 
-def run(bars, *, rt_cost, test_days=180, min_train_days=365, step_days=None):
+def run(bars, *, rt_cost, test_days=180, min_train_days=365, step_days=None,
+        cache=None, data_sha256=None):
     """Run the walk-forward and return `(folds, pooled_out_of_sample_rs)`.
 
     `test_days` defaults to 180 because the plan's floor is six months: a
@@ -333,7 +502,8 @@ def run(bars, *, rt_cost, test_days=180, min_train_days=365, step_days=None):
     for split in splits:
         train_bars = split.train.with_warmup(bars, WARMUP_BARS)
         test_bars = split.test.with_warmup(bars, WARMUP_BARS)
-        chosen = _choose_cell(train_bars, rt_cost)
+        chosen = _choose_cell(train_bars, rt_cost, cache=cache,
+                              data_sha256=data_sha256)
         if chosen is None:
             # No cell traded in the train window. That is a real outcome and it
             # is recorded as a fold with zero trades rather than skipped, so the
@@ -346,6 +516,7 @@ def run(bars, *, rt_cost, test_days=180, min_train_days=365, step_days=None):
             continue
         entry, exit_, ema, train_count, train_mean = chosen
         test_rs = _simulate(test_bars, entry_lookback=entry,
+                        cache=cache, data_sha256=data_sha256,
                             exit_lookback=exit_, ema_period=ema,
                             rt_cost=rt_cost)
         pooled.extend(test_rs)

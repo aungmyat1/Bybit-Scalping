@@ -31,15 +31,32 @@ Run it shortly after each H4 boundary (00, 04, 08, 12, 16, 20 UTC) once the bars
 
 ### Windows Task Scheduler
 
+**The schedule is defined in UTC, not local time.** `New-ScheduledTaskTrigger -Daily -At` interprets its argument as local time, so the earlier example in this document (`-At "04:05"`) fired at 21:35 UTC the previous day on a machine set to Asia/Rangoon — not five minutes after an H4 close, and not even the same bar. Do not use a bare local `-At`.
+
+Use the registration script, which converts the UTC schedule explicitly and prints what it registered:
+
 ```powershell
-$act = New-ScheduledTaskAction -Execute "d:\Bybit Scalping\.venv\Scripts\python.exe" `
-  -Argument "scripts\b1_signal_scan.py --spec specs\b1-btcusdt-h4-v1.json" `
-  -WorkingDirectory "d:\Bybit Scalping"
-$trg = 0,4,8,12,16,20 | ForEach-Object { New-ScheduledTaskTrigger -Daily -At ("{0:D2}:05" -f $_) }
-Register-ScheduledTask -TaskName "B1 signal scan" -Action $act -Trigger $trg
+# Preview the triggers and the action without registering anything.
+powershell -ExecutionPolicy Bypass -File scripts\register_b1_schedule.ps1 -WhatIf
+
+# Register.
+powershell -ExecutionPolicy Bypass -File scripts\register_b1_schedule.ps1
 ```
 
-Task times are local time; set the machine to UTC or convert the trigger hours. Put the bars refresh step before the scan in the same task. A non-zero exit code is visible in Task Scheduler's last run result.
+The schedule, in UTC and in Rangoon time (UTC+6:30):
+
+| H4 close (UTC) | Scan (UTC) | Scan (Asia/Rangoon) |
+|---|---|---|
+| 00:00 | 00:05 | 06:35 |
+| 04:00 | 04:05 | 10:35 |
+| 08:00 | 08:05 | 14:35 |
+| 12:00 | 12:05 | 18:35 |
+| 16:00 | 16:05 | 22:35 |
+| 20:00 | 20:05 | 02:35 (next day) |
+
+The conversion is in `src/bybit_ai_exec/schedule.py` and is tested against a DST zone, because a fixed offset would be an hour wrong for half the year. A UTC instant with no unambiguous local time (the spring-forward gap, the autumn-back overlap) is reported rather than guessed.
+
+One task runs both steps: `refresh_bars.py` then `b1_signal_scan.py`. The refresh is allowed to fail — a failed refresh must still produce a visible `BLOCKED` result through the scanner's stale-feed path, so the scan runs regardless and the task's exit code is the scan's. A non-zero exit code is visible in Task Scheduler's last run result.
 
 ## Read the report
 

@@ -46,7 +46,7 @@ from bybit_ai_exec.gates import v0_feasibility  # noqa: E402
 from bybit_ai_exec.ledger import Ledger, Trial  # noqa: E402
 from bybit_ai_exec.preregistration import PreRegistration, load  # noqa: E402
 from sweep_events import detect_m1, detect_m3  # noqa: E402
-from stop_distribution import load_bars  # noqa: E402
+from stop_distribution import load_bars_cached  # noqa: E402
 
 SYMBOLS = ("BTCUSDT", "ETHUSDT")
 SPEC_DIR = ROOT / "specs"
@@ -255,12 +255,37 @@ BINANCE_DATASET_ID = "binance-spot-btcusdt-m5-proxy"
 BINANCE_LABEL = "BINANCE SPOT PROXY FOR BYBIT PERPETUAL"
 
 
+_VERIFY_CACHE: dict = {}
+
+
+def _verify_once(path, bars, name):
+    """`verify_bars` memoised per file content.
+
+    The report depends only on the bars, so running it once per method was
+    repeated work on identical input. Keyed by the same content hash the loader
+    uses, so a replaced file is re-verified.
+    """
+    from stop_distribution import _file_sha256
+
+    key = (str(Path(path).resolve()), _file_sha256(Path(path).resolve()))
+    cached = _VERIFY_CACHE.get(key)
+    if cached is not None:
+        return cached
+    report = verify_bars(bars, name=name, interval_minutes=5)
+    _VERIFY_CACHE[key] = report
+    return report
+
+
 def evaluate_cell(method, symbol, rt_maker, rt_taker, csv_name=None):
     path = ROOT / "data" / (csv_name or f"{symbol}_5m_bars.csv")
     if not path.is_file():
         return {"status": "DATA_UNAVAILABLE", "path": path.name}
-    bars = load_bars(path)
-    report = verify_bars(bars, name=f"{symbol} M5", interval_minutes=5)
+    # T-E4: one parse per process. M1 and M3 read the same 22 MB file; the
+    # cached loader returns the same list, so the second method pays nothing.
+    bars = load_bars_cached(path)
+    # The integrity check is a property of the file, not of the method, so it is
+    # run once per file rather than once per method (Checker finding 6).
+    report = _verify_once(path, bars, f"{symbol} M5")
     detect = detect_m1 if method == "M1" else detect_m3
     events, counts = detect(bars, symbol)
     cell = {"status": "EVALUATED", "bars": len(bars), "first": bars[0].open_utc,

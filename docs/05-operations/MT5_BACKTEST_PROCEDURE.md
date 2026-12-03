@@ -131,6 +131,152 @@ same with `HOLD_AUTHORIZED`. `validate` refuses any other order.
 | `spread_cost_r`, `slippage_cost_r` | no | none: in the deal price / modelled |
 | `commission_cost_r`, `funding_cost_r` | no | none: commission and swap stay signed cash flows inside `r` (credits allowed); EdgeLab requires these fields >= 0 |
 
+## Development search, transfer checks and multi-symbol EAs (added 2026-12-03, external guidance)
+
+Taken from two external reviews and the "Strategy Edge Validation" notes
+(pages 11–14: transfer checks and multi-symbol sync), adjusted to this
+repo's rules. They add working practice around steps 4–10. They do not change
+the gates, thresholds or criteria.
+
+Overall order: exact rules -> admitted data -> development screening ->
+execution verification -> freeze -> unused validation -> reconciliation and
+independent review -> authorized Demo observation. The outcome is a verdict
+for one strategy on one market (`EDGE_VERIFIED`, `NO_EDGE` or
+`INSUFFICIENT_EVIDENCE`). Execution qualification is reported separately.
+
+**Pilot unit.** Run the first MT5 pass on one unit only: one strategy, one EA
+build, one broker symbol, one timeframe. Before DEV, complete its rules,
+admitted data, commission assumptions and its DEV/VAL/HOLD windows. B1 is not
+eligible until it has an EA and trade-for-trade parity (see Current units).
+
+**Development search.**
+- Declare the search before running it, and record every cell as a trial
+  row. Coarse steps reduce search size; they do not prevent overfitting.
+- Prefer a complete declared grid to the genetic optimiser: it is easier to
+  audit. For B1 that is the existing 27-cell grid.
+- An optimiser run, if ever used, is owner-run. `generate` refuses
+  optimisation flags by design; supporting them would need a new card.
+- Exits stay as the strategy defines them. A new stop, target or time limit is
+  a new strategy variant.
+- Owner-managed sizing and loss limits are never optimisation inputs.
+- Rules of thumb such as PF > 1.3, 150–300 trades or walk-forward efficiency
+  > 0.5 are not gates here. Acceptance stays with `gate_verdict()` and the
+  frozen gate, which also account for uncertainty and trade dependence.
+
+**Porting an ag-edgelab candidate to an EA** (checked against
+`ag-edgelab-main.zip`, 2026-12-03; read-only, nothing copied or run).
+- Take rules from the candidate's `strategy_contract.json` /
+  `canonical_contract.json` and `preregistration.json`: entry trigger, stop,
+  target, session window. Write them down before editing any `.mq5` file, and
+  hard-code them. Fields marked `frozen: true` / `optimized_in_this_mission:
+  false` are never EA inputs.
+- Session hours follow `data_authority_r1/timezone_authority.json` (corpus
+  resolved to UTC+0, per-symbol session contracts). The EA converts using the
+  owner-supplied server UTC offset (step 10).
+- Friction: `friction_authority_r1` is **blocked** (venue identity and symbol
+  contract fields missing). Until it clears, Tester costs carry the `MODEL`
+  label and cannot give friction authority, so `EDGE_VERIFIED` is unavailable.
+- Neighbourhood: EdgeLab's `parameter_neighborhood.json` states "no neighbour
+  may be promoted; the frozen value is never replaced by a better-scoring
+  one". Neighbourhood checks test the stability of a frozen value. They are not
+  a way to select a better plateau after the freeze.
+- Status: the referenced candidate (`TARGET_POLICY_C3_V1`) is
+  `INSUFFICIENT_EVIDENCE` with no OOS window authorized. Porting it to MQL5
+  does not change that; MT5 results stay a separate claim.
+
+**Requirements for every MT5 unit** (all strategies, not only the pilot).
+This process tests whether a strategy has an edge; it cannot create one. Each
+unit ends as a reproducible package with explicit PASS, FAIL, BLOCKED or
+`INSUFFICIENT_EVIDENCE` findings, including missing costs and failed tests,
+never a winning preset alone.
+1. **One candidate, pinned source.** Record the source repo, commit and
+   contract file hash. Never merge rules from two contracts into one EA; a
+   combination is a new strategy with its own registration.
+2. **Rule-mapping sheet** before coding: contract field -> MQL5 function ->
+   verification case. It must cover entry timing, signal expiry, stop/target
+   priority when both hit in one bar, partial exits, session boundaries and
+   trades still open at the data boundary. An ambiguous rule stops the work
+   until the owner resolves it.
+3. **Declared search, then freeze.** Declare allowed inputs, grid and
+   selection rule before DEV. About 2–3 optimised inputs is the starting
+   discipline, not a hard cap; other inputs (logging, symbol mapping) may be
+   exposed but stay out of the search. Structural stops/targets are not
+   replaced by ATR examples unless registered as a new variant.
+4. **Fidelity before optimisation.** Compare signals, rejection reasons and
+   individual trades with the reference implementation. A clean compile
+   proves only that the code builds.
+5. **Broker clock and costs.** A dataset's UTC proof does not prove the MT5
+   server clock. Verify date-specific server offsets (including DST changes)
+   against session boundaries. A max-spread filter is not cost accounting:
+   spread, commission, swap and execution assumptions are each recorded, and
+   any that are missing are listed as blockers, not filled with guesses.
+6. **Full evidence package.** Contract, EA source and `ea_sha256`, `.set`,
+   `.ini`, broker symbol, data identity, costs, dates and the complete
+   selection history. A `.set` file alone is insufficient.
+
+ag-edgelab is research-only: its artifacts are requirements, not permission
+to trade. Bybit and MT5 broker evidence stay separate.
+
+**Screening and detailed testing.**
+- The evidence package requires model `4` (every tick based on real ticks). Fast
+  `1 minute OHLC` screening is outside current scope. It would need its own
+  card, which must first show the fast and real-tick runs produce compatible
+  trades.
+- Before freezing, reconcile entries, exits, costs and individual trades
+  (steps 3, 8 and 9).
+- Check real-tick coverage. Gaps in tick history are still filled with
+  generated ticks; read `History Quality` and record it.
+
+**Tester Forward partition.** The Forward split is later history, not unseen
+data. If Forward results are looked at while choosing a candidate, record that
+exposure. Those dates are SEEN and can never be registered UNSEEN for VAL/HOLD.
+
+**Transfer checks.**
+- Run the same frozen `.set` on other symbols or timeframes without
+  re-optimising. Record every run as a trial, including failures.
+- A failed transfer narrows the claim's scope; it does not by itself refute an
+  instrument-specific edge.
+- Transfer results are reported separately from the original strategy claim.
+- Keep test settings identical across transfer runs: one saved `.set` with
+  optimisation off, and the same timeframe, dates, modelling mode and delay.
+  Run one symbol at a time, so a weak symbol is not hidden inside a basket.
+  Use multi-currency mode only when the signal itself reads another symbol.
+- Before transferring, confirm the EA expresses distances in ATR multiples or
+  point-aware units, not hard-coded pips. Check digits, tick size, spread
+  profile and trading hours per symbol, so orders and stops place correctly.
+- Report per symbol: expectancy, trade count and drawdown. If the result
+  comes from one symbol while others fail, label the strategy
+  symbol-dependent. Combined exposure across correlated symbols is the
+  owner's call.
+
+**Monte Carlo.** Report drawdown percentiles from simulation under stated
+assumptions, not a worst case. Use block or regime-preserving resampling
+where losses cluster in time. Reshuffling trade order does not show an edge.
+Comparison with capital or loss limits is the owner's.
+
+**Multi-symbol EA checklist** (for any EA that reads more than one symbol):
+- Secondary symbols are selected (`SymbolSelect(sym, true)`) in `OnInit()`,
+  and `SeriesInfoInteger(sym, tf, SERIES_SYNCHRONIZED)` is true before a read.
+- Every data request (`CopyRates`, `CopyTime`, `CopyBuffer` and similar) checks
+  it returned the full count requested. A short return or `-1` means no
+  decision on that bar, never a read of stale array slots.
+- Bars are matched across symbols by open time, not by index. Use closed bars
+  only (shift >= 1 with `ArraySetAsSeries` true), never the forming bar 0, and
+  set `ArraySetAsSeries` consistently. Log the matched timestamps so a
+  reviewer can check them.
+- Indicators are ready (`BarsCalculated` covers the lookback) before use.
+- A signal is acted on once per bar; duplicate signals are prevented.
+- The Tester's synchronisation flags do not prove each input was available at
+  decision time. `OnTimer()` changes scheduling but does not repair missing or
+  stale data.
+
+**Not adopted.**
+- Micro-live, cent-account or `0.01`-lot live checks, and capital scaling.
+  This project is Demo only.
+- Execution differences are assessed in a separately authorized Demo
+  observation. Neither elapsed weeks nor a fixed trade count establishes
+  readiness.
+
 ## Caveats
 
 - **Every tick based on real ticks** (model 4) still generates ticks where the

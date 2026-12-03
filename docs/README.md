@@ -91,6 +91,7 @@ record, not a rule.
 | [NEXT_STAGE_AGENT_PROMPT.md](./05-operations/NEXT_STAGE_AGENT_PROMPT.md) | Ready-to-paste prompt and card text for the next stage (D14-D20 decided) |
 | [MT5_BACKTEST_PROCEDURE.md](./05-operations/MT5_BACKTEST_PROCEDURE.md) | MT5 Strategy Tester procedure (T-X1, D25) |
 | [MT5_STRATEGY_DATABASE.md](./05-operations/MT5_STRATEGY_DATABASE.md) | The 32 MT5 candidates and what each needs |
+| [MT5_CONNECTION.md](./05-operations/MT5_CONNECTION.md) | Read-only link to the local VT Markets MT5 demo terminal |
 
 ## 06 Plans
 

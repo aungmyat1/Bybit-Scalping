@@ -869,8 +869,14 @@ def main():
                       help="run the final risk checks and reach the workflow "
                            "(still blocked by DRY_RUN)")
 
+    from . import mt5_link
+    mt5c = sub.add_parser(
+        "mt5-check", help="read-only check of the local MT5 demo terminal")
+    mt5_link.add_arguments(mt5c)
+
     args=parser.parse_args()
-    handlers = {"clock": _cmd_clock, "verify": _cmd_verify,
+    handlers = {"mt5-check": mt5_link.run,
+                "clock": _cmd_clock, "verify": _cmd_verify,
                 "session": _cmd_session, "reconcile": _cmd_reconcile,
                 "confirm": _cmd_confirm, "ticket": _cmd_ticket,
                 "preflight": _cmd_preflight}

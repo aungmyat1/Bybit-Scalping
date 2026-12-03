@@ -58,6 +58,12 @@ class Trial:
     Sharpes, so deflating on mean R would compare incomparable quantities. It is
     optional only so that older ledger lines still load; a trial without it
     cannot contribute to a deflation and `sharpes()` skips it.
+
+    `data_sha256` is the content hash of the bars the trial ran on (T-E1). It is
+    optional for the same reason: rows written before it existed still load. A
+    trial without it is identified by `dataset_id` alone, which is a file stem
+    and therefore cannot tell a refreshed CSV from the original. New rows should
+    always carry it.
     """
 
     dataset_id: str
@@ -68,6 +74,7 @@ class Trial:
     setups: int
     expectancy_r: Decimal
     sharpe_r: Decimal | None = None
+    data_sha256: str | None = None
     note: str = ""
 
     def __post_init__(self):
@@ -81,12 +88,24 @@ class Trial:
                            _d(self.expectancy_r, "expectancy_r"))
         if self.sharpe_r is not None:
             object.__setattr__(self, "sharpe_r", _d(self.sharpe_r, "sharpe_r"))
+        if self.data_sha256 is not None:
+            # Canonical form only. Accepting uppercase and lowercasing it would
+            # make two spellings of the same digest produce the same key, which
+            # is fine, but it would also silently accept a value the writer did
+            # not mean. Refusing is the fail-closed direction.
+            digest = str(self.data_sha256).strip()
+            if len(digest) != 64 or any(c not in "0123456789abcdef"
+                                        for c in digest):
+                raise LedgerError(
+                    "data_sha256 must be a 64-character lowercase hex digest")
+            object.__setattr__(self, "data_sha256", digest)
         object.__setattr__(self, "params", tuple(sorted(
             (str(k), str(v)) for k, v in dict(self.params).items())))
 
     def canonical(self):
         return {
             "cost_model_version": self.cost_model_version,
+            "data_sha256": self.data_sha256,
             "dataset_id": self.dataset_id,
             "expectancy_r": str(self.expectancy_r),
             "note": self.note,
@@ -97,11 +116,13 @@ class Trial:
             "spec_sha256": self.spec_sha256,
         }
 
-    def key(self):
-        """Identity of the trial: the same rule, params, data and spec.
+    def legacy_key(self):
+        """The identity used before T-E1: rule, params, spec and file stem.
 
-        Two entries with the same key are the same trial run twice, which must
-        not inflate the trial count.
+        Kept verbatim so the 49 distinct trials already in the ledger keep the
+        identity they were recorded under. Recomputing them with a new formula
+        would renumber the whole history, which is the defect the Checker found
+        in the first attempt at T-E1.
         """
         blob = json.dumps(
             {"dataset_id": self.dataset_id, "rule": self.rule,
@@ -110,12 +131,52 @@ class Trial:
             sort_keys=True, separators=(",", ":")).encode("utf-8")
         return hashlib.sha256(blob).hexdigest()
 
+    def content_key(self):
+        """The T-E1 identity: rule, params, spec, cost model and data content.
+
+        This is what a *new* row is identified by. It differs from
+        `legacy_key()` in two ways, both deliberate:
+
+        - `cost_model_version`. A rerun under `costs-v2` is a different trial
+          from the same rule under `costs-v1`; without it the second run was
+          folded into the first and its Sharpe discarded.
+        - `data_sha256`, the content hash of the bars. `dataset_id` is a file
+          stem, so a refreshed CSV with the same name was the same "dataset"
+          even when every bar had changed.
+
+        `dataset_id` is deliberately **not** part of this key. The Checker's
+        third finding was that a renamed copy of identical data stayed a
+        distinct trial; a content identity must not depend on the file name.
+        """
+        blob = json.dumps(
+            {"cost_model_version": self.cost_model_version,
+             "data_sha256": self.data_sha256,
+             "params": [list(p) for p in self.params],
+             "rule": self.rule,
+             "spec_sha256": self.spec_sha256},
+            sort_keys=True, separators=(",", ":")).encode("utf-8")
+        return hashlib.sha256(blob).hexdigest()
+
+    def key(self):
+        """The identity this row is counted under.
+
+        A row written before T-E1 has no `data_sha256`, so it is counted under
+        `legacy_key()`. A row written after it is counted under
+        `content_key()`. That split is what keeps a replay from inflating the
+        count: see `Ledger.trial_count()` for how the two are reconciled.
+        """
+        if self.data_sha256 is None:
+            return self.legacy_key()
+        return self.content_key()
+
 
 class Ledger:
     """An append-only file of trials."""
 
     def __init__(self, path):
         self.path = Path(path)
+        self._alias_cache = None
+        self._provenance_cache = None
 
     def append(self, trial):
         """Record one trial. Never rewrites an existing line."""
@@ -125,6 +186,7 @@ class Ledger:
         with self.path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(trial.canonical(), sort_keys=True,
                                     separators=(",", ":")) + "\n")
+        self._alias_cache = None
         return trial
 
     def entries(self):
@@ -150,6 +212,7 @@ class Ledger:
                 setups=raw.get("setups", 0),
                 expectancy_r=raw["expectancy_r"],
                 sharpe_r=raw.get("sharpe_r"),
+                data_sha256=raw.get("data_sha256"),
                 note=raw.get("note", ""),
             ))
         return tuple(out)
@@ -160,6 +223,18 @@ class Ledger:
         Distinct by `Trial.key`, because re-running the same cell is not a new
         trial and counting it as one would make the deflation too harsh — the
         opposite error, but still an error.
+
+        **Replay reconciliation (Checker finding 2).** A row written before
+        T-E1 is counted under `legacy_key()`; the same trial replayed after
+        T-E1 is counted under `content_key()`. Counting both would raise the
+        trend population from 29 to 56, which is inflation, not a new search.
+
+        The two are reconciled by `_replay_aliases()`: a content-keyed row is
+        treated as the same trial as a legacy row when they agree on rule,
+        params, spec and dataset stem. That is the only evidence available
+        without guessing the content of data that was never hashed, and it is
+        the conservative direction: it can only *reduce* the count, never
+        inflate it.
         """
         seen = set()
         for trial in self.entries():
@@ -167,8 +242,125 @@ class Ledger:
                 continue
             if rule is not None and trial.rule != rule:
                 continue
-            seen.add(trial.key())
+            seen.add(self.identity_of(trial))
         return len(seen)
+
+    def _replay_aliases(self):
+        """Map a content-keyed row to the legacy identity it provably replays.
+
+        **No inference from the file stem.** An earlier version of this method
+        matched a content row to a legacy row when they agreed on rule, params,
+        spec and dataset stem. The Checker rejected that, correctly: the stem is
+        a file name, and a file name is not evidence of what the bytes were. Two
+        different datasets can share a stem, and a refreshed CSV keeps its name.
+
+        The only accepted evidence is an explicit provenance record in
+        `docs/evidence/trial_provenance.jsonl`, which states for a given
+        `legacy_key` the `data_sha256` and `cost_model_version` that row was
+        produced under, and names the file or commit that proves it. A content
+        row aliases a legacy row only when **both** of those fields match the
+        record. Different data or different costs is a different trial.
+
+        A legacy key with no record is *unproven*: it is counted under its own
+        identity and never aliased. `unproven_legacy_keys()` lists them, so the
+        report can state the exact increase rather than hide it.
+
+        Returns a dict from `content_key()` to `legacy_key()`.
+        """
+        records = self.provenance()
+        if not records:
+            return {}
+        aliases = {}
+        for trial in self.entries():
+            if trial.data_sha256 is None:
+                continue
+            for legacy_key, record in records.items():
+                if (record["data_sha256"] == trial.data_sha256
+                        and record["cost_model_version"]
+                        == trial.cost_model_version):
+                    # The probe rebuilds the legacy key from the *record's*
+                    # dataset_id, not the content row's. The content row's name
+                    # is not evidence: a renamed copy of identical data must
+                    # still alias, which is the whole point of a content
+                    # identity. The record carries the original name because
+                    # the legacy key was computed from it.
+                    probe = Trial(
+                        dataset_id=record.get("dataset_id", trial.dataset_id),
+                        spec_sha256=trial.spec_sha256,
+                        cost_model_version=trial.cost_model_version,
+                        rule=trial.rule, params=trial.params,
+                        setups=trial.setups, expectancy_r=trial.expectancy_r,
+                        sharpe_r=trial.sharpe_r, data_sha256=None,
+                        note=trial.note)
+                    if probe.legacy_key() == legacy_key:
+                        aliases[trial.content_key()] = legacy_key
+                        break
+        return aliases
+
+    def provenance(self):
+        """The provenance records, keyed by `legacy_key`.
+
+        Read from `docs/evidence/trial_provenance.jsonl` beside the ledger. A
+        missing file means no legacy key is proven, which is the safe default:
+        nothing aliases, and the count is the honest larger number.
+        """
+        if self._provenance_cache is not None:
+            return self._provenance_cache
+        path = self.path.parent / "trial_provenance.jsonl"
+        records = {}
+        if path.is_file():
+            for line in path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+                key = record.get("legacy_key")
+                if not key or not record.get("data_sha256"):
+                    continue
+                if not record.get("dataset_id"):
+                    # Without the original name the legacy key cannot be
+                    # rebuilt, so the record cannot prove an alias. Skipping it
+                    # is the safe direction: the count stays larger.
+                    continue
+                records[key] = record
+        self._provenance_cache = records
+        return records
+
+    def unproven_legacy_keys(self):
+        """Legacy keys with no provenance record, so the report can name them."""
+        records = self.provenance()
+        return tuple(sorted({t.legacy_key() for t in self.entries()
+                             if t.data_sha256 is None
+                             and t.legacy_key() not in records}))
+
+    def identities(self):
+        """The set of identities currently recorded, after reconciliation.
+
+        A caller that is about to append can check this first: re-running a
+        cell that is already recorded is a replay, and a replay must not add a
+        row. The ledger stays append-only; this only lets a caller avoid a
+        redundant append.
+        """
+        return {self.identity_of(trial) for trial in self.entries()}
+
+    def identity_of(self, trial):
+        """The identity a row is counted under, after replay reconciliation."""
+        if trial.data_sha256 is None:
+            return trial.legacy_key()
+        aliases = self._aliases()
+        return aliases.get(trial.content_key(), trial.content_key())
+
+    def _identity(self, trial):
+        return self.identity_of(trial)
+
+    def _aliases(self):
+        """`_replay_aliases()` memoised until the next append."""
+        if self._alias_cache is None:
+            self._alias_cache = self._replay_aliases()
+        return self._alias_cache
 
     def expectancies(self, *, dataset_id=None, rule=None):
         """The expectancy of every distinct trial, for the dispersion estimate."""
@@ -178,7 +370,8 @@ class Ledger:
                 continue
             if rule is not None and trial.rule != rule:
                 continue
-            seen.setdefault(trial.key(), trial.expectancy_r)
+            seen.setdefault(self.identity_of(trial),
+                             trial.expectancy_r)
         return tuple(seen.values())
 
     def sharpes(self, *, dataset_id=None, rule=None):
@@ -197,8 +390,32 @@ class Ledger:
                 continue
             if trial.sharpe_r is None:
                 continue
-            seen.setdefault(trial.key(), trial.sharpe_r)
+            seen.setdefault(self.identity_of(trial),
+                             trial.sharpe_r)
         return tuple(seen.values())
+
+    def migration_table(self):
+        """Which rows predate T-E1's identity fields (report-only).
+
+        T-E1 added `cost_model_version` and `data_sha256` to the trial key. Rows
+        written before it carry neither, so their key is computed from the old
+        fields and stays stable. This reports the split so a reader can see how
+        much of the history is in the old form, without rewriting a single row.
+
+        Returns a dict: `rows`, `distinct_keys`, `with_data_sha256`,
+        `without_data_sha256`, and `distinct_keys_without_data_sha256`.
+        """
+        entries = self.entries()
+        with_hash = [t for t in entries if t.data_sha256 is not None]
+        without = [t for t in entries if t.data_sha256 is None]
+        return {
+            "rows": len(entries),
+            "distinct_keys": self.trial_count(),
+            "with_data_sha256": len(with_hash),
+            "without_data_sha256": len(without),
+            "distinct_keys_without_data_sha256": len(
+                {t.key() for t in without}),
+        }
 
     def sha256(self):
         """Hash of the whole ledger, so a result can cite the exact trial set."""

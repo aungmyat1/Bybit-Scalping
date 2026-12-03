@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from bybit_ai_exec.costs import round_trip_cost  # noqa: E402
 from bybit_ai_exec.gates import v3_plateau  # noqa: E402
 from bybit_ai_exec.ledger import Ledger, Trial  # noqa: E402
+from bybit_ai_exec.runcache import RunCache, cache_key, code_version  # noqa: E402
 from backtest_trend import backtest, summarise  # noqa: E402
 from stop_distribution import load_bars  # noqa: E402
 
@@ -31,30 +32,87 @@ EMA = (150, 200, 250)
 BASE = (55, 20, 200)
 
 
+def _sha256_file(path):
+    """Content hash of the bars file, for the trial key (T-E1)."""
+    import hashlib
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+# The cache stores JSON, so the Decimal fields of a `summarise()` result are
+# written as strings and read back as Decimal. Round-tripping through float
+# would change the last digit of a mean R, and a cached result that differs from
+# a fresh one is not a cache, it is a second implementation.
+_DECIMAL_FIELDS = ("mean_r", "stdev_r", "sharpe_r", "win_rate", "median_stop_frac",
+                   "long_r", "short_r")
+
+
+def _stats_to_json(stats):
+    out = dict(stats)
+    for name in _DECIMAL_FIELDS:
+        if out.get(name) is not None:
+            out[name] = str(out[name])
+    return out
+
+
+def _stats_from_json(stats):
+    out = dict(stats)
+    for name in _DECIMAL_FIELDS:
+        if out.get(name) is not None:
+            out[name] = Decimal(out[name])
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", default=str(ROOT / "data" / "BTCUSDT_240m_bars.csv"))
     parser.add_argument("--out", default=str(ROOT / "docs" / "evidence" / "B1_GRID.md"))
     parser.add_argument("--ledger", default=str(ROOT / "docs" / "evidence" / "trials.jsonl"))
+    parser.add_argument("--cache-dir", default=str(ROOT / "var" / "runcache"))
+    parser.add_argument("--no-cache", action="store_true")
     args = parser.parse_args()
 
     bars = load_bars(args.data)
     rt = round_trip_cost(entry_is_maker=True, exit_is_maker=True)
     ledger = Ledger(args.ledger)
     stem = Path(args.data).stem
+    # T-E1: the trial key carries the data content hash, not just the file
+    # stem, so a refreshed CSV with the same name is a different trial.
+    data_sha = _sha256_file(args.data)
+    # T-E3: a cell already simulated for this data, code and cost model is
+    # reused, and a cell already recorded is not appended again. The ledger is
+    # append-only and the cache is a memo, so neither can rewrite the other.
+    cache = RunCache(args.cache_dir, enabled=not args.no_cache)
+    code_sha = code_version(ROOT)
+    recorded = ledger.identities()
     rows, neighbours = [], []
     for entry, exit_, ema in itertools.product(ENTRY, EXIT, EMA):
-        stats = summarise(backtest(bars, rt_cost=rt, entry_lookback=entry,
-                                   exit_lookback=exit_, ema_period=ema))
+        params = (("ema_period", str(ema)), ("entry_lookback", str(entry)),
+                  ("exit_lookback", str(exit_)))
+        key = cache_key(data_sha256=data_sha, code_sha256=code_sha,
+                        params=dict(params), cost_model_version="costs-v1")
+        payload = cache.get(key)
+        if payload is not None:
+            stats = _stats_from_json(payload["stats"])
+        else:
+            stats = summarise(backtest(bars, rt_cost=rt, entry_lookback=entry,
+                                       exit_lookback=exit_, ema_period=ema))
+            if stats is not None:
+                cache.put(key, {"stats": _stats_to_json(stats)})
         if stats is None:
             continue
-        ledger.append(Trial(
+        trial = Trial(
             dataset_id=stem, spec_sha256="b1-trend-following-v1",
             cost_model_version="costs-v1", rule="trend_following",
-            params=(("ema_period", str(ema)), ("entry_lookback", str(entry)),
-                    ("exit_lookback", str(exit_))),
-            setups=stats["count"], expectancy_r=stats["mean_r"],
-            sharpe_r=stats["sharpe_r"], note="b1_grid"))
+            params=params, setups=stats["count"], expectancy_r=stats["mean_r"],
+            sharpe_r=stats["sharpe_r"], data_sha256=data_sha,
+            note="b1_grid")
+        if ledger.identity_of(trial) not in recorded:
+            ledger.append(trial)
+            recorded.add(ledger.identity_of(trial))
         rows.append((entry, exit_, ema, stats))
         if (entry, exit_, ema) != BASE:
             neighbours.append(stats["mean_r"])
@@ -73,6 +131,17 @@ def main():
     lines += ["", f"**V3: {verdict.verdict.value}** - {verdict.detail}", ""]
     Path(args.out).write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(lines[-2])
+    # T-E3: report the cache usage so a warm run is visibly a warm run. A hit
+    # count of 0 on a repeat run means the cache is not working, which is worth
+    # seeing rather than inferring from a stopwatch.
+    stats = cache.stats()
+    print(f"cache: {stats['hits']} hit(s), {stats['misses']} miss(es), "
+          f"search size {stats['search_size']} "
+          f"(declared {stats['declared_search_size']})")
+    if stats["search_size"] != stats["declared_search_size"]:
+        print(f"WARNING: this run simulated {stats['search_size']} cell(s), "
+              f"not the declared {stats['declared_search_size']}. A deflation "
+              "must use the number actually run.")
     return 0
 
 

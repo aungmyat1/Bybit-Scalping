@@ -44,6 +44,66 @@ ATR_PERIOD = 14
 WARMUP_BARS = ATR_PERIOD * 4
 
 
+# T-E4: parse each CSV once per process. `three_methods_v0` calls `load_bars`
+# for the same 22 MB file once per method, and each call re-parses and re-sorts
+# it.
+#
+# The key is the file's **content hash**, not its size and mtime. The Checker's
+# fifth finding: a replacement that preserved both size and mtime was served
+# stale, so a refreshed CSV could be scored as the old one. Size and mtime are
+# cheap but they are not identity; only the bytes are.
+_BARS_CACHE: dict = {}
+_BARS_CACHE_HITS = [0]
+
+
+def _file_sha256(path):
+    """Content hash of a file, or None when it cannot be read."""
+    import hashlib
+
+    digest = hashlib.sha256()
+    try:
+        with open(path, "rb") as handle:
+            for chunk in iter(lambda: handle.read(1 << 20), b""):
+                digest.update(chunk)
+    except OSError:
+        return None
+    return digest.hexdigest()
+
+
+def load_bars_cached(path):
+    """`load_bars` with a per-process cache keyed by the file's content.
+
+    Returns the same list object on a hit. Callers must not mutate it; the
+    existing callers only read. A file whose bytes changed is re-read, whatever
+    its name, size or timestamp says.
+    """
+    from pathlib import Path
+
+    resolved = Path(path).resolve()
+    content = _file_sha256(resolved)
+    if content is None:
+        return load_bars(path)
+    key = (str(resolved), content)
+    cached = _BARS_CACHE.get(key)
+    if cached is not None:
+        _BARS_CACHE_HITS[0] += 1
+        return cached
+    bars = load_bars(path)
+    _BARS_CACHE[key] = bars
+    return bars
+
+
+def bars_cache_stats():
+    """(hits, entries) for the per-process bars cache."""
+    return _BARS_CACHE_HITS[0], len(_BARS_CACHE)
+
+
+def clear_bars_cache():
+    """Empty the bars cache. Tests use this to measure a cold run."""
+    _BARS_CACHE.clear()
+    _BARS_CACHE_HITS[0] = 0
+
+
 def load_bars(path):
     """Read the fetched CSV into Bar objects, oldest first."""
     import csv

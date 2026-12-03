@@ -1,22 +1,80 @@
+# ---------------------------------------------------------------------------
+# Secrets and key material. Real keys live outside the repo
+# (%USERPROFILE%\.copilot\bybit-keys\). Never commit any of these.
+# ---------------------------------------------------------------------------
 .env
-.env.bak*
-.env.*.bak*
+.env.*
+!.env.example
 *.pem
+*.key
+*.p12
+*.pfx
+*.ppk
+id_rsa*
+id_ed25519*
+
+# ---------------------------------------------------------------------------
+# Runtime state written by the toolkit (docs/05-operations/RUNTIME_FILES.md)
+# ---------------------------------------------------------------------------
 *.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+.preflight-pass
+HALT
 var/
+# T-E3 result cache: content-keyed, never evidence.
+var/runcache/
+.tmp/
+*.log
+logs/
+
+# JSONL is runtime output by default ...
 *.jsonl
-# The trial ledger is the evidence the Deflated Sharpe deflates against.
-# A gate result computed from an uncommitted file cannot be reproduced
-# from the repository, so this one file is tracked deliberately.
-!docs/evidence/trials.jsonl
 live-verification*.jsonl
+# ... except the trial ledger: the evidence the Deflated Sharpe deflates
+# against. A gate result computed from an uncommitted file cannot be
+# reproduced from the repository, so this one file is tracked deliberately.
+!docs/evidence/trials.jsonl
+
+# ---------------------------------------------------------------------------
+# Data
+# ---------------------------------------------------------------------------
+# Regenerable from the admitted Binance 1m archive; the manifest carries the hashes.
+data/BTCUSDT_BINANCE_5m_bars.csv
+
+# ---------------------------------------------------------------------------
+# MetaTrader 5 build output (sources .mq5/.mqh stay tracked)
+# ---------------------------------------------------------------------------
+*.ex5
+*.ex4
+
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
 __pycache__/
-.pytest_cache/
+*.py[cod]
 .venv/
+venv/
 dist/
 build/
 *.egg-info/
-HALT
-.tmp/
-# Regenerable from the admitted Binance 1m archive; the manifest carries the hashes.
-data/BTCUSDT_BINANCE_5m_bars.csv
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# ---------------------------------------------------------------------------
+# Editor and OS (shared .vscode/ settings stay tracked)
+# ---------------------------------------------------------------------------
+.idea/
+*.swp
+*~
+~$*
+.DS_Store
+Thumbs.db
+desktop.ini
