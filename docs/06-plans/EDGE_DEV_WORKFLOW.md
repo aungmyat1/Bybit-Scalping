@@ -128,6 +128,10 @@ A child is never retained because one development metric improved. The retain ru
 its thresholds live in `promotion_policy_v1.json` and stay PROPOSED until an owner
 decision records them.
 
+**Principle (D33).** AI may explain reports and propose hypotheses. Every statistic, gate
+result and verdict comes from deterministic code with a recorded identity. An AI-proposed
+variant is a ledger trial like any other.
+
 ## 6. Authorization matrix
 
 | Activity | Existing decision | Permitted scope | Pending decision | Next action |

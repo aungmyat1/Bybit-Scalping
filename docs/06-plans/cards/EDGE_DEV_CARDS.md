@@ -155,6 +155,19 @@ tooling authority; no further OD-4 approval or D30 provenance is required for it
 
 **T-E9-funnel-metrics:** per AM-3 and AM-4.
 
+**D32 additions (P-1 Part A and item 5).** Same rules: synthetic fixtures, no real data.
+- **T-V1 embargo** (P-1 item 1): `edgelab/holdout.py`. Embargo = longest development
+  holding time; a boundary-spanning trade marks the population EXPOSED.
+- **T-L1 look-ahead check** (P-1 item 2): `edgelab/lookahead.py`,
+  `tests/test_lookahead.py`. Static read only; a hit blocks freeze until cleared.
+- **T-X9a cost closure** (P-1 item 3): an open or unpinned cost term returns `HOLD`.
+- **T-G1 market-condition rules** (P-1 item 4): the contract refuses a candidate missing
+  any of the four condition rules.
+- **T-E9 selectivity against total return** (P-2 item 1, D33): trade count, total net R
+  and largest fall in cumulative R per rule; `SELECTIVITY_COST` flag; reporting only.
+- **T-E9 random-entry null** (P-1 item 5): descriptive output only, seeded, same exits,
+  costs and trade count; never read by `gates.py`.
+
 **T-G3 Funnel population reconciliation.** Files: `edgelab/funnel.py`,
 `tests/test_funnel_reconcile.py`.
 - Every phase satisfies `input == passed + failed + routed/terminated` (NO_SETUP counts
@@ -216,3 +229,94 @@ leaves the population EXPOSED; a manifest mismatch is refused.
 ## C-3 Codex: one round on DS-2
 
 Recompute from fixtures. Confirm that no real contract, ledger row or gate changed.
+Also check the D32 additions: each listed test exists and fails on its planted fault, and
+`gates.py` does not import the random-entry output.
+
+## P-1 external validation practices (OD-6 = b, D32: Part A and item 5 as diagnostic accepted; items 6-7 held)
+
+Source: a review of Objective A in the owner's `mt5-1144985` repository (master plan
+v4.3) and public validation tooling (purgedcv, overfit-gauntlet, TradeLab, MQL5
+validation articles), 2026-12-03. The repository already has Deflated Sharpe,
+PBO/CSCV, bootstrap bounds, a hold-out module, the trial ledger and pre-registration.
+These items fill gaps only. External libraries are reference designs, not dependencies.
+
+**Part A: fits inside authorised work (D31 tooling, OD-3 audit). Proposed as amendments.**
+
+1. **Purge and embargo gap (T-V1 / exposure audit).** A protected verification
+   population starts no earlier than the end of development data plus an embargo of at
+   least the longest trade holding time in development. Trades that are open across the
+   boundary count as development exposure. Tests: a trade spanning the boundary marks
+   the population EXPOSED; a population without the gap is refused.
+2. **Static look-ahead check (before freeze).** Inspects strategy code for uses of
+   unfinished bars or future rows (for example negative shifts, `iloc[i+1]`, or
+   indicators read on the signal bar's close before it closes). The check reads code;
+   it does not run it. A hit blocks freezing until a human clears it. Tests: planted
+   look-ahead in a fixture is found; the current B1 rule is clean or each hit is listed.
+3. **Cost closure before verification (T-X9a).** Pre-run authorisation also refuses
+   unless every cost term in the manifest (fee schedule version, funding treatment,
+   slippage assumption) is closed and hash-pinned. An open term gives `HOLD`, not a
+   run, so the protected data is not spent on an incomplete cost model.
+4. **Market-condition rules on the strategy card.** Each candidate states one frozen rule
+   for: exchange maintenance, funding-time spikes, gaps or outages, and spread or price
+   spikes. Rules are fixed before development results are read and are not changed
+   after verification.
+
+**Part B: changes a gate or a review. Owner decision required; not covered by D31.**
+
+5. **Random-entry null.** Real entries against random entries with the same exits, costs
+   and trade count. First as a descriptive diagnostic in T-E9 only. Using it as a gate
+   needs a new owner decision; frozen gate thresholds are not edited.
+6. **Execution quality in the forward Demo test.** Monthly: slippage against the closed
+   cost model, rejections per 100 orders, and journal/exchange reconciliation breaks.
+   A break or two reviews outside the cost assumption pauses the test.
+7. **Trade-order Monte Carlo and block bootstrap.** Verify the untracked
+   `scripts/mt5_monte_carlo.py` (Checker) before relying on it. Reporting only.
+
+**Reminders (no change):** MT5's built-in forward window is not a hold-out (D29
+engineering-only stands). Walk-forward runs across many templates are counted in the
+ledger like any other variant.
+
+**OD-6 options:** (a) accept Part A as amendments to DS-2/T-X9 and hold Part B;
+(b) accept Part A and item 5 as diagnostic only; (c) hold everything. Recommendation: (b).
+
+## P-2 items from the external ag-edgelab review (OD-7 = a, D33: items 1-2 accepted; item 3 held until C-1 passes)
+
+Source: an external review of the owner's `ag-edgelab` repository (commit `9affbd9`),
+pasted 2026-12-03. Its counts and expectancy figures are illustrative, not measured.
+Already covered here and not repeated: the six-phase funnel (EDGELAB_PORT), separate
+development and verification, the verdict vocabulary (workflow §8), rejected-candidate
+outcomes only under a declared counterfactual (EDGELAB_PORT), and ablation held (D30).
+
+**Suitable (proposed):**
+1. **Selectivity against total return (T-E9, descriptive).** Each rule's report shows,
+   next to per-trade net expectancy, the trade count, total net R and the largest
+   peak-to-trough fall in cumulative R. A rule that raises expectancy per trade but lowers
+   total net R is flagged `SELECTIVITY_COST`. Reporting only; no gate.
+2. **Deterministic numbers, AI wording only (workflow principle).** AI may explain funnel
+   reports and propose hypotheses. Every statistic, gate result and verdict comes from
+   deterministic code with a recorded identity. An AI-proposed variant is a ledger trial
+   like any other.
+3. **Watch-only funnel view in the B1 scan (later, read-only).** The scan record shows
+   each phase as PASS, FAIL, WAIT or NOT REACHED, with the edge status line
+   ("NOT VERIFIED") and "WATCH ONLY". No ticket, alert change or order path change.
+   Needs its own card after C-1 passes; it touches the P5 alert surface.
+
+**Not suitable now:**
+- **An SMC liquidity-sweep strategy as the first candidate.** The sweep family is retired
+  here (CLOSED_SCALPING.md: cost binds) and reopens only if a V0 cost check at the rule's
+  natural stop width gives 0.15R or less. A new candidate also needs OD-3 and an OD-5
+  contract first.
+- **FX instruments and MT5 Objective A/B work.** Outside this project; MT5 stays
+  engineering-only (D29).
+- **SaaS idea and alternative engines** (Backtesting.py, vectorbt, LEAN). Not in scope;
+  an independent engine for parity is already planned as T-V2.
+
+**OD-7 options:** (a) accept items 1 and 2 now, hold item 3 until C-1 passes;
+(b) accept all three; (c) hold all. Recommendation: (a).
+
+Prompts: [Codex](./CODEX_EDGE_DEV_PROMPT.md), [DeepSeek](./DEEPSEEK_EDGE_DEV_PROMPT.md).
+Rework 3 prompt: [DEEPSEEK_REWORK3_T-E1-E3.md](./DEEPSEEK_REWORK3_T-E1-E3.md).
+
+## FD-1 (FD-1a authorized, D34)
+
+Funnel development, windows to pairs to rules: [FUNNEL_DEV_CARD.md](FUNNEL_DEV_CARD.md). FD-1a (tooling, synthetic only) authorized by D34; FD-1b and FD-1c not authorized.

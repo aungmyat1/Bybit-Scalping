@@ -63,6 +63,7 @@ record, not a rule.
 | [EDGE_STATUS.md](./03-methodology/EDGE_STATUS.md) | Mapping onto the ag-edgelab edge-status vocabulary |
 | [TRIAL_LEDGER.md](./03-methodology/TRIAL_LEDGER.md) | Trial ledger and deflation |
 | [RESEARCH_WORKFLOW.md](./03-methodology/RESEARCH_WORKFLOW.md) | How a strategy is researched and frozen |
+| [FUNNELIZATION_SAMPLE.md](./03-methodology/FUNNELIZATION_SAMPLE.md) | Reference sample of strategy funnelization (illustrative counts) |
 
 ## 04 Strategies
 

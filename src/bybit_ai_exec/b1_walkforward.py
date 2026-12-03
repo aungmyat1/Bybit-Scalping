@@ -67,6 +67,20 @@ EMA_GRID = (150, 200, 250)
 WARMUP_BARS = EMA_PERIOD + 10
 
 
+def reference_scan_origin(entry_lookback, ema_period):
+    """The first bar index `scripts/backtest_trend.py::backtest` scans.
+
+    The reference engine starts at `max(entry_lookback, ema_period) + 10`. That
+    equals `WARMUP_BARS` = 210 for every cell whose EMA period is 200 — all nine
+    of them, not just the base cell (55/20/200) — and differs for the EMA 150
+    and 250 cells. A caller that must reproduce the reference engine for a
+    non-default cell passes this as `_simulate(scan_origin=...)`; the
+    walk-forward keeps `WARMUP_BARS`, because its warm-up is a property of the
+    fold, not of the cell.
+    """
+    return max(int(entry_lookback), int(ema_period)) + 10
+
+
 @dataclass(frozen=True)
 class Cell:
     """One parameter cell, and the out-of-sample record it produced."""
@@ -308,7 +322,8 @@ def _donchian_series_uncached(highs, lows, lookback):
 
 def _simulate(bars, *, entry_lookback, exit_lookback, ema_period, rt_cost,
               with_index=False, cache=None, data_sha256=None,
-              window_sha256=None, records=False, consumer="walkforward"):
+              window_sha256=None, records=False, consumer="walkforward",
+              scan_origin=None, final_bar_entry=True):
     """Trade one cell over `bars`, returning the per-trade R list.
 
     This mirrors `scripts/backtest_trend.py::backtest` exactly, including the
@@ -316,6 +331,21 @@ def _simulate(bars, *, entry_lookback, exit_lookback, ema_period, rt_cost,
     exit channel: the stop wins. Keeping the two in step matters, because a
     walk-forward that scores a different rule than the backtest measured is not
     a walk-forward of that rule.
+
+    `scan_origin` is the first bar index this call may enter on. It defaults to
+    `WARMUP_BARS`, which is the walk-forward's fixed warm-up. `backtest_trend.
+    backtest` starts at `max(entry_lookback, ema_period) + 10`, which equals
+    `WARMUP_BARS` for every EMA 200 cell — all nine of them — and differs for
+    the EMA 150 and 250 cells, so a caller that reproduces the reference engine
+    for a non-default cell must pass that origin explicitly. The grid does; the
+    walk-forward and the PBO keep the default. The resolved origin is part of
+    the cache key, so two origins cannot share an entry.
+
+    `final_bar_entry` says whether the last bar may be an entry. The reference
+    engine's loop is `while index < len(bars) - 1`, so it never enters on the
+    final bar; the walk-forward's loop is `while index < len(bars)`, so it does.
+    The grid passes `False` to match the reference engine trade for trade. It is
+    part of the cache key, because it changes the trade list.
 
     The indicators are precomputed as series rather than recomputed per bar.
     That is a performance change only: `_ema_series` and `_donchian_series`
@@ -335,6 +365,8 @@ def _simulate(bars, *, entry_lookback, exit_lookback, ema_period, rt_cost,
     one entry (Checker check 8).
     """
     key = None
+    origin = WARMUP_BARS if scan_origin is None else int(scan_origin)
+    last_entry = len(bars) - 1 if final_bar_entry else len(bars) - 2
     if cache is not None and data_sha256:
         from bybit_ai_exec.runcache import cache_key
         from pathlib import Path as _Path
@@ -351,7 +383,8 @@ def _simulate(bars, *, entry_lookback, exit_lookback, ema_period, rt_cost,
                     "exit_lookback": exit_lookback,
                     "ema_period": ema_period,
                     "rt_cost": str(rt_cost),
-                    "warmup_bars": WARMUP_BARS},
+                    "warmup_bars": origin,
+                    "final_bar_entry": final_bar_entry},
             cost_model_version="costs-v1")
         payload = cache.get(key, consumer=consumer)
         if payload is not None:
@@ -372,8 +405,8 @@ def _simulate(bars, *, entry_lookback, exit_lookback, ema_period, rt_cost,
                                     long_series=True)
 
     trades = []
-    index = WARMUP_BARS
-    while index < len(bars):
+    index = origin
+    while index <= last_entry:
         channel = entry_channel[index]
         if channel is None:
             index += 1

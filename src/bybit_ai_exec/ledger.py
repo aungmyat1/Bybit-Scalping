@@ -277,31 +277,27 @@ class Ledger:
         return self._alias_map(self.provenance())
 
     def provenance_targets(self):
-        """`{(data_sha256, cost_model_version): legacy_key}` from the records.
+        """`{(data_sha256, cost_model_version): [legacy_key, ...]}` from the records.
 
         **The pre-append resolver (Checker round 3, check 5).** A caller that is
         about to append a *pending* content trial — a trial that is not in
-        `entries()` yet — cannot be aliased by `_replay_aliases()`, which walks
-        the recorded rows. It needs the alias to exist *before* the first append,
-        or the replay adds a redundant row and only the following run notices.
+        `entries()` yet — cannot be aliased by walking the recorded rows. It
+        needs the alias to exist *before* the first append, or the replay adds a
+        redundant row and only the following run notices.
 
-        The record already names the evidence: the content hash and the cost
-        model it was produced under, and the legacy key that produced them. This
-        turns those into a direct lookup, so resolution does not depend on which
-        rows happen to be present. The record's `dataset_id` is what the legacy
-        key was computed from, so no stem of the incoming trial is consulted.
+        The value is a **list**, not a single key, because the real provenance
+        file has 29 records that all name the same CSV: the content hash and the
+        cost model identify the *dataset*, not the trial. The trial is
+        identified by the legacy key, which is derived from the record's
+        `dataset_id` plus the trial's rule, params and spec. So this index
+        narrows the candidates and `_probe_matches` decides, exactly as it does
+        for a recorded row.
         """
         targets = {}
         for legacy_key, record in self.provenance().items():
             identity = (record["data_sha256"], record["cost_model_version"])
-            # Two records claiming the same content and cost for different
-            # legacy keys is ambiguous evidence. Refusing to resolve is the
-            # fail-closed direction: the count stays the honest larger number.
-            if identity in targets and targets[identity] != legacy_key:
-                targets[identity] = None
-                continue
-            targets.setdefault(identity, legacy_key)
-        return {k: v for k, v in targets.items() if v is not None}
+            targets.setdefault(identity, []).append(legacy_key)
+        return {k: tuple(sorted(v)) for k, v in targets.items()}
 
     def _alias_map(self, records):
         """`{content_key: legacy_key}` for rows that are already recorded."""
@@ -311,26 +307,29 @@ class Ledger:
         for trial in self.entries():
             if trial.data_sha256 is None:
                 continue
-            identity = (trial.data_sha256, trial.cost_model_version)
-            legacy_key = self.provenance_targets().get(identity)
-            if legacy_key is None:
-                continue
-            # The probe rebuilds the legacy key from the *record's* dataset_id,
-            # not the content row's. The content row's name is not evidence: a
-            # renamed copy of identical data must still alias, which is the
-            # whole point of a content identity.
-            probe = Trial(
-                dataset_id=records[legacy_key].get("dataset_id",
-                                                   trial.dataset_id),
-                spec_sha256=trial.spec_sha256,
-                cost_model_version=trial.cost_model_version,
-                rule=trial.rule, params=trial.params,
-                setups=trial.setups, expectancy_r=trial.expectancy_r,
-                sharpe_r=trial.sharpe_r, data_sha256=None,
-                note=trial.note)
-            if probe.legacy_key() == legacy_key:
-                aliases[trial.content_key()] = legacy_key
+            resolved = self._resolve(trial)
+            if resolved is not None:
+                aliases[trial.content_key()] = resolved
         return aliases
+
+    def _resolve(self, trial):
+        """The legacy identity this content trial provably replays, or None.
+
+        Works for a pending trial as well as a recorded one: the candidates come
+        from the provenance records, and the decision is the legacy key rebuilt
+        from the record's own `dataset_id`. The trial's file name is never
+        consulted, so a renamed copy of identical data still aliases.
+        """
+        if trial.data_sha256 is None:
+            return None
+        candidates = self._targets().get(
+            (trial.data_sha256, trial.cost_model_version))
+        if not candidates:
+            return None
+        for legacy_key in candidates:
+            if self._probe_matches(trial, legacy_key):
+                return legacy_key
+        return None
 
     def provenance(self):
         """The provenance records, keyed by `legacy_key`.
@@ -397,13 +396,13 @@ class Ledger:
         cached = aliases.get(trial.content_key())
         if cached is not None:
             return cached
-        # `_targets()` is the record-side resolver and covers the pending case.
-        # It is also used by `_alias_map()` for recorded rows, so the two agree
-        # by construction rather than by coincidence.
-        record = self._targets().get((trial.data_sha256,
-                                      trial.cost_model_version))
-        if record is not None and self._probe_matches(trial, record):
-            return record
+        # `_resolve` is the record-side resolver and covers the pending case: a
+        # trial that has not been appended yet still resolves, which is what
+        # makes the caller-side skip work on the *first* replay (Checker
+        # round 3, check 5).
+        resolved = self._resolve(trial)
+        if resolved is not None:
+            return resolved
         return trial.content_key()
 
     def _targets(self):

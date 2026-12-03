@@ -587,3 +587,20 @@ Trade parity passed across 81 full-history cells and 1,458 fold/cell/window case
 Candidate suite passed 1,381 tests twice; green tests do not resolve the blockers.
 Walk-forward improved to 6.74/6.59s; full grid was slower at 1.40/1.35s with zero hits.
 All protected evidence and subject files stayed unchanged; no fixes were made.
+
+
+## Round 3 follow-up / C-1 - 2026-12-03 (HEAD 8ef8957)
+
+**VERDICT: FAIL - check 9 (actual grid per-trade parity and unchanged warm-up).**
+Complete commands, outputs and the nine criteria are in [CHECK_C-1.md](./CHECK_C-1.md).
+Checks 5 and 8 now pass their numeric replay/cache probes; the 27-cell subset
+retains 27 and full-search dispersion, while a separate three-cell fixture counts 3.
+However, switching the grid from `backtest` to `_simulate` changes scan origin and
+trade lists in 48/81 cells (BTC 12, ETH 18, SOL 18). BTC 40/10/150 changes
+235 trades to 234; its mean R changes from 0.1695397982850506340202087363 to
+0.1725605240680960582341922015. A scratch parity assertion fails with exit 1.
+The baseline-function/fold comparisons still pass; those do not test the newly
+selected grid execution path. Full suite: **1546 passed in 432.02s (0:07:12)**.
+No implementation was fixed or committed. Return criterion 9 to the Maker.
+[C-2](./CHECK_C-2.md) and [C-3](./CHECK_C-3.md) are BLOCKED pending DS-1/DS-2 handoffs.
+Historical report sections and ledger rows remain unchanged.

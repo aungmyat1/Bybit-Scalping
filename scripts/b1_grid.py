@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from bybit_ai_exec import b1_walkforward as W  # noqa: E402
 from bybit_ai_exec.costs import round_trip_cost  # noqa: E402
 from bybit_ai_exec.gates import v3_plateau  # noqa: E402
 from bybit_ai_exec.ledger import Ledger, Trial  # noqa: E402
@@ -26,9 +27,10 @@ from bybit_ai_exec.runcache import (  # noqa: E402
     RunCache,
     cache_key,
     code_version,
+    trades_from_json,
     window_digest,
 )
-from backtest_trend import backtest, summarise  # noqa: E402
+from backtest_trend import summarise  # noqa: E402
 from stop_distribution import load_bars  # noqa: E402
 
 ENTRY = (40, 55, 70)
@@ -71,6 +73,42 @@ def _stats_from_json(stats):
     return out
 
 
+def _summarise_records(records):
+    """`backtest_trend.summarise` over canonical per-trade records.
+
+    The grid caches the **records**, not the summary (Checker check 8), so a
+    second consumer — the walk-forward, the PBO, the report — can reuse the same
+    computation instead of re-simulating it. The summary is derived here, from
+    the records, so there is exactly one definition of each statistic.
+    """
+    if not records:
+        return None
+    return summarise([{"r": row["r"], "side": row["side"],
+                       "stop_frac": row["stop_frac"],
+                       "bars_held": row["bars_held"],
+                       "entry_utc": row["entry_utc"]} for row in records])
+
+
+def simulate_cell(bars, cell, rt, *, cache=None, data_sha256=None,
+                  window_sha256=None, consumer="grid"):
+    """Simulate one grid cell through the reference engine's scan origin.
+
+    The grid must reproduce `backtest_trend.backtest` trade for trade, and that
+    engine starts at `max(entry_lookback, ema_period) + 10` and never enters on
+    the final bar. `_simulate`'s defaults are `WARMUP_BARS` = 210 and a final-bar
+    entry, which is the walk-forward's behaviour, so both are passed explicitly
+    here. Both are part of the cache key, so a cell simulated one way cannot be
+    served to a caller asking for the other (Checker round 3, criterion 9).
+    """
+    entry, exit_, ema = cell
+    return W._simulate(
+        bars, entry_lookback=entry, exit_lookback=exit_, ema_period=ema,
+        rt_cost=rt, records=True, consumer=consumer, cache=cache,
+        data_sha256=data_sha256, window_sha256=window_sha256,
+        scan_origin=W.reference_scan_origin(entry, ema),
+        final_bar_entry=False)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", default=str(ROOT / "data" / "BTCUSDT_240m_bars.csv"))
@@ -91,7 +129,6 @@ def main():
     # reused, and a cell already recorded is not appended again. The ledger is
     # append-only and the cache is a memo, so neither can rewrite the other.
     cache = RunCache(args.cache_dir, enabled=not args.no_cache)
-    code_sha = code_version(ROOT)
     # The window digest identifies the bars this run will actually read. The
     # data hash alone identified the file, so a different slice of the same file
     # could collide (Checker check 9).
@@ -101,17 +138,16 @@ def main():
     for entry, exit_, ema in itertools.product(ENTRY, EXIT, EMA):
         params = (("ema_period", str(ema)), ("entry_lookback", str(entry)),
                   ("exit_lookback", str(exit_)))
-        key = cache_key(data_sha256=data_sha, window_sha256=window_sha,
-                        code_sha256=code_sha,
-                        params=dict(params), cost_model_version="costs-v1")
-        payload = cache.get(key)
-        if payload is not None:
-            stats = _stats_from_json(payload["stats"])
-        else:
-            stats = summarise(backtest(bars, rt_cost=rt, entry_lookback=entry,
-                                       exit_lookback=exit_, ema_period=ema))
-            if stats is not None:
-                cache.put(key, {"stats": _stats_to_json(stats)})
+        # One simulation path for every consumer. `_simulate` owns the cache key
+        # and stores canonical per-trade records, so the entry this writes is the
+        # same one the walk-forward, the PBO and the report read (Checker
+        # check 8). Building a second key here is how the two drifted apart.
+        # `simulate_cell` supplies the reference engine's scan origin, which is
+        # what makes the grid match HEAD trade for trade (criterion 9).
+        records = simulate_cell(bars, (entry, exit_, ema), rt, cache=cache,
+                                data_sha256=data_sha,
+                                window_sha256=window_sha)
+        stats = _summarise_records(records)
         if stats is None:
             continue
         trial = Trial(

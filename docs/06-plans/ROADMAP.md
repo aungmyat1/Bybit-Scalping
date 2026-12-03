@@ -12,6 +12,32 @@ Work is split into task cards with the roles in [ROLES.md](../01-charter/ROLES.m
 Planning detail: [PROFIT_FIRST_PLAN.md](./PROFIT_FIRST_PLAN.md) and the audit
 amendments in [PROFIT_PATH_PLAN.md](./PROFIT_PATH_PLAN.md).
 
+## Roadmap flow
+
+The diagram shows the stage progression and the owner-endorsed execution order
+(the `ORDER` card). Dashed edges are work that runs alongside or stays closed
+until the owner decides. No strategy is approved at any node.
+
+```mermaid
+flowchart TD
+    S1["Stage 1: trade foundation<br/>guarded order path, CONFIRM gate, journal,<br/>kill and restart drills"]
+    S1 --> G1{"Execution controls complete?<br/>T-T1a duplicate, T-T1b expiry"}
+    G1 -->|no| S1
+    G1 -->|yes| V76["T-V7 fill reconstruction<br/>then T-V6 signed funding"]
+    V76 --> S2["T-B1-S2 realistic profit reporting<br/>fills, misses, fees, slippage, funding"]
+    S2 --> V35["T-V3 regime definition and<br/>T-V5 block bootstrap fixed in writing"]
+    V35 --> S3["Stage 2: return sources<br/>B1 trend BTC / ETH / SOL"]
+    S3 --> G{"V0-V3 gates"}
+    G -->|fail| RET["Cell not enabled:<br/>retire, resolve gaps<br/>or collect more evidence"]
+    G -->|pass| FWD["T-B1-S3 forward Demo<br/>under the approved rules"]
+    FWD --> OWN["Owner decision:<br/>continue, retire or extend"]
+    SIDE["T-S1 to T-S3 forward data collection<br/>runs alongside"] -.-> S3
+    T3["T3-0 to T3-8 method x instrument track<br/>M1/M2/M3, count gate, decision memo"] -.-> S3
+    X1["T-X1 MT5 adapter pilot<br/>unstarted until owner chooses"] -.-> OWN
+    COST["T-B-fills: 30 more Demo fills<br/>then replace cost defaults"] -.-> S2
+    RET -.-> S3
+```
+
 ## Stage 1: trade foundation
 
 | Item | State | Evidence |

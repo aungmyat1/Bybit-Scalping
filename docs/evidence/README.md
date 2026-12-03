@@ -38,6 +38,7 @@ and its date line are the authority.
 | [CHECK_TX1_MT5_BACKTEST.md](./CHECK_TX1_MT5_BACKTEST.md) | Checker agent | MT5 backtest procedure port (card T-X1, D25), two rounds |
 | [CHECK_MT5_STRATEGY_DB.md](./CHECK_MT5_STRATEGY_DB.md) | Checker agent | MT5 strategy database (T-X1, D25); completeness fixed by an exclusions table |
 | [CHECK_TE0_AUDIT.md](./CHECK_TE0_AUDIT.md) | Checker agent | Validation efficiency audit: measurements and cards T-E1..T-E8 approved; no optimisation approved |
+| [REWORK3_GRID_PARITY.md](./REWORK3_GRID_PARITY.md) | `scripts/rework3_grid_evidence.py`, `scripts/rework3_mutation_check.py` | Grid parity evidence for C-1 criterion 9 (Maker; not a verdict) |
 | [trials.jsonl](./trials.jsonl) | `ledger.py` | The trial ledger (tracked on purpose) |
 
 Raw scenario logs (`lifecycle-evidence.jsonl`, `live-kill-evidence.jsonl`) are

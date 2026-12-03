@@ -22,7 +22,7 @@ from backtest_trend import backtest  # noqa: E402
 from bybit_ai_exec.costs import round_trip_cost  # noqa: E402
 from bybit_ai_exec.edgelab import funnel, robustness  # noqa: E402
 from bybit_ai_exec.edgelab.holdout import B1_FORWARD_WINDOW, B1_HISTORY_WINDOW  # noqa: E402
-from bybit_ai_exec.runcache import RunCache  # noqa: E402
+from bybit_ai_exec.runcache import RunCache, window_digest  # noqa: E402
 from stop_distribution import load_bars  # noqa: E402
 
 SPEC = ROOT / "specs" / "b1-btcusdt-h4-v1.json"
@@ -54,9 +54,51 @@ def _sha256_file(path):
     return digest.hexdigest()
 
 
-def build(bars, spec_sha, *, cache=None, data_sha256=None):
+def _reference_trades(bars, rt, *, cache=None, data_sha256=None,
+                      window_sha256=None):
+    """The base cell's trades, from the shared cache when it is available.
+
+    The report used to call `backtest_trend.backtest` directly and ignore the
+    cache it was handed (Checker check 8: "0 hits, 0 misses, 45.35 seconds;
+    supplied cache is ignored"). It now goes through the same canonical-record
+    path as the grid and the walk-forward, so a run after a grid run is served
+    from the cache and the two cannot disagree about the base cell.
+
+    The returned shape is `backtest_trend.backtest`'s: a list of dicts with
+    `side`, `r`, `stop_frac`, `bars_held` and `entry_utc`. The records carry
+    more than that; the extra fields are dropped here so every existing reader
+    of `ref` keeps working unchanged.
+    """
+    from bybit_ai_exec import b1_walkforward as W
+    from bybit_ai_exec.strategy.trend_following import (
+        EMA_PERIOD,
+        ENTRY_LOOKBACK,
+        EXIT_LOOKBACK,
+    )
+
+    if cache is None or not data_sha256:
+        return backtest(bars, rt_cost=rt)
+    if not window_sha256:
+        from bybit_ai_exec.runcache import window_digest
+
+        window_sha256 = window_digest(bars)
+    records = W._simulate(
+        bars, entry_lookback=ENTRY_LOOKBACK, exit_lookback=EXIT_LOOKBACK,
+        ema_period=EMA_PERIOD, rt_cost=rt, records=True, consumer="report",
+        cache=cache, data_sha256=data_sha256, window_sha256=window_sha256)
+    return [{"side": row["side"], "r": row["r"],
+             "stop_frac": row["stop_frac"], "bars_held": row["bars_held"],
+             "entry_utc": row["entry_utc"]} for row in records]
+
+
+def build(bars, spec_sha, *, cache=None, data_sha256=None, window_sha256=None):
     rt = round_trip_cost(entry_is_maker=True, exit_is_maker=True)
-    ref = backtest(bars, rt_cost=rt)
+    # T-E3/Checker check 8: the report's reference simulation is the same
+    # computation the grid and the walk-forward perform for the base cell, so it
+    # reads the shared canonical per-trade records instead of re-simulating. The
+    # cache is a memo: a hit appends nothing and changes no number.
+    ref = _reference_trades(bars, rt, cache=cache, data_sha256=data_sha256,
+                            window_sha256=window_sha256)
     cands, trades = funnel.run_funnel(bars, rt_cost=rt)
     # `cache` and `data_sha256` are accepted for interface symmetry with the
     # other workloads. The two simulations here are 0.1 s each on the full H4
@@ -300,10 +342,17 @@ def main():
     # hashing the prefix costs more than recomputing it.
     cache = RunCache(args.cache_dir, enabled=not args.no_cache)
     data_sha = _sha256_file(args.data)
-    built = build(bars, spec_sha, cache=cache, data_sha256=data_sha)
+    window_sha = window_digest(bars)
+    built = build(bars, spec_sha, cache=cache, data_sha256=data_sha,
+                  window_sha256=window_sha)
     text = render(bars, spec_sha, *built)
     Path(args.out).write_text(text, encoding="utf-8")
     print(text)
+    # T-E3/Checker check 8: report the cache usage per consumer, so "the report
+    # ignores the cache" is visible rather than inferred from a stopwatch.
+    for name, stats in cache.consumer_stats().items():
+        print(f"cache[{name}]: {stats['hits']} hit(s), "
+              f"{stats['misses']} miss(es) on {stats['accesses']} access(es)")
 
 
 if __name__ == "__main__":

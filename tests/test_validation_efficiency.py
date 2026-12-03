@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from bybit_ai_exec import b1_walkforward as W  # noqa: E402
 from bybit_ai_exec import runcache  # noqa: E402
 from bybit_ai_exec.costs import round_trip_cost  # noqa: E402
-from bybit_ai_exec.ledger import Ledger, Trial  # noqa: E402
+from bybit_ai_exec.ledger import Ledger, Trial, dispersion  # noqa: E402
 
 DATA = ROOT / "data" / "BTCUSDT_240m_bars.csv"
 GRID = tuple(itertools.product((40, 55, 70), (10, 20, 30), (150, 200, 250)))
@@ -755,6 +755,154 @@ def test_unproven_legacy_keys_are_listed(tmp_path):
     assert led.provenance() == {}
 
 
+# -- A1: the pre-append resolver (Checker round 3, check 5) ----------------
+
+def _proven_ledger(tmp_path, *, rows=3):
+    """A legacy ledger plus provenance records, as the real repo has."""
+    import json
+
+    ledger = tmp_path / "trials.jsonl"
+    legacy = []
+    for index in range(rows):
+        trial = Trial(dataset_id="BTCUSDT_240m_bars", spec_sha256="spec1",
+                      cost_model_version="costs-v1", rule="trend_following",
+                      params=(("ema_period", str(200 + index)),), setups=10,
+                      expectancy_r="0.1", sharpe_r="0.2")
+        Ledger(ledger).append(trial)
+        legacy.append(trial)
+    # Every record names the same CSV, which is what the real file does: the
+    # content hash identifies the dataset, not the trial.
+    with (tmp_path / "trial_provenance.jsonl").open("w", encoding="utf-8") as fh:
+        for trial in legacy:
+            fh.write(json.dumps({
+                "legacy_key": trial.legacy_key(),
+                "data_sha256": "a" * 64,
+                "cost_model_version": "costs-v1",
+                "dataset_id": trial.dataset_id,
+                "source": "test"}) + "\n")
+    return ledger, legacy
+
+
+def test_a_pending_content_trial_resolves_before_it_is_appended(tmp_path):
+    """The check-5 defect: resolution needed the content row to already exist.
+
+    A caller asks "is this append redundant?" *before* appending. If the answer
+    is only correct once the row is present, the first replay adds a redundant
+    row and the count inflates.
+    """
+    import dataclasses
+
+    ledger, legacy = _proven_ledger(tmp_path)
+    led = Ledger(ledger)
+    pending = dataclasses.replace(legacy[0], data_sha256="a" * 64)
+    assert pending.content_key() not in {t.content_key() for t in led.entries()}
+    assert led.identity_of(pending) == legacy[0].legacy_key()
+    assert led.identity_of(pending) in led.identities()
+
+
+def test_a_proven_replay_appends_no_row_on_the_first_run(tmp_path):
+    """End to end: the caller-side skip must work on the cold run."""
+    import dataclasses
+
+    ledger, legacy = _proven_ledger(tmp_path)
+    led = Ledger(ledger)
+    before = led.trial_count()
+    recorded = led.identities()
+    for trial in legacy:
+        pending = dataclasses.replace(trial, data_sha256="a" * 64)
+        if led.identity_of(pending) not in recorded:
+            led.append(pending)
+            recorded.add(led.identity_of(pending))
+    assert len(led.entries()) == len(legacy), "a proven replay appended a row"
+    assert led.trial_count() == before
+
+
+def test_a_pending_trial_with_changed_data_is_not_aliased(tmp_path):
+    """Different content is a different trial, pending or not."""
+    import dataclasses
+
+    ledger, legacy = _proven_ledger(tmp_path)
+    led = Ledger(ledger)
+    changed = dataclasses.replace(legacy[0], data_sha256="b" * 64)
+    assert led.identity_of(changed) == changed.content_key()
+    assert led.identity_of(changed) not in led.identities()
+
+
+def test_a_pending_trial_with_changed_costs_is_not_aliased(tmp_path):
+    import dataclasses
+
+    ledger, legacy = _proven_ledger(tmp_path)
+    led = Ledger(ledger)
+    changed = dataclasses.replace(legacy[0], data_sha256="a" * 64,
+                                  cost_model_version="costs-v2")
+    assert led.identity_of(changed) == changed.content_key()
+
+
+def test_a_pending_trial_with_changed_params_is_not_aliased(tmp_path):
+    """The record names one cell; a different cell is a different trial."""
+    import dataclasses
+
+    ledger, legacy = _proven_ledger(tmp_path)
+    led = Ledger(ledger)
+    changed = dataclasses.replace(legacy[0], data_sha256="a" * 64,
+                                  params=(("ema_period", "999"),))
+    assert led.identity_of(changed) == changed.content_key()
+
+
+def test_a_renamed_pending_trial_still_aliases(tmp_path):
+    """The file name is not evidence, so a rename must not create a trial."""
+    import dataclasses
+
+    ledger, legacy = _proven_ledger(tmp_path)
+    led = Ledger(ledger)
+    renamed = dataclasses.replace(legacy[0], data_sha256="a" * 64,
+                                  dataset_id="renamed_copy")
+    assert led.identity_of(renamed) == legacy[0].legacy_key()
+
+
+def test_the_real_ledger_replay_leaves_every_statistic_unchanged(tmp_path):
+    """Checker check 5, on the real ledger with the real provenance file.
+
+    The historical CSV bytes are reconstructed from the Git blob with the
+    recorded Windows line endings, so the content hash matches the provenance
+    record. A cold replay must then add no row and move no statistic.
+    """
+    import shutil
+    import subprocess
+
+    if not DATA.is_file():
+        pytest.skip("BTCUSDT H4 data not present")
+    ledger = tmp_path / "trials.jsonl"
+    shutil.copy(ROOT / "docs" / "evidence" / "trials.jsonl", ledger)
+    shutil.copy(ROOT / "docs" / "evidence" / "trial_provenance.jsonl",
+                tmp_path / "trial_provenance.jsonl")
+    blob = subprocess.run(
+        ["git", "show", "3eb18a7:data/BTCUSDT_240m_bars.csv"],
+        capture_output=True, cwd=str(ROOT)).stdout
+    if not blob:
+        pytest.skip("the historical blob is not in this clone")
+    historical = tmp_path / "BTCUSDT_240m_bars.csv"
+    historical.write_bytes(blob.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+
+    def snapshot():
+        led = Ledger(ledger)
+        return (len(led.entries()), led.trial_count(),
+                led.trial_count(rule="trend_following"),
+                len(led.sharpes(rule="trend_following")),
+                dispersion(led.sharpes(rule="trend_following")))
+
+    before = snapshot()
+    for tag in ("cold", "warm"):
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "b1_grid.py"),
+             "--data", str(historical), "--ledger", str(ledger),
+             "--cache-dir", str(tmp_path / "cache"),
+             "--out", str(tmp_path / f"{tag}.md")],
+            capture_output=True, text=True, cwd=str(ROOT))
+        assert result.returncode == 0, result.stderr[-800:]
+        assert snapshot() == before, f"the {tag} replay moved a statistic"
+
+
 def test_the_real_ledger_has_provenance_for_every_trend_trial():
     """The 29 trend trials are the ones the provenance file was built for."""
     led = Ledger(ROOT / "docs" / "evidence" / "trials.jsonl")
@@ -798,13 +946,174 @@ def test_the_causality_attacks_keep_the_short_series_guard():
 
 
 def test_the_search_size_is_measured_not_declared(tmp_path):
-    """FIX 2d: a five-cell run must not report a 27-cell search."""
+    """AM-1: a five-cell view must not report a 27-cell search.
+
+    The two numbers are named apart. `search_size()` is what this invocation
+    asked the cache for; the deflation count comes from the ledger. An earlier
+    warning told the reader to deflate on the cache access count, which would
+    have shrunken a 27-cell campaign to a five-cell view.
+    """
     cache = runcache.RunCache(tmp_path / "cache")
     for index in range(5):
         cache.get(f"cell-{index}")
     assert cache.search_size() == 5
     assert cache.stats()["search_size"] == 5
     assert cache.stats()["declared_search_size"] == 27
+    # The deflation input is the declared grid, never the access count.
+    assert cache.campaign_search_size() == 27
+    assert cache.campaign_search_size(declared=False) == 5
+
+
+def test_a_five_cell_view_keeps_the_campaign_count(tmp_path):
+    """Checker check 6: viewing five cells of a 27-cell search keeps 27.
+
+    The ledger is the record of the search; a subset view is a view of it. The
+    cache access count is reported separately and is never the deflation input.
+    """
+    ledger = tmp_path / "trials.jsonl"
+    led = Ledger(ledger)
+    for index in range(27):
+        led.append(_trial(params=(("ema_period", str(150 + index)),)))
+    assert led.trial_count(rule="trend_following") == 27
+
+    cache = runcache.RunCache(tmp_path / "cache")
+    recorded = led.identities()
+    for index in range(5):
+        cache.get(f"view-{index}")
+        trial = _trial(params=(("ema_period", str(150 + index)),))
+        if led.identity_of(trial) not in recorded:
+            led.append(trial)
+            recorded.add(led.identity_of(trial))
+    assert cache.search_size() == 5, "the view asked about five cells"
+    assert led.trial_count(rule="trend_following") == 27, \
+        "the view shrank the campaign count"
+
+
+def test_renaming_the_dataset_does_not_reset_the_campaign_count(tmp_path):
+    """Checker check 7: a rename is not a new search."""
+    ledger = tmp_path / "trials.jsonl"
+    led = Ledger(ledger)
+    for index in range(27):
+        led.append(_trial(params=(("ema_period", str(150 + index)),)))
+    before = led.trial_count(rule="trend_following")
+    recorded = led.identities()
+    for index in range(27):
+        renamed = _trial(dataset_id="renamed_copy",
+                         params=(("ema_period", str(150 + index)),))
+        if led.identity_of(renamed) not in recorded:
+            led.append(renamed)
+            recorded.add(led.identity_of(renamed))
+    assert led.trial_count(rule="trend_following") == before == 27
+
+
+def test_a_separate_campaign_has_its_own_count(tmp_path):
+    """Checker check 7: a declared fixture campaign is its own search."""
+    ledger = tmp_path / "fixture.jsonl"
+    led = Ledger(ledger)
+    for index in range(3):
+        led.append(_trial(dataset_id="fixture_data",
+                          params=(("ema_period", str(150 + index)),)))
+    assert led.trial_count(rule="trend_following") == 3
+    assert len(led.sharpes(rule="trend_following")) == 3
+
+
+def test_the_cache_reports_hits_per_consumer(tmp_path):
+    """Checker check 8: a total hit count cannot show which consumer reused."""
+    cache = runcache.RunCache(tmp_path / "cache")
+    cache.put("k" * 64, {"trades": []}, consumer="grid")
+    cache.get("k" * 64, consumer="grid")
+    cache.get("k" * 64, consumer="report")
+    cache.get("j" * 64, consumer="report")
+    stats = cache.consumer_stats()
+    assert stats["grid"] == {"hits": 1, "misses": 0, "accesses": 1}
+    assert stats["report"] == {"hits": 1, "misses": 1, "accesses": 2}
+
+
+def test_a_cached_payload_round_trips_exact_decimals(tmp_path):
+    """Checker check 8: canonical per-trade records keep exact Decimal values."""
+    from datetime import datetime, timezone
+
+    cache = runcache.RunCache(tmp_path / "cache")
+    records = [{"side": "Buy", "r": Decimal("0.123456789012345678901234567"),
+                "stop_frac": Decimal("0.01275417529330572808833678399"),
+                "bars_held": 7, "entry_index": 354, "exit_index": 361,
+                "entry_utc": datetime(2024, 5, 1, tzinfo=timezone.utc),
+                "exit_utc": datetime(2024, 5, 2, tzinfo=timezone.utc),
+                "entry": Decimal("11128"), "stop": Decimal("11000"),
+                "exit_price": Decimal("11200"), "risk": Decimal("128"),
+                "cost_r": Decimal("0.01922764578833693304535637149")}]
+    cache.put("k" * 64, {"trades": runcache.trades_to_json(records)})
+    back = runcache.trades_from_json(cache.get("k" * 64)["trades"])
+    assert back == records
+    assert back[0]["r"] == records[0]["r"]
+
+
+def test_a_cached_record_with_an_untagged_field_is_refused():
+    """Fail closed: a payload this module did not write is not decoded."""
+    with pytest.raises(runcache.RunCacheError, match="no tag"):
+        runcache.trades_from_json([{"r": "0.5"}])
+    with pytest.raises(runcache.RunCacheError, match="must be an object"):
+        runcache.trades_from_json(["0.5"])
+
+
+def test_the_grid_and_the_report_share_one_cache_entry(tmp_path):
+    """Checker check 8: cross-workload reuse, not two parallel computations."""
+    import b1_edgelab_report as rep
+
+    if not DATA.is_file():
+        pytest.skip("BTCUSDT H4 data not present")
+    from stop_distribution import load_bars
+
+    bars = load_bars(str(DATA))
+    rt = round_trip_cost(entry_is_maker=True, exit_is_maker=True)
+    cache = runcache.RunCache(tmp_path / "cache")
+    sha = runcache.file_sha256(DATA)
+    window = runcache.window_digest(bars)
+
+    records = W._simulate(bars, entry_lookback=55, exit_lookback=20,
+                          ema_period=200, rt_cost=rt, records=True,
+                          consumer="grid", cache=cache, data_sha256=sha,
+                          window_sha256=window)
+    assert cache.stats()["misses"] == 1
+    built = rep.build(bars, "0" * 64, cache=cache, data_sha256=sha,
+                      window_sha256=window)
+    ref = built[1]
+    assert len(ref) == len(records)
+    assert [t["r"] for t in ref] == [row["r"] for row in records]
+    assert cache.consumer_stats()["report"]["hits"] == 1, \
+        "the report re-simulated instead of reusing the grid's entry"
+
+
+def test_the_report_matches_an_uncached_build(tmp_path):
+    """A cache hit must not change a single number in the report."""
+    import b1_edgelab_report as rep
+
+    bars = _bars(limit=1200)
+    cache = runcache.RunCache(tmp_path / "cache")
+    sha = "a" * 64
+    window = runcache.window_digest(bars)
+    uncached = rep.build(bars, "0" * 64)
+    cached = rep.build(bars, "0" * 64, cache=cache, data_sha256=sha,
+                       window_sha256=window)
+    assert [t["r"] for t in uncached[1]] == [t["r"] for t in cached[1]]
+    assert uncached[4] == cached[4]  # the `same` flag
+    assert uncached[5].pooled == cached[5].pooled
+
+
+def test_the_walk_forward_pbo_consumer_records_hits(tmp_path):
+    """Checker check 8: the PBO path must record its own cache usage."""
+    bars = _bars(limit=1200)
+    rt = round_trip_cost(entry_is_maker=True, exit_is_maker=True)
+    cache = runcache.RunCache(tmp_path / "cache")
+    sha, window = "a" * 64, runcache.window_digest(bars)
+    W.aligned_block_returns(bars, rt_cost=rt, blocks=4, cache=cache,
+                            data_sha256=sha, window_sha256=window)
+    first = cache.consumer_stats()["pbo"]
+    assert first["misses"] == 27 and first["hits"] == 0
+    W.aligned_block_returns(bars, rt_cost=rt, blocks=4, cache=cache,
+                            data_sha256=sha, window_sha256=window)
+    second = cache.consumer_stats()["pbo"]
+    assert second["hits"] == 27, "the PBO recomputed cells it had cached"
 
 
 def test_a_long_series_is_not_cached():
