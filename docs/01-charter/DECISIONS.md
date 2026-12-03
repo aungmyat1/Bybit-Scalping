@@ -35,3 +35,32 @@ frozen artefact. Newest last. Format: date, decision, reason, source.
 | D28 | 2026-12-03 | **Named mission M-B1-MT5-ENG-1 approved (exception to D25 for this mission only).** Claude may open the owner's MT5 terminal through computer use, compile the B1 EA in MetaEditor, and run the Strategy Tester for the configuration in [B1_MT5_ENG_RUN_SHEET.md](../06-plans/B1_MT5_ENG_RUN_SHEET.md) only: B1 EA, VT `BTCUSD`, H4, the Tester's built-in broker history (no external download). Because VT BTCUSD is REJECTED in D0, every result is labelled `ENGINEERING_ONLY`: it tests the EA, parity and pipeline, never feeds a gate, the trial ledger or B1's edge status. No live chart EA, no order outside the Tester, no account or terminal-setting change, no login. The run starts only after the EA card (T-X7, DeepSeek) has a Codex parity PASS. | Owner answers: "Yes, named mission"; "B1 on VT BTCUSD"; "BTCUSD, engineering-only"; EA by DeepSeek card. | [B1_MT5_REQUIREMENTS.md](../06-plans/B1_MT5_REQUIREMENTS.md) |
 | D29 | 2026-12-03 | **MT5 funnel method adopted for B1, engineering only (amends D28 and T-X7).** The B1 rule stays locked; only entry channel, exit channel and EMA period become Tester inputs (defaults 55/20/200), optimised on the existing coarse 3×3×3 grid (27 passes, complete algorithm, no genetic search, no finer steps). Lot size is never optimised. Runs use the Strategy Tester with real ticks on VT BTCUSD only; no EA on a chart. All results are `ENGINEERING_ONLY` (D0 rejected VT BTCUSD): they do not feed a gate, the trial ledger or B1's status. | Owner: "use mt5 live tester and funnelization method"; answers "Strategy Tester, real ticks" and "VT BTCUSD, engineering only". | [B1_MT5_FUNNEL.md](../06-plans/B1_MT5_FUNNEL.md) |
 | D30 | 2026-12-03 | **Edge-development plan revision 2 accepted.** OD-1: R-1 confirmed; D29 is the owner's. OD-2: no OHLC-modelled or other-symbol (F8) runs for now. OD-3: plan and protect verification evidence as early as possible; run the exposure audit now and name and protect a verification population before development of any new child; before verification is authorised, demonstrate that the evidence was not used to develop or select the candidate; until then verification is BLOCKED. OD-4: T-E9 (descriptive), T-G1-G5 and T-X9 authorised as tooling only (no campaign, no ablations, no T-G4/T-G5 demonstrations). OD-5: deferred until OD-3 is met. AM-1..AM-6, corrected C-1 and narrowed DS-1 accepted; DS-2 released under OD-4. | Owner: "accept" on the drafted acceptance, with OD-3 in the owner's words. | [EDGE_DEV_WORKFLOW.md](../06-plans/EDGE_DEV_WORKFLOW.md), [EDGE_DEV_CARDS.md](../06-plans/cards/EDGE_DEV_CARDS.md) |
+
+## D30 approval-provenance clarification (2026-12-03)
+
+D30 is preserved above as recorded. Its quoted owner message, `accept`, has not
+been independently located in the evidence available to this Codex session.
+Codex's preceding technical review confirmed merge facts and search-accounting
+requirements; it did not approve OD-1 through OD-5. The owner has been asked for
+the wording or reference if approval occurred in another session.
+
+This is an audit clarification, not a new owner decision or a revocation of an
+approval that may exist elsewhere. Until that evidence is supplied, work relying
+solely on D30 has approval provenance **UNVERIFIED**; earlier permissions under
+D25-D29 remain separate. D30 itself defers OD-5 and does not approve a research
+campaign. The plan's revised verification wording is a recommendation, not an
+amendment to D30's recorded owner instruction.
+
+## Additional owner decisions
+
+| # | Date | Decision | Reason | Source |
+|---|---|---|---|---|
+| D31 | 2026-12-03 | **Scoped next steps explicitly authorized.** C-1 is assigned to Codex under the corrected search-accounting criteria. DS-1 is assigned to DeepSeek and includes fixing the latest Checker failures, not merely rerunning passing tests. The OD-3 exposure audit may proceed. DS-2 (T-E9 descriptive metrics, T-G1 through T-G5 and T-X9) is authorized as tooling only; its fixtures and review dependencies remain as stated in the cards. OD-5 waits until a protected verification population exists. No real research campaign, rule-removal experiment, additional MT5 run, trade, commit or push is authorized by this instruction. This new instruction supplies current authority for the listed work without authenticating D30's historical quote. | Owner: "C-1: Codex."; "DS-1: DeepSeek; this now includes fixing the latest Checker failures."; "Exposure audit for OD-3."; "DS-2 tooling (T-E9 descriptive, T-G1 to T-G5, T-X9) as tooling only."; "OD-5 waits until a protected verification population exists." | Owner message in this session, 2026-12-03; [EDGE_DEV_CARDS.md](../06-plans/cards/EDGE_DEV_CARDS.md) |
+
+**Provenance confirmed (2026-12-03).** The owner re-confirmed D30 with a second
+"accept" in the same Claude Code session (id 6caba6c2-2978-40b7-817a-aa3df985c869)
+that drafted D30. That session's sequence was: a drafted acceptance, OD-3 replaced
+with the owner's wording ("Plan and protect verification evidence as early as
+possible. Before verification is authorized, demonstrate that it was not used to
+develop or select the candidate."), "accept", and then "accept" again in response to
+this clarification. D30's approval provenance is **VERIFIED**. OD-5 stays deferred.

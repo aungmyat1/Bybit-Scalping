@@ -22,7 +22,12 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from bybit_ai_exec.costs import round_trip_cost  # noqa: E402
 from bybit_ai_exec.gates import v3_plateau  # noqa: E402
 from bybit_ai_exec.ledger import Ledger, Trial  # noqa: E402
-from bybit_ai_exec.runcache import RunCache, cache_key, code_version  # noqa: E402
+from bybit_ai_exec.runcache import (  # noqa: E402
+    RunCache,
+    cache_key,
+    code_version,
+    window_digest,
+)
 from backtest_trend import backtest, summarise  # noqa: E402
 from stop_distribution import load_bars  # noqa: E402
 
@@ -87,12 +92,17 @@ def main():
     # append-only and the cache is a memo, so neither can rewrite the other.
     cache = RunCache(args.cache_dir, enabled=not args.no_cache)
     code_sha = code_version(ROOT)
+    # The window digest identifies the bars this run will actually read. The
+    # data hash alone identified the file, so a different slice of the same file
+    # could collide (Checker check 9).
+    window_sha = window_digest(bars)
     recorded = ledger.identities()
     rows, neighbours = [], []
     for entry, exit_, ema in itertools.product(ENTRY, EXIT, EMA):
         params = (("ema_period", str(ema)), ("entry_lookback", str(entry)),
                   ("exit_lookback", str(exit_)))
-        key = cache_key(data_sha256=data_sha, code_sha256=code_sha,
+        key = cache_key(data_sha256=data_sha, window_sha256=window_sha,
+                        code_sha256=code_sha,
                         params=dict(params), cost_model_version="costs-v1")
         payload = cache.get(key)
         if payload is not None:
@@ -131,17 +141,18 @@ def main():
     lines += ["", f"**V3: {verdict.verdict.value}** - {verdict.detail}", ""]
     Path(args.out).write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(lines[-2])
-    # T-E3: report the cache usage so a warm run is visibly a warm run. A hit
-    # count of 0 on a repeat run means the cache is not working, which is worth
-    # seeing rather than inferring from a stopwatch.
+    # T-E3/AM-1: report the cache usage so a warm run is visibly a warm run, and
+    # report the two counts apart. `accesses` is what this invocation asked the
+    # cache for; `campaign trials` is the ledger's identity count, which is the
+    # only number a deflation may use. A five-cell view of a 27-cell search asks
+    # the cache about five keys and must still deflate against 27.
     stats = cache.stats()
-    print(f"cache: {stats['hits']} hit(s), {stats['misses']} miss(es), "
-          f"search size {stats['search_size']} "
-          f"(declared {stats['declared_search_size']})")
-    if stats["search_size"] != stats["declared_search_size"]:
-        print(f"WARNING: this run simulated {stats['search_size']} cell(s), "
-              f"not the declared {stats['declared_search_size']}. A deflation "
-              "must use the number actually run.")
+    search = ledger.trial_count(rule="trend_following")
+    print(f"cache: {stats['hits']} hit(s), {stats['misses']} miss(es) on "
+          f"{stats['search_size']} cache access(es) in this invocation")
+    print(f"search history: {search} distinct trend trials in the ledger "
+          f"(declared grid {stats['declared_search_size']}). A deflation uses "
+          "the ledger count, never the cache access count.")
     return 0
 
 

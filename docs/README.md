@@ -102,6 +102,13 @@ record, not a rule.
 | [NEXT_STAGE_PLAN.md](./06-plans/NEXT_STAGE_PLAN.md) | Cards, forward data design and operating routine |
 | [OWNER_DECISION_SHEET.md](./06-plans/OWNER_DECISION_SHEET.md) | Concrete owner choices for the B1 study |
 | [MT5_OWNER_INPUT_PACK.md](./06-plans/MT5_OWNER_INPUT_PACK.md) | The five owner inputs that unblock the first MT5 run |
+| [B1_MT5_FUNNEL.md](./06-plans/B1_MT5_FUNNEL.md) | B1 MT5 funnel: 3 coarse inputs, 27 passes, engineering only (D29) |
+| [EDGE_DEV_WORKFLOW.md](./06-plans/EDGE_DEV_WORKFLOW.md) | Edge development workflow, revision 2; scoped work authorized by D31; cards in [EDGE_DEV_CARDS.md](./06-plans/cards/EDGE_DEV_CARDS.md) |
+| [OD3_EXPOSURE_AUDIT.md](./06-plans/OD3_EXPOSURE_AUDIT.md) | D31-authorized local exposure audit; no protected verification population established; OD-5 deferred |
+| [DEEPSEEK_T-X7b_X8_E5.md](./06-plans/cards/DEEPSEEK_T-X7b_X8_E5.md) | DeepSeek batch: B1 EA rework, MT5 Monte Carlo, funnel metrics |
+| [DEEPSEEK_REWORK_T-E1-E4.md](./06-plans/cards/DEEPSEEK_REWORK_T-E1-E4.md) | Historical Maker rework after the first T-E1-E4 Checker FAIL; retained as review history |
+| [CODEX_CHECK_T-E1-E4.md](./06-plans/cards/CODEX_CHECK_T-E1-E4.md) | Restored original T-E1-E4 Checker prompt; C-1 applies the current narrow recheck criteria |
+| [T-D1_PROJECT_OVERVIEW_DEEPSEEK.md](./06-plans/cards/T-D1_PROJECT_OVERVIEW_DEEPSEEK.md) | DeepSeek card: project overview document |
 | [MERGE_READINESS.md](./06-plans/MERGE_READINESS.md) | Whether `restructure` can merge |
 | [THREE_METHODS_PLAN.md](./06-plans/THREE_METHODS_PLAN.md) | Validation of the three MT5 methods and LSMC |
 | [PROFIT_PATH_PLAN.md](./06-plans/PROFIT_PATH_PLAN.md) | Earlier plan with audit amendments |

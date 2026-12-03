@@ -39,6 +39,25 @@ NO_BREAKOUT = "NO_BREAKOUT"
 AGAINST_EMA = "AGAINST_EMA"
 NON_POSITIVE_RISK = "NON_POSITIVE_RISK"
 
+# The stable rule-id vocabulary (EDGELAB_PORT.md section 1). The MT5 EA exports
+# these ids in `B1_funnel_<symbol>.csv`, so parity can compare per-bar rejects
+# without translating. A Python reason code maps to exactly one rule id; the
+# mapping is the contract between the two implementations.
+RULE_IDS = {
+    IN_POSITION: "FLAT_V1",
+    HISTORY_NOT_READY: "HISTORY_READY_V1",
+    NO_BREAKOUT: "DONCHIAN55_BREAKOUT_V1",
+    AGAINST_EMA: "EMA200_ALIGNED_V1",
+    NON_POSITIVE_RISK: "STOP_POSITIVE_V1",
+}
+PASS_ID = "PASS"
+EXECUTION_ID = "FILL_AT_SIGNAL_CLOSE_V1"
+
+# The channel ids are parameterised in the EA (D29) but the rule id stays the
+# frozen name: the id names the rule, not the cell. A 40/20/150 cell is still
+# `DONCHIAN55_BREAKOUT_V1` because it is the same rule with a different
+# parameter, which is exactly how FUNNEL_MODEL treats a child funnel.
+
 # Gating rules, in order, with their phase. Each is a frozen B1 rule.
 RULES = (
     ("CONTEXT", "FLAT_V1", True, "one position at a time (backtest)"),
@@ -229,3 +248,245 @@ def rule_expectancy(candidates, trades):
         row("COST_WITHIN_V0_CAP", cost_pass, cost_fail,
             "diagnostic tag, not a gating rule"),
     ]
+
+
+# ---------------------------------------------------------------------------
+# T-E5: funnel metrics. All REPORT-ONLY (see EDGELAB_PORT.md section 6).
+#
+# Ranking rule: EXPECTANCY IN R FIRST, WIN RATE SECOND. A rule that lowers the
+# win rate and raises expectancy is not weak, and a win-rate-only table says the
+# opposite. Every row below carries both, with expectancy first.
+# ---------------------------------------------------------------------------
+
+def rule_id(candidate):
+    """The stable rule id for a candidate's first reject (or PASS).
+
+    The same vocabulary the MT5 EA exports (`RULE_IDS`, `PASS_ID`), so a Python
+    row and an EA row name the same rule.
+    """
+    if not candidate.rejected:
+        return PASS_ID
+    return RULE_IDS[candidate.reason]
+
+
+def _rule_order():
+    """The gating rules in the order the funnel applies them."""
+    return [rule for _phase, rule, gating, _note in RULES
+            if gating and rule != "FILL_AT_SIGNAL_CLOSE_V1"]
+
+
+def _pass_fail_rs(candidates, trades):
+    """Per rule: the populations around it, for every metric below.
+
+    The chain uses first-reject accounting. Each candidate stops at exactly one
+    rule (or PASS), so for a given rule:
+
+    - `seen_n`      candidates that reached it (stop at or after this rule)
+    - `rejected_n`  candidates whose first reject is this rule
+    - `passed_n`    seen_n - rejected_n (candidates that went on)
+    - `pass_r`      R of the taken trades: the realised PASS side, and the only
+                    population with an outcome
+    - `fail_r`      counterfactual R of the rejected side, where one exists
+                    (the EMA rule only); `fail_n` is then its length, else the
+                    rejected count. A count-only reject has no R, and inventing
+                    one would be a fabricated number.
+
+    The last rule in the chain passes exactly the trades, so `passed_n ==
+    len(pass_r)` there; a rule that removes no candidate (`HISTORY_READY_V1`,
+    `STOP_POSITIVE_V1`) shows that too, which is the point.
+    """
+    order = _rule_order()
+    taken = [t["r"] for t in trades]
+    stops = [rule_id(c) for c in candidates]
+    rows = {}
+    for position, rule in enumerate(order):
+        phase = next(p for p, r, _g, _n in RULES if r == rule)
+        seen = [s for s in stops
+                if s == PASS_ID or (s in order and order.index(s) >= position)]
+        rejected = [s for s in stops if s == rule]
+        fail_r = [c.hypothetical_r for c in candidates
+                  if rule_id(c) == rule and c.hypothetical_r is not None]
+        rows[rule] = {
+            "rule": rule, "phase": phase,
+            "seen_n": len(seen), "rejected_n": len(rejected),
+            "passed_n": len(seen) - len(rejected),
+            "pass_r": taken, "pass_n": len(taken),
+            "fail_r": fail_r,
+            "fail_n": len(fail_r) if fail_r else len(rejected),
+            "fail_measurable": bool(fail_r),
+        }
+    # COST_WITHIN_V0_CAP is a tag, not a gate: its split is of taken trades.
+    cost_pass = [t["r"] for t in trades if t["cost_r"] <= V0_MAX_COST_R]
+    cost_fail = [t["r"] for t in trades if t["cost_r"] > V0_MAX_COST_R]
+    rows["COST_WITHIN_V0_CAP"] = {
+        "rule": "COST_WITHIN_V0_CAP", "phase": "RISK",
+        "seen_n": len(trades), "rejected_n": len(cost_fail),
+        "passed_n": len(cost_pass), "pass_r": cost_pass,
+        "pass_n": len(cost_pass), "fail_r": cost_fail,
+        "fail_n": len(cost_fail), "fail_measurable": True,
+    }
+    return rows
+
+
+def _drawdown_r(values):
+    """Worst peak-to-trough decline of the cumulative R curve, in R."""
+    peak, worst, run = Decimal(0), Decimal(0), Decimal(0)
+    for value in values:
+        run += value
+        if run > peak:
+            peak = run
+        if peak - run > worst:
+            worst = peak - run
+    return worst
+
+
+def _pf(values):
+    gross_win = sum((v for v in values if v > 0), Decimal(0))
+    gross_loss = -sum((v for v in values if v < 0), Decimal(0))
+    if gross_loss == 0:
+        return None if gross_win == 0 else Decimal("Infinity")
+    return gross_win / gross_loss
+
+
+def phase_rule_economics(candidates, trades):
+    """Per phase and rule: PF, max drawdown R, avg win R, avg loss R.
+
+    The four metrics describe the rule's PASS side: the realised trades that
+    survived it. In B1's chain every gating rule up to OUTCOME keeps the same
+    trade set (only EMA removes candidates that would otherwise have traded),
+    so those rows repeat by construction — that is the finding, not a bug. The
+    `fail_*` columns are filled only where the FAIL side has an outcome in R
+    (the EMA counterfactual, and the cost split).
+    """
+    rows = []
+    for rule, row in _pass_fail_rs(candidates, trades).items():
+        wins = [v for v in row["pass_r"] if v > 0]
+        losses = [v for v in row["pass_r"] if v < 0]
+        fail_wins = [v for v in row["fail_r"] if v > 0]
+        fail_losses = [v for v in row["fail_r"] if v < 0]
+        rows.append({
+            "phase": row["phase"], "rule": rule,
+            "seen_n": row["seen_n"],
+            "pass_n": row["pass_n"], "fail_n": row["fail_n"],
+            "passed_n": row["passed_n"], "rejected_n": row["rejected_n"],
+            "profit_factor": _pf(row["pass_r"]),
+            "max_drawdown_r": _drawdown_r(row["pass_r"]),
+            "avg_win_r": _mean(wins), "avg_loss_r": _mean(losses),
+            "fail_profit_factor": _pf(row["fail_r"]) if row["fail_r"] else None,
+            "fail_avg_win_r": _mean(fail_wins),
+            "fail_avg_loss_r": _mean(fail_losses),
+            "fail_is_counterfactual": rule == "EMA200_ALIGNED_V1",
+        })
+    return rows
+
+
+def selection_effect(candidates, trades):
+    """Per rule: selection effect in R first, then win rate, then parent delta.
+
+    `selection_effect_r` = PASS mean R - FAIL mean R. `selection_effect_pp` =
+    PASS win% - FAIL win%. `delta_expectancy_vs_parent_r` = this rule's PASS
+    mean R minus its parent rule's PASS mean R, where the parent is the
+    preceding gating rule in the chain. A rule whose FAIL side has no outcome in
+    R (a count-only reject) gets `selection_effect_r = None` and a
+    `not_measurable` reason: inventing an R for a candidate that never traded
+    would be a fabricated number, which is worse than a blank.
+    """
+    rows = _pass_fail_rs(candidates, trades)
+    order = _rule_order()
+    out = []
+    previous_pass_mean = None
+    for rule in order + ["COST_WITHIN_V0_CAP"]:
+        row = rows[rule]
+        pass_mean = _mean(row["pass_r"])
+        fail_mean = _mean(row["fail_r"]) if row["fail_measurable"] else None
+        pass_win = _win(row["pass_r"])
+        fail_win = _win(row["fail_r"]) if row["fail_measurable"] else None
+        meas = fail_mean is not None
+        out.append({
+            "rule": rule, "phase": row["phase"],
+            "seen_n": row["seen_n"], "rejected_n": row["rejected_n"],
+            "passed_n": row["passed_n"],
+            "pass_n": row["pass_n"], "fail_n": row["fail_n"],
+            "selection_effect_r": (pass_mean - fail_mean) if meas else None,
+            "selection_effect_pp": ((pass_win - fail_win) * 100
+                                    if pass_win is not None
+                                    and fail_win is not None else None),
+            "pass_mean_r": pass_mean, "fail_mean_r": fail_mean,
+            "pass_win": pass_win, "fail_win": fail_win,
+            "delta_expectancy_vs_parent_r": (
+                pass_mean - previous_pass_mean
+                if pass_mean is not None and previous_pass_mean is not None
+                else None),
+            "not_measurable": None if meas else
+            "FAIL side has no outcome in R (count-only reject)",
+        })
+        if rule in order and pass_mean is not None:
+            previous_pass_mean = pass_mean
+    return out
+
+
+def outcome_metrics(candidates, trades):
+    """OUTCOME: stop-before-trail %, and avg win/loss R per exit type.
+
+    "Stop-before-trail" is the share of trades whose exit was the stop rather
+    than the trailing channel — the fraction of the rule's exits that took the
+    loss branch. Reported per exit type so a rule change can be compared on the
+    same axis (FUNNEL_MODEL: complete OUTCOME measures for each exit rule).
+    """
+    stops = sum(1 for t in trades if t["exit_type"] == "STOP")
+    by_type = {}
+    for trade in trades:
+        by_type.setdefault(trade["exit_type"], []).append(trade["r"])
+    rows = []
+    for exit_type, values in sorted(by_type.items()):
+        wins = [v for v in values if v > 0]
+        losses = [v for v in values if v < 0]
+        rows.append({
+            "exit_type": exit_type, "n": len(values),
+            "mean_r": _mean(values), "avg_win_r": _mean(wins),
+            "avg_loss_r": _mean(losses),
+            "profit_factor": _pf(values),
+        })
+    return {
+        "stop_share": (Decimal(stops) / len(trades)) if trades else None,
+        "stop_n": stops, "trail_n": len(trades) - stops,
+        "by_exit_type": rows,
+    }
+
+
+def load_config(path):
+    """The versioned funnel config: thresholds and the sample floor."""
+    import json
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def diagnose(selection, *, config):
+    """Diagnostic labels from `funnel_config_v1.json`.
+
+    `INSUFFICIENT_SAMPLE` when the rule's two populations are below the floor.
+    Otherwise `IMPROVING` / `WEAK_FUNNEL_CANDIDATE` / `NEUTRAL` from the
+    selection-effect thresholds, in R. A rule whose FAIL side is not measurable
+    gets `INSUFFICIENT_SAMPLE` with a `not_measurable` reason. REPORT-ONLY: the
+    thresholds are PROPOSED and the config says so.
+    """
+    floor = int(config["sample_floor"])
+    improving = Decimal(str(config["selection_effect_r"]["improving_min"]))
+    weak = Decimal(str(config["selection_effect_r"]["weak_max"]))
+    out = []
+    for row in selection:
+        n = row["pass_n"] + row["fail_n"]
+        effect = row["selection_effect_r"]
+        if effect is None or n < floor:
+            label = "INSUFFICIENT_SAMPLE"
+        elif effect >= improving:
+            label = "IMPROVING"
+        elif effect <= weak:
+            label = "WEAK_FUNNEL_CANDIDATE"
+        else:
+            label = "NEUTRAL"
+        out.append({"rule": row["rule"], "phase": row["phase"],
+                    "label": label, "n": n,
+                    "selection_effect_r": effect,
+                    "reason": row["not_measurable"]})
+    return out

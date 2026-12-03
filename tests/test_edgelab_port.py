@@ -243,3 +243,184 @@ def test_attack_sample_covers_signal_bars_and_catches_sparse_peek():
     assert any(funnel.signal_series(bars))
     res = robustness.causality_attacks(bars, sparse_peek, cutoffs=20)
     assert not all(ok for _n, ok, _d in res)
+
+
+# ---------------------------------------------------------------------------
+# T-E5: funnel metrics gap (selection effect, economics, outcome, labels)
+# ---------------------------------------------------------------------------
+
+def test_every_reason_maps_to_exactly_one_rule_id():
+    # The EA exports these ids, so the vocabulary is a contract, not a label.
+    assert set(funnel.RULE_IDS) == {funnel.IN_POSITION, funnel.HISTORY_NOT_READY,
+                                    funnel.NO_BREAKOUT, funnel.AGAINST_EMA,
+                                    funnel.NON_POSITIVE_RISK}
+    assert len(set(funnel.RULE_IDS.values())) == len(funnel.RULE_IDS)
+    assert funnel.PASS_ID not in funnel.RULE_IDS.values()
+    assert funnel.EXECUTION_ID not in funnel.RULE_IDS.values()
+
+
+def test_rule_id_is_pass_only_for_a_candidate_that_was_not_rejected():
+    bars = _bars()
+    cands, trades = funnel.run_funnel(bars, rt_cost=RT)
+    passes = [c for c in cands if not c.rejected]
+    assert len(passes) == len(trades)
+    assert all(funnel.rule_id(c) == funnel.PASS_ID for c in passes)
+    assert all(funnel.rule_id(c) in set(funnel.RULE_IDS.values())
+               for c in cands if c.rejected)
+
+
+def test_selection_effect_is_measurable_only_where_the_fail_side_traded():
+    bars = _bars()
+    cands, trades = funnel.run_funnel(bars, rt_cost=RT)
+    rows = {r["rule"]: r for r in funnel.selection_effect(cands, trades)}
+    ema = rows["EMA200_ALIGNED_V1"]
+    assert ema["selection_effect_r"] is not None
+    assert ema["fail_n"] > 0
+    # Expectancy first, win rate second: both are reported, R leads.
+    assert ema["selection_effect_pp"] is not None
+    # A count-only reject never traded, so it has no R and must not invent one.
+    for rule in ("FLAT_V1", "HISTORY_READY_V1", "DONCHIAN55_BREAKOUT_V1",
+                 "STOP_POSITIVE_V1"):
+        assert rows[rule]["selection_effect_r"] is None
+        assert "count-only" in rows[rule]["not_measurable"]
+
+
+def test_selection_effect_equals_pass_mean_minus_fail_mean():
+    bars = _bars()
+    cands, trades = funnel.run_funnel(bars, rt_cost=RT)
+    for row in funnel.selection_effect(cands, trades):
+        if row["selection_effect_r"] is None:
+            continue
+        assert row["selection_effect_r"] == pytest.approx(
+            row["pass_mean_r"] - row["fail_mean_r"])
+
+
+def test_delta_vs_parent_is_zero_where_the_pass_population_is_unchanged():
+    # Only the EMA rule removes candidates that would otherwise have traded, so
+    # every other gating rule keeps the same PASS set and a zero delta. That is
+    # the finding, not a bug.
+    bars = _bars()
+    cands, trades = funnel.run_funnel(bars, rt_cost=RT)
+    rows = {r["rule"]: r for r in funnel.selection_effect(cands, trades)}
+    assert rows["EMA200_ALIGNED_V1"]["delta_expectancy_vs_parent_r"] == 0
+    assert rows["DONCHIAN55_BREAKOUT_V1"]["delta_expectancy_vs_parent_r"] == 0
+
+
+def test_economics_describe_the_pass_side_and_flag_the_counterfactual():
+    # Seed 4 is the fixture that produces both winners and losers, so the
+    # avg-win / avg-loss columns are both populated.
+    bars = _bars(1500, 4)
+    cands, trades = funnel.run_funnel(bars, rt_cost=RT)
+    assert any(t["r"] > 0 for t in trades) and any(t["r"] < 0 for t in trades)
+    rows = {r["rule"]: r for r in funnel.phase_rule_economics(cands, trades)}
+    ema = rows["EMA200_ALIGNED_V1"]
+    assert ema["pass_n"] == len(trades)
+    assert ema["profit_factor"] is not None
+    assert ema["max_drawdown_r"] >= 0
+    assert ema["avg_win_r"] > 0 > ema["avg_loss_r"]
+    assert ema["fail_is_counterfactual"] is True
+    # A count-only reject has no FAIL outcome, so its fail columns stay empty.
+    assert rows["FLAT_V1"]["fail_profit_factor"] is None
+    assert rows["FLAT_V1"]["fail_is_counterfactual"] is False
+
+
+def test_economics_seen_and_rejected_account_for_every_candidate():
+    bars = _bars()
+    cands, trades = funnel.run_funnel(bars, rt_cost=RT)
+    for row in funnel.phase_rule_economics(cands, trades):
+        assert row["seen_n"] == row["passed_n"] + row["rejected_n"]
+    first = funnel.phase_rule_economics(cands, trades)[0]
+    assert first["seen_n"] == len(cands)
+
+
+def test_outcome_metrics_split_the_exits_and_sum_to_the_trade_count():
+    bars = _bars()
+    cands, trades = funnel.run_funnel(bars, rt_cost=RT)
+    out = funnel.outcome_metrics(cands, trades)
+    assert out["stop_n"] + out["trail_n"] == len(trades)
+    assert out["stop_share"] == pytest.approx(
+        Decimal(out["stop_n"]) / Decimal(len(trades)))
+    assert sum(r["n"] for r in out["by_exit_type"]) == len(trades)
+    for row in out["by_exit_type"]:
+        assert row["mean_r"] is not None
+
+
+def test_outcome_metrics_on_no_trades_does_not_divide_by_zero():
+    out = funnel.outcome_metrics([], [])
+    assert out["stop_share"] is None
+    assert out["by_exit_type"] == []
+
+
+def _selection_row(rule, pass_n, fail_n, effect):
+    return {"rule": rule, "phase": "TRIGGER", "pass_n": pass_n,
+            "fail_n": fail_n, "selection_effect_r": effect,
+            "not_measurable": None if effect is not None else "count-only"}
+
+
+def _config():
+    return {"config_id": "test", "status": "PROPOSED",
+            "sample_floor": 200,
+            "selection_effect_r": {"improving_min": 0.10, "weak_max": -0.05}}
+
+
+def test_diagnose_labels_from_the_thresholds():
+    rows = [_selection_row("A", 300, 300, Decimal("0.20")),
+            _selection_row("B", 300, 300, Decimal("0.00")),
+            _selection_row("C", 300, 300, Decimal("-0.10"))]
+    labels = {r["rule"]: r["label"] for r in funnel.diagnose(rows,
+                                                             config=_config())}
+    assert labels == {"A": "IMPROVING", "B": "NEUTRAL",
+                      "C": "WEAK_FUNNEL_CANDIDATE"}
+
+
+def test_diagnose_refuses_to_label_below_the_sample_floor():
+    rows = [_selection_row("A", 100, 99, Decimal("0.90"))]
+    out = funnel.diagnose(rows, config=_config())
+    assert out[0]["label"] == "INSUFFICIENT_SAMPLE"
+    assert out[0]["n"] == 199
+
+
+def test_diagnose_labels_an_unmeasurable_rule_insufficient():
+    rows = [_selection_row("A", 300, 300, None)]
+    out = funnel.diagnose(rows, config=_config())
+    assert out[0]["label"] == "INSUFFICIENT_SAMPLE"
+    assert out[0]["reason"] == "count-only"
+
+
+def test_the_shipped_config_is_proposed_and_uses_the_edgelab_floor():
+    import b1_edgelab_report as rep
+
+    config = funnel.load_config(rep.FUNNEL_CONFIG)
+    assert config["sample_floor"] == 200
+    assert config["status"].startswith("PROPOSED")
+    assert "owner" in config["status"]
+
+
+def test_the_report_renders_the_new_sections_without_moving_the_totals():
+    import b1_edgelab_report as rep
+
+    bars = _bars()
+    built = rep.build(bars, "0" * 64)
+    text = rep.render(bars, "0" * 64, *built)
+    for heading in ("## 2a. Selection effect", "## 2b. Per phase and rule",
+                    "## 2c. OUTCOME: exits", "## 2d. Diagnostic labels"):
+        assert heading in text
+    # The new sections are additive: the pooled totals still describe the same
+    # trade list the backtest produced.
+    _rt, ref, _cands, trades, _same, res, _relaxed, *_rest = built
+    assert res.pooled.n == len(ref) == len(trades)
+    assert f"Pooled: n={len(ref)}" in text
+    assert "V6 not evaluated" not in text  # V6 is not this report's business
+
+
+def test_the_report_labels_every_rule_and_never_claims_a_verdict():
+    import b1_edgelab_report as rep
+
+    bars = _bars()
+    built = rep.build(bars, "0" * 64)
+    text = rep.render(bars, "0" * 64, *built)
+    labels = built[-1]
+    assert {row["rule"] for row in labels} == set(funnel.RULE_IDS.values()) | {
+        "EXIT_STOP_OR_TRAIL20_V1", "COST_WITHIN_V0_CAP"}
+    assert "No gate, " in text and "ledger row or B1 status depends" in text
+    assert "hypothetical, never trades" in text

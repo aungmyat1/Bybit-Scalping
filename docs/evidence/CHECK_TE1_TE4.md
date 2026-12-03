@@ -1,4 +1,197 @@
-VERDICT: FAIL (checks 2 and 3)
+VERDICT: FAIL (C-1 checks 5, 8 and 9)
+
+## Round 3 / C-1 ? 2026-12-03, authorized by D31
+
+**VERDICT: FAIL (C-1 checks 5, 8 and 9).** Check 6's actual ledger accounting
+passes the independent view probe, although its cache warning remains wrong.
+This supersedes no historical result below: round 1 and round 2 are retained.
+Checker: Codex, not the Maker. No implementation fixes were made.
+
+Baseline HEAD: `e37db77`. Current BTC data has 14,008 bars rather than the old
+13,999. Both versions were compared on identical current datasets; a separate
+known-data replay reconstructed the historical bytes matching the provenance
+hash. Source/data/ledger hashes in `scope.json` were unchanged throughout.
+Scratch root: `C:\Users\aungp\AppData\Local\Temp\codex_c1_fb68a6b352`.
+
+### 1. Provenance identity probe ? PASS
+
+| Fixture | Legacy | Replay | Changed data | Changed costs |
+|---|---:|---:|---:|---:|
+| Proven legacy identity | 1 | 1 | 2 | 3 |
+| No provenance | 1 | 2 | 3 | 4 |
+
+`sharpes()` and `expectancies()` lengths matched each count on the Sharpe-complete
+fixtures. Synthetic proof records were created only beside scratch ledgers.
+`probe_ledger.py` and `probes_ledger.json` retain the exact calls.
+
+### 2. Missing Sharpe observations ? PASS as reported here
+
+The real ledger contains **121 rows / 49 identities**. **94 rows** have no
+Sharpe. There are **22 distinct identities with no Sharpe in any row**, while
+27 identities have at least one Sharpe observation. Counting identities with
+*any* missing row would give 49 and is not the same statistic. No value was
+invented or appended to the real ledger. The existing `migration_table()` does
+not expose this missing-Sharpe field; the counts here are independent readback.
+
+### 3. Repository provenance records ? PASS for inspected records
+
+All **29 records** resolve to `3eb18a7` manifests and existing matching-cost
+legacy keys: BTC 27, ETH 1, SOL 1. The hashes equal each historical manifest's
+`csv_sha256`. BTC historical CSV bytes were reconstructed from the Git blob
+with the recorded Windows line endings and matched `a7141e8a...` exactly.
+The real current BTC manifest instead has hash `85bf3403...`; it is different
+content and must not alias the old data. **20 legacy identities are unproven**;
+they are listed at the end of this section. No new provenance was written.
+
+This verifies those cited records; it is not approval to infer provenance for
+other legacy datasets or to trust arbitrary future records without validation.
+
+### 4. Consistent statistical identity readers ? PASS
+
+`ledger.py:220-246` (`trial_count`), `:365-375` (`expectancies`) and `:377-395`
+(`sharpes`) use `identity_of()`. Stem-based guessing has been removed. The
+independent probes in check 1 confirm the observed reader behavior.
+
+### 5. Real-ledger replay ? FAIL for redundant proven replay rows
+
+Scratch ledgers only; original rows were preserved byte-for-byte.
+
+| Data / state | Rows | All identities | Trend identities | Trend Sharpes | Sharpe variance |
+|---|---:|---:|---:|---:|---|
+| Original | 121 | 49 | 29 | 27 | 0.0006000826342778655158106877985 |
+| Known historical data, cold | 148 | 49 | 29 | 27 | same |
+| Known historical data, warm | 148 | 49 | 29 | 27 | same |
+| Refreshed current data, cold | 148 | 76 | 56 | 54 | 0.0005845713682901197570204063832 |
+| Refreshed current data, warm | 148 | 76 | 56 | 54 | same as current cold |
+
+The refreshed dataset's 27 additional identities are expected because its
+content changed; this is not the old alias inflation. The known-data cold
+replay's **27 duplicate rows are not explained by unproven keys**. Statistical
+inputs now deduplicate correctly, but the pre-append test misses an alias until
+the content row exists in `entries()` (`ledger.py:270-298`, `:349-354`;
+`b1_grid.py:113-115`). A following warm run adds no rows. The card explicitly
+requires unchanged rows except explained unproven identities, so check 5 fails.
+
+### 6. Five-cell view of an existing 27-cell search ? PASS numerically
+
+An independent full grid populated a fresh scratch ledger and result cache.
+Then five cells were rerun against **that same ledger**, including a renamed
+copy of identical data. Both views retained **27 rows / 27 trend identities /
+27 Sharpes** and identical dispersion
+`0.0005915300846541751086316007627`.
+
+However, `RunCache.search_size()` reports 5 and `b1_grid.py:142-143` prints:
+`A deflation must use the number actually run.` That warning is wrong for a
+view of the existing search and must not be followed. The actual existing
+ledger did not shrink. Do not incorrectly report this probe as a numeric
+check-6 failure merely because the older rework wording predicted one.
+`probe_view.py` / `probes_view.json` preserve both the counts and the warning.
+
+### 7. Separate three-cell fixture campaign ? PASS for explicit ledger isolation
+
+A separately declared bookkeeping fixture with its own ledger returned
+**3 identities / 3 Sharpes**. Renaming the dataset in the original campaign
+left its 27 identities intact. This verifies the explicit ledger separation
+used in this probe, not a new production campaign-management capability.
+
+### 8. Cache consumers and full history ? FAIL
+
+| Consumer | Independent observation |
+|---|---|
+| Grid | cold 0 hits/27 misses; repeat 27 hits/0 misses |
+| Full-history PBO | cold 0/27; repeat adds 27 hits; cached output equals fresh |
+| BTC walk-forward | cold 253 hits/27 misses; repeat cumulative 533/27, but wrong output (check 9) |
+| Actual EdgeLab `build()` | **0 hits, 0 misses**, 45.35 seconds; supplied cache is ignored |
+| Full BTC EMA(200), default call | 0 hits/2 misses, no stored entry |
+| Full BTC EMA(200), `long_series=True` | 1 miss then 1 hit; one stored entry |
+
+`b1_edgelab_report.py:57-65` explicitly accepts but ignores the cache.
+`b1_grid.py:97-104` still stores only summary `stats`, not canonical per-trade
+records. Thus cross-workload trade reuse is incomplete. Opted-in indicator
+reuse now works for full history; report and grid integration still fail the
+acceptance contract. All cache directories in these probes were outside repo.
+
+### 9. Per-trade parity and window isolation ? FAIL for cached walk-forward
+
+With result caching disabled, baseline and candidate matched:
+
+| Symbol | Full-history cells | Fold/cell/window traces | Selected folds and pooled R |
+|---|---:|---:|---|
+| BTC | 27 | 540 | identical |
+| ETH | 27 | 486 | identical |
+| SOL | 27 | 432 | identical |
+
+The 1,458 traces serialize side, entry index/time/price, stop, initial risk,
+exit index/time/price and exact Decimal R. Only the append observation was
+expanded by AST transformation in scratch; conditions and arithmetic were
+unchanged. Aggregate digest in both versions:
+`4bd4e0fd75ff0dc38da48d7246b16d90d875d037d02037cf5d66d23d71e47dca`.
+Warm-up/split behavior matched in this uncached comparison.
+
+**Cache isolation is broken.** `_simulate()` keys at
+`b1_walkforward.py:296-309` contain the outer dataset hash and parameters but
+not the actual train/test slice identity. Different windows therefore collide:
+
+- BTC bars 0:3000: **29 trades**.
+- BTC bars 3000:6000, same outer dataset hash, cache enabled: **29 trades**,
+  exactly the first window's list.
+- The second window freshly computed: **28 trades**, a different list.
+- Complete BTC walk-forward: **125 pooled trades uncached vs 180 cached**.
+- A second cached run repeats the wrong 180-trade result.
+
+Uncached digest: `b7676f4916fad42fd6ad7ddb77fdcbd443ddf1b4f910e7f9714fa17f3df39290`.
+Cached digest: `7729cdba8b29ff0ee1138819eea9c9834cb256e782d9db43972445f1ffb74e2f`.
+
+`test_the_walk_forward_reuses_cells_across_runs` at
+`tests/test_validation_efficiency.py:433-463` compares two cached runs, so both
+can agree on the same wrong result. Require cached-versus-fresh parity over
+all distinct train/test windows; a cache hit alone is not correctness evidence.
+
+### Verification and integrity
+
+- Focused suite: **45 passed in 12.01s** (`tests/test_validation_efficiency.py`).
+- This is a narrow recheck; the full suite was not rerun and no commit is planned.
+- Actual PBO and EdgeLab build were called as functions; grid calls used scratch
+  `--ledger`, `--out` and `--cache-dir` paths. No real trial rows were appended.
+- Source, provenance, data and real ledger hashes remained equal to `scope.json`.
+- `git diff --quiet HEAD -- docs/evidence/trials.jsonl` returned 0.
+- No network, MetaTrader, orders or credential access occurred during C-1.
+- Independent scripts/results and parity snapshots remain under the scratch root.
+
+Unproven legacy keys:
+
+- `1850f6fe9fb57a29be8269ef6e5cb47c6671579c575736e6be024c3e232f8010`
+- `3f9fd3ec323e81e789fcd4fe23a233a85cb2ad783985c78ff731ba405fca1134`
+- `5638f349caa5577d835aa0216ccd291436d90ac9a81497961ce623d19f6c6bf1`
+- `5a21a8aa7bd3547aa38a22e7c6a9d3b62cb8b38a0838225a2c87bdec2025dd57`
+- `6e287d63a04b06ed1052dce1ef167c6e0f5f79d2c40dbe959d535d110763c027`
+- `731e430b815b5138fcf7e85fab24473f867ccc1545c318f1bf2897c1e81280d1`
+- `7bb971fedf5fff35c784b90bcab37c7b60d5972d80b5cbbbcb86934b98663521`
+- `7d69257b865ad4cbe081573c6649a2f51a0474a7e32c6cb2746e68a477e02a3c`
+- `8c9f230b3c5ff579f3c216dccc63fffadf82177dbd31dbcb72320a90ee01e6cc`
+- `90fc558db48090deee6665a7568c40a5828fc41cffc6bad9dd4ac69fef9d067e`
+- `a262d8e096d06b023c8d24a8101f0e0da6eeed4bfc14ac60f0e7ded7e35ba98b`
+- `b2dd005ac0a39675f829dbbc844056f3e1d683474696679e750de8e77aff715e`
+- `b84b53c4b7a079ab7859210a4270948d4729b1507da34477b687a28fd4034a52`
+- `cd8f9b0f79b096a98ce68cf80604149fda7f74b2513c44d0d878da7f59428450`
+- `cf46cf6a2625979863133069b49af0ebd14f572a7d76cd6fd50ec85bd3f83642`
+- `d10d2c0a91db943d3b45435f4716def9ad5d0ced26a5b78516a008c64261262b`
+- `dd4eb10f4a9b01e8aeac6bb67401740ea6317cad36a04d245e57f2e09b59107f`
+- `df8081cfd13f38e6234d97f72bdb3f436d9a9c9c735a1d7db5967b2f936bfc7c`
+- `ea71233523f2240feaff1d9611d6504ed8de7d2a61f711814855b4fe47c91c5f`
+- `f6b895d94ff8094e86bc3aeec77dc9879b49b0ac4ac1fc9a2eb632d223a3490e`
+
+### Round 3 handoff
+
+FAIL: checks 5, 8 and 9. Return to the Maker under the existing identity/cache rework.
+Fix pending-row alias detection, complete required cache consumers and isolate window identities.
+Preserve the working provenance/statistical-reader improvements and uncached trade parity.
+The five-cell view's actual ledger count passed; correct its misleading cache warning.
+Do not use cached walk-forward evidence until its 125-versus-180 discrepancy is resolved.
+45 focused tests passed; no implementation fixes or commits were made.
+
+---
+
 
 ## Round 2 recheck ? 2026-12-03
 

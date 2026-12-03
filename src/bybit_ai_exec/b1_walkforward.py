@@ -158,6 +158,38 @@ def _series_key(values, *extra):
     return digest.hexdigest()
 
 
+def _window_digest(bars):
+    """`runcache.window_digest(bars)`, imported lazily to avoid a cycle."""
+    from bybit_ai_exec.runcache import window_digest
+
+    return window_digest(bars)
+
+
+_CODE_VERSIONS: dict = {}
+
+
+def _code_version(root):
+    """`runcache.code_version(root)`, memoised for the process.
+
+    It hashes four source files, and `_simulate` is called 27 times per fold.
+    The memo is keyed by the root path only, so a test that edits a source file
+    must call `clear_code_version()`; the test suite does.
+    """
+    from bybit_ai_exec.runcache import code_version
+
+    key = str(root)
+    cached = _CODE_VERSIONS.get(key)
+    if cached is None:
+        cached = code_version(root)
+        _CODE_VERSIONS[key] = cached
+    return cached
+
+
+def clear_code_version():
+    """Drop the memoised code version. Tests use it after editing a source file."""
+    _CODE_VERSIONS.clear()
+
+
 def _cacheable(values, *, long_series=False):
     """Whether a series is worth caching.
 
@@ -275,7 +307,8 @@ def _donchian_series_uncached(highs, lows, lookback):
 
 
 def _simulate(bars, *, entry_lookback, exit_lookback, ema_period, rt_cost,
-              with_index=False, cache=None, data_sha256=None):
+              with_index=False, cache=None, data_sha256=None,
+              window_sha256=None, records=False, consumer="walkforward"):
     """Trade one cell over `bars`, returning the per-trade R list.
 
     This mirrors `scripts/backtest_trend.py::backtest` exactly, including the
@@ -288,27 +321,44 @@ def _simulate(bars, *, entry_lookback, exit_lookback, ema_period, rt_cost,
     That is a performance change only: `_ema_series` and `_donchian_series`
     reproduce `trend_following.ema` and `trend_following.donchian` value for
     value, and `tests/test_b1_walkforward.py` asserts that against the originals.
+
+    `window_sha256` is the digest of the bars in `bars` and is **required**
+    whenever the cache is used. The caller computes it once per window; asking
+    for it here would rehash a multi-thousand-bar slice 27 times per fold. A
+    caller that forgets it gets an error rather than a key that collides across
+    windows, which was the Checker's check 9 failure.
+
+    `records=True` returns the canonical per-trade records instead of bare R
+    values. It is an output projection, not a different simulation, so it is
+    deliberately **not** part of the cache key: a value-only call and a records
+    call for the same window, cell and cost are the same computation and share
+    one entry (Checker check 8).
     """
-    # T-E3: a cell already simulated for this data, code and cost model is
-    # reused. The cache is a memo, not a record: a hit returns the same trade
-    # list and appends nothing anywhere.
     key = None
     if cache is not None and data_sha256:
-        from bybit_ai_exec.runcache import cache_key, code_version
+        from bybit_ai_exec.runcache import cache_key
         from pathlib import Path as _Path
 
+        if not window_sha256:
+            raise WalkForwardError(
+                "the result cache requires window_sha256: the outer dataset "
+                "hash cannot distinguish two windows of the same file")
         key = cache_key(
             data_sha256=data_sha256,
-            code_sha256=code_version(_Path(__file__).resolve().parents[2]),
+            window_sha256=window_sha256,
+            code_sha256=_code_version(_Path(__file__).resolve().parents[2]),
             params={"entry_lookback": entry_lookback,
                     "exit_lookback": exit_lookback,
                     "ema_period": ema_period,
                     "rt_cost": str(rt_cost),
-                    "with_index": with_index},
+                    "warmup_bars": WARMUP_BARS},
             cost_model_version="costs-v1")
-        payload = cache.get(key)
+        payload = cache.get(key, consumer=consumer)
         if payload is not None:
-            return _trades_from_json(payload["trades"])
+            from bybit_ai_exec.runcache import trades_from_json
+
+            return _project(trades_from_json(payload["trades"]),
+                            records=records, with_index=with_index)
 
     closes = [b.close for b in bars]
     highs = [b.high for b in bars]
@@ -375,39 +425,47 @@ def _simulate(bars, *, entry_lookback, exit_lookback, ema_period, rt_cost,
         move = ((exit_price - close) if side == "Buy"
                 else (close - exit_price))
         r = move / risk - cost_r
-        trades.append((index, r) if with_index else r)
+        # Always the canonical record, whatever the caller asked for. The
+        # caller-visible shape is a projection of this, so one cache entry
+        # serves every consumer (Checker check 8).
+        trades.append({
+            "side": side, "r": r, "stop_frac": risk / close,
+            "bars_held": exit_index - index,
+            "entry_utc": bars[index].open_utc,
+            "exit_utc": bars[exit_index].open_utc,
+            "entry_index": index, "exit_index": exit_index,
+            "entry": close, "stop": stop, "exit_price": exit_price,
+            "risk": risk, "cost_r": cost_r,
+        })
         index = exit_index + 1
     if key is not None:
-        cache.put(key, {"trades": _trades_to_json(trades)})
-    return trades
+        from bybit_ai_exec.runcache import trades_to_json
+
+        # Canonical per-trade records, always. A value-only caller's result is a
+        # projection of the same records, so a records caller for the same
+        # window, cell and cost reuses this computation instead of repeating it
+        # (Checker check 8: "summaries are derived from those records").
+        cache.put(key, {"trades": trades_to_json(trades)}, consumer=consumer)
+    return _project(trades, records=records, with_index=with_index)
 
 
-def _trades_to_json(trades):
-    """Serialise a trade list for the cache without losing Decimal precision."""
-    out = []
-    for trade in trades:
-        if isinstance(trade, tuple):
-            out.append([int(trade[0]), str(trade[1])])
-        else:
-            out.append(str(trade))
-    return out
+def _project(trades, *, records=False, with_index=False):
+    """Project canonical trade records into the shape the caller asked for.
 
-
-def _trades_from_json(payload):
-    """Rebuild a trade list from the cache, restoring Decimal values."""
-    from decimal import Decimal
-
-    out = []
-    for item in payload:
-        if isinstance(item, list):
-            out.append((int(item[0]), Decimal(item[1])))
-        else:
-            out.append(Decimal(item))
-    return out
+    The records are the canonical form: dicts with Decimal R, prices and UTC
+    stamps. `with_index=True` and the default value-only shape are views of the
+    same records, which is what lets one cache entry serve the grid, the
+    walk-forward, the PBO and the report.
+    """
+    if records:
+        return trades
+    if with_index:
+        return [(row["entry_index"], row["r"]) for row in trades]
+    return [row["r"] for row in trades]
 
 
 def aligned_block_returns(bars, *, rt_cost, blocks=10, cache=None,
-                          data_sha256=None):
+                          data_sha256=None, window_sha256=None):
     """Per-block mean R for every grid cell, aligned to the same time blocks.
 
     This is the input `gates.pbo_cscv` requires. The alignment is by *bar index*
@@ -436,7 +494,8 @@ def aligned_block_returns(bars, *, rt_cost, blocks=10, cache=None,
     cells = []
     for entry, exit_, ema in itertools.product(ENTRY_GRID, EXIT_GRID, EMA_GRID):
         pairs = _simulate(bars, entry_lookback=entry, exit_lookback=exit_,
-                      cache=cache, data_sha256=data_sha256,
+                          cache=cache, data_sha256=data_sha256,
+                          window_sha256=window_sha256, consumer="pbo",
                           ema_period=ema, rt_cost=rt_cost, with_index=True)
         buckets = [[] for _ in range(blocks)]
         for index, r in pairs:
@@ -454,7 +513,8 @@ def _mean(values):
     return sum(values, Decimal("0")) / Decimal(len(values))
 
 
-def _choose_cell(train_bars, rt_cost, *, cache=None, data_sha256=None):
+def _choose_cell(train_bars, rt_cost, *, cache=None, data_sha256=None,
+                 window_sha256=None):
     """Pick the train window's best cell by a rule fixed before the run.
 
     Highest mean net R wins. Ties break on the smallest entry lookback, then the
@@ -466,7 +526,8 @@ def _choose_cell(train_bars, rt_cost, *, cache=None, data_sha256=None):
     for entry, exit_, ema in itertools.product(ENTRY_GRID, EXIT_GRID, EMA_GRID):
         rs = _simulate(train_bars, entry_lookback=entry,
                        exit_lookback=exit_, ema_period=ema, rt_cost=rt_cost,
-                       cache=cache, data_sha256=data_sha256)
+                       cache=cache, data_sha256=data_sha256,
+                       window_sha256=window_sha256)
         if not rs:
             continue
         mean_r = _mean(rs)
@@ -486,6 +547,12 @@ def run(bars, *, rt_cost, test_days=180, min_train_days=365, step_days=None,
     `test_days` defaults to 180 because the plan's floor is six months: a
     shorter test window on H4 holds too few trades for its total to mean
     anything. `min_train_days` defaults to a year for the same reason.
+
+    Each fold's train and test slices get their **own** window digest, computed
+    once and passed down to all 27 cells. That is the Checker's check 9 fix:
+    with only the outer dataset hash in the key, the train window of fold 1 and
+    the train window of fold 2 shared a key, and a cached run returned 180
+    pooled trades where a fresh run returned 125.
     """
     if not bars:
         raise WalkForwardError("bars must not be empty")
@@ -502,8 +569,11 @@ def run(bars, *, rt_cost, test_days=180, min_train_days=365, step_days=None,
     for split in splits:
         train_bars = split.train.with_warmup(bars, WARMUP_BARS)
         test_bars = split.test.with_warmup(bars, WARMUP_BARS)
+        train_sha = _window_digest(train_bars)
+        test_sha = _window_digest(test_bars)
         chosen = _choose_cell(train_bars, rt_cost, cache=cache,
-                              data_sha256=data_sha256)
+                              data_sha256=data_sha256,
+                              window_sha256=train_sha)
         if chosen is None:
             # No cell traded in the train window. That is a real outcome and it
             # is recorded as a fold with zero trades rather than skipped, so the
@@ -516,7 +586,8 @@ def run(bars, *, rt_cost, test_days=180, min_train_days=365, step_days=None,
             continue
         entry, exit_, ema, train_count, train_mean = chosen
         test_rs = _simulate(test_bars, entry_lookback=entry,
-                        cache=cache, data_sha256=data_sha256,
+                            cache=cache, data_sha256=data_sha256,
+                            window_sha256=test_sha,
                             exit_lookback=exit_, ema_period=ema,
                             rt_cost=rt_cost)
         pooled.extend(test_rs)

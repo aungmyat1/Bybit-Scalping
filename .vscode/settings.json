@@ -5,6 +5,17 @@
   "python.testing.unittestEnabled": false,
   "python.testing.pytestArgs": ["tests"],
   "python.analysis.extraPaths": ["${workspaceFolder}\\src"],
+  "python.analysis.exclude": [
+    "**/.git",
+    "**/.venv",
+    "**/node_modules",
+    "**/__pycache__",
+    "**/.pytest_cache",
+    "**/*.egg-info",
+    "var",
+    "build",
+    "dist"
+  ],
   "python.terminal.activateEnvironment": true,
   "files.exclude": {
     "**/__pycache__": true,

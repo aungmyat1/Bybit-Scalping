@@ -1,0 +1,15 @@
+{
+  "config_id": "funnel-config-v1",
+  "status": "PROPOSED - owner to approve before reading",
+  "note": "Thresholds for the diagnostic labels in funnel.diagnose(). They are PROPOSED by the Maker (T-E5) and were written before the B1 EdgeLab report was read, from generic reasoning, not from B1's numbers. Until the owner approves them they inform and do not decide (EDGELAB_PORT.md section 6): no gate, ledger row or B1 status depends on them.",
+  "sample_floor": 200,
+  "sample_floor_note": "EdgeLab's MIN_POOLED_OBSERVATIONS (EDGELAB_PORT.md section 2). Below it a label is INSUFFICIENT_SAMPLE, never a verdict.",
+  "selection_effect_r": {
+    "improving_min": 0.10,
+    "weak_max": -0.05,
+    "note": "Selection effect = PASS mean R - FAIL mean R. A rule is IMPROVING at or above improving_min, WEAK_FUNNEL_CANDIDATE at or below weak_max, NEUTRAL in between. Expressed in R, ranked before win rate (FUNNEL_MODEL)."
+  },
+  "outcome_stop_share": {
+    "note": "Reported, not labelled: the stop-before-trail share is a property of the rule's exit, not a pass/fail."
+  }
+}

@@ -26,6 +26,7 @@ from bybit_ai_exec.runcache import RunCache  # noqa: E402
 from stop_distribution import load_bars  # noqa: E402
 
 SPEC = ROOT / "specs" / "b1-btcusdt-h4-v1.json"
+FUNNEL_CONFIG = ROOT / "src" / "bybit_ai_exec" / "edgelab" / "funnel_config_v1.json"
 # The base rule's (55/20/200) last 61 trades. NOT the same measure as the
 # -0.006R in the spec baseline, which is the walk-forward's last four
 # out-of-sample folds with the selected cell 40/20/250.
@@ -67,10 +68,20 @@ def build(bars, spec_sha, *, cache=None, data_sha256=None):
     res = robustness.evaluate(ref, causality=attacks, recent_n=RECENT_N)
     relaxed = robustness.evaluate(ref, causality=attacks, recent_n=RECENT_N,
                                   mode=robustness.RELAXED)
-    return rt, ref, cands, trades, same, res, relaxed
+    # T-E5: funnel metrics. REPORT-ONLY; the config is versioned and its
+    # thresholds are PROPOSED until the owner approves them.
+    selection = funnel.selection_effect(cands, trades)
+    economics = funnel.phase_rule_economics(cands, trades)
+    outcome = funnel.outcome_metrics(cands, trades)
+    config = funnel.load_config(FUNNEL_CONFIG)
+    labels = funnel.diagnose(selection, config=config)
+    return (rt, ref, cands, trades, same, res, relaxed, selection, economics,
+            outcome, config, labels)
 
 
-def render(bars, spec_sha, rt, ref, cands, trades, same, res, relaxed):
+def render(bars, spec_sha, rt, ref, cands, trades, same, res, relaxed,
+           selection=None, economics=None, outcome=None, config=None,
+           labels=None):
     L = []
     a = L.append
     a("# B1 EdgeLab diagnosis (REPORT-ONLY)")
@@ -119,6 +130,80 @@ def render(bars, spec_sha, rt, ref, cands, trades, same, res, relaxed):
           f"{r['fail_n']} | {_f(r['fail_mean'])} | "
           f"{_pct(None if r['fail_win'] is None else r['fail_win'] * 100)} | {r['note']} |")
     a("")
+    if selection is not None:
+        a("## 2a. Selection effect and parent delta (expectancy in R first)")
+        a("")
+        a("`selection_effect_r` = PASS mean R - FAIL mean R. `_pp` is the same in")
+        a("percentage points of win rate, reported second because the ranking rule is")
+        a("expectancy. `delta_expectancy_vs_parent_r` compares against the preceding")
+        a("gating rule. A blank result means the FAIL side has no outcome in R: a")
+        a("rejected candidate never traded, and inventing an R for it would be a")
+        a("fabricated number.")
+        a("")
+        a("| rule | phase | seen n | passed n | rejected n | selection R | selection pp | pass mean R | fail mean R | delta vs parent R |")
+        a("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+        for row in selection:
+            a(f"| {row['rule']} | {row['phase']} | {row['seen_n']} | "
+              f"{row['passed_n']} | {row['rejected_n']} | "
+              f"{_f(row['selection_effect_r'])} | "
+              f"{_f(row['selection_effect_pp'], 1)} | {_f(row['pass_mean_r'])} | "
+              f"{_f(row['fail_mean_r'])} | "
+              f"{_f(row['delta_expectancy_vs_parent_r'])} |")
+        a("")
+    if economics is not None:
+        a("## 2b. Per phase and rule economics (PF, drawdown, avg win/loss)")
+        a("")
+        a("Values are the PASS population (the trades that survived the rule), which")
+        a("is what a realised PF or drawdown can honestly describe. `fail_*` is filled")
+        a("only where the FAIL side has an outcome in R.")
+        a("")
+        a("| phase | rule | seen n | passed n | rejected n | PF | max DD R | avg win R | avg loss R | fail PF | fail avg win R | fail avg loss R |")
+        a("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+        for row in economics:
+            a(f"| {row['phase']} | {row['rule']} | {row['seen_n']} | "
+              f"{row['passed_n']} | {row['rejected_n']} | "
+              f"{_pf(row['profit_factor'])} | "
+              f"{_f(row['max_drawdown_r'], 2)} | {_f(row['avg_win_r'])} | "
+              f"{_f(row['avg_loss_r'])} | {_pf(row['fail_profit_factor'])} | "
+              f"{_f(row['fail_avg_win_r'])} | {_f(row['fail_avg_loss_r'])} |")
+        a("")
+        if any(row["fail_is_counterfactual"] for row in economics):
+            a("The EMA rule's FAIL PF and averages are the counterfactual outcomes of")
+            a("rejected against-EMA breakouts. They are hypothetical, never trades.")
+            a("")
+    if outcome is not None:
+        a("## 2c. OUTCOME: exits")
+        a("")
+        a(f"Stop-before-trail: {_pct(None if outcome['stop_share'] is None else outcome['stop_share'] * 100)} "
+          f"({outcome['stop_n']} stop, {outcome['trail_n']} trail).")
+        a("")
+        a("| exit type | n | mean R | avg win R | avg loss R | PF |")
+        a("|---|---:|---:|---:|---:|---:|")
+        for row in outcome["by_exit_type"]:
+            a(f"| {row['exit_type']} | {row['n']} | {_f(row['mean_r'])} | "
+              f"{_f(row['avg_win_r'])} | {_f(row['avg_loss_r'])} | "
+              f"{_pf(row['profit_factor'])} |")
+        a("")
+    if labels is not None and config is not None:
+        a("## 2d. Diagnostic labels (PROPOSED thresholds, report-only)")
+        a("")
+        a(f"Config `{config['config_id']}`, status **{config['status']}**. Sample "
+          f"floor {config['sample_floor']} (EdgeLab MIN_POOLED_OBSERVATIONS).")
+        a("Thresholds were written before this report was read; until the owner "
+          "approves them they inform and do not decide (EDGELAB_PORT.md section 6).")
+        a("")
+        a("| rule | phase | n | selection R | label | note |")
+        a("|---|---|---:|---:|---|---|")
+        for row in labels:
+            a(f"| {row['rule']} | {row['phase']} | {row['n']} | "
+              f"{_f(row['selection_effect_r'])} | **{row['label']}** | "
+              f"{row['reason'] or '-'} |")
+        a("")
+        a("A negative selection effect makes a rule an *investigation candidate*, "
+          "not a defect: on B1's SEEN history it can motivate a PROPOSED child "
+          "(section 5 of EDGELAB_PORT.md) and can never confirm one. No gate, "
+          "ledger row or B1 status depends on any label here.")
+        a("")
     a("## 3. Pre-OOS robustness gate")
     a("")
     a(f"**Decision (EdgeLab rules, default): {res.decision}**. Primary "
