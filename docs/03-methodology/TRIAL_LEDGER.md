@@ -182,10 +182,10 @@ reviewed against a specific baseline. No new count is claimed by this document.
 - **Identity is not independence.** A distinct identity is not an independent
   statistical sample. Correlated neighbours, cross-symbol pooling under a
   rule-only filter, and a non-hash `spec_sha256` label all mean the effective
-  search is smaller than the distinct count, while unproven legacy keys mean part
-  of the history is asserted by record rather than proven by content. Any
-  deflation therefore carries both directions of error; the document does not
-  claim the count is conservative.
+  search is smaller than the distinct count. Separately, unproven legacy
+  identities retain separate identities; their relationship to later content rows
+  is unknown. Any deflation therefore carries both directions of error; the
+  document does not claim the count is conservative.
 - PBO (probability of backtest overfitting, CSCV) needs a matrix of aligned per-block returns for all trials, with the same time blocks in every column. That matrix is not stored, so PBO cannot be computed from this ledger. Adding it would need a new record field or a companion file. See [RESEARCH_WORKFLOW.md](RESEARCH_WORKFLOW.md) and the plan in [PROFIT_PATH_PLAN.md](../06-plans/PROFIT_PATH_PLAN.md) (which names the path `docs/evidence/trials.jsonl`; the file is at `docs/evidence/trials.jsonl`).
 - Completeness depends on discipline. A cell run without the ledger, or with `--no-ledger`, is an uncounted trial and makes the DSR too generous. The reports say so.
 - The count is not independent trials. Distinct keys are counted as independent, but neighbouring parameter cells on the same data are highly correlated, so N overstates the effective number; conversely, the filter is by rule (not by dataset) in `backtest_trend.py`, so ETHUSDT and SOLUSDT cells inflate N for the BTCUSDT result. See "Distinct identities are not independent samples" above.

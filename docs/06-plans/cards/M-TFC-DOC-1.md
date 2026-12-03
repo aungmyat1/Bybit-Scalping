@@ -21,8 +21,16 @@ gate or trading authority.
 
 - Round 1: the original batch (R1–R8) was submitted `READY_FOR_CHECKER` and the
   independent review failed items F1–F7.
-- Round 2 (current): narrow documentation rework for F1–F7 only. Passing material
-  from round 1 is preserved; the original mission is not restarted.
+- Round 2 (R1): narrow rework for F1–F7. F1, F2, F3, F4 and F6 were corrected.
+- Round 3 (R2, current): narrow rework of the remaining F5 and F7 issues plus one
+  surviving B3 wording correction. Scope is four files:
+  `TRIAL_LEDGER.md`, `B3_TREND_CONTINUATION.md`, this card, and the handoff.
+  No other document is touched.
+
+Round 3 does **not** claim the whole batch passed independent review. F1 (read-only
+M-TFC-0), F2 (causal cost-stage tables), F3 (comparison evidence limits), F4
+(completed OD-3 audit) and F6 (reservation accounting) are preserved as submitted
+and are not re-edited.
 
 Handoff: [M-TFC-DOC-1_MAKER.md](../../evidence/M-TFC-DOC-1_MAKER.md).
 
@@ -54,7 +62,18 @@ Anything else needing a correction is recorded as a follow-up finding, not edite
 
 ## Requirements
 
-Round 1 (R1–R8) is complete as submitted. Round 2 adds the rework items:
+Round 1 (R1–R8) is complete as submitted. Round 2 (R1) added F1–F7. Round 3 (R2)
+corrects the residual items:
+
+| # | Round-3 correction |
+|---|---|
+| 1 | `TRIAL_LEDGER.md` Limits section no longer says unproven history is "asserted by record rather than proven by content"; it states that unproven legacy identities retain separate identities whose relationship to later content rows is unknown |
+| 2 | B3's "M5 retest-low stops are usually far below 2%" replaced with an evidence-limited statement: M5 was not measured, the cost table fixes required stop widths under stated execution assumptions, and B3 feasibility stays untested until its causal entry/stop contract is settled and an evaluation is separately authorized. Obsolete "the cost-floor stage F0 stays in place" wording aligned to the F0a/F0b split |
+| 3 | Handoff execution and current-state claims corrected, including the `scripts/check_docs.py` exception, preserved probe disclosure, removed stale clean-tree and orphan claims, and an explicit split between historical state, committed batch and current working tree |
+| 4 | Prior contradiction sweep acknowledged as unreliable (`[regex]::Escape()` combined with `-SimpleMatch`), with correctly executed literal searches reported |
+| 5 | Commit `54a1ac3` attribution qualified: hash and changed paths preserved, initiator unverified |
+
+Round-2 rework items, for reference:
 
 | # | Rework requirement (F1–F7) |
 |---|---|

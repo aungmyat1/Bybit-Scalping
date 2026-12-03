@@ -26,7 +26,7 @@ verification (stages 7 to 8).
 | PDF step | This project | Change and reason |
 |---|---|---|
 | 1 Falsifiable hypothesis, lock rules | Stage 0 below: write the hypothesis per card | Rules lock at **freeze** (stage 6), not before development. Development varies them. |
-| 2 Data audit, IS/OOS 70-80 / 20-30 | Existing dataset and holdout split (`edgelab/holdout.py`) | Keep the existing sealed holdout. Do not create a new split. |
+| 2 Data audit, IS/OOS 70-80 / 20-30 | Existing dataset and holdout split (`edgelab/holdout.py`) | No usable protected population is established (OD-3 exposure audit). Do not create a new split here; OD-3 decides. |
 | 3 Unoptimized baseline with costs, ≥100-200 trades | Stage 2: baseline per window/pair cell, `costs-v1` | Kill-first: if the unfiltered core is ≤ 0 net, mark it `DEV_REJECTED`. Do not add filters to rescue it. |
 | 4 Sensitivity ±10-20 %, multi-market | Stage 5: plateau check + neighbour pairs | Wide steps, 2-3 variables per phase |
 | 5 Walk-forward + Monte Carlo | Stage 7: existing `walkforward.py` / V-gates | WFE > 0.5 and Monte Carlo are **diagnostics only**. Gate thresholds stay as in GATES.md. Drawdown and sizing judgement is owner-managed. |

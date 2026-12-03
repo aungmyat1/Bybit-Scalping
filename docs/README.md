@@ -64,6 +64,7 @@ record, not a rule.
 | [TRIAL_LEDGER.md](./03-methodology/TRIAL_LEDGER.md) | Trial ledger and deflation |
 | [RESEARCH_WORKFLOW.md](./03-methodology/RESEARCH_WORKFLOW.md) | How a strategy is researched and frozen |
 | [FUNNELIZATION_SAMPLE.md](./03-methodology/FUNNELIZATION_SAMPLE.md) | Reference sample of strategy funnelization (illustrative counts) |
+| [PROFESSIONAL_SOP_MAPPING.md](./03-methodology/PROFESSIONAL_SOP_MAPPING.md) | External professional SOP mapped to existing gates; hypothesis template |
 
 ## 04 Strategies
 

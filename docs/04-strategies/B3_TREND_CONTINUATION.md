@@ -107,7 +107,7 @@ The source plan was written for the ag-edgelab repo. It proposes BTCUSDT, an
 M5 primary timeframe, taker/taker execution, 2023-2026 data and gates G0 to
 G11. What follows keeps what fits this project and states what changes.
 
-### 1. Cost check: the plan's M5 taker baseline fails before any backtest
+### 1. Cost check: the plan's M5 taker baseline demands a stop width the plan's own example does not meet
 
 The cost model is `costs-v1` (`src/bybit_ai_exec/costs.py`): maker 0.020%,
 taker 0.055%, slippage 0.10% per side for taker, 0.02% for limit. V0 allows at
@@ -126,8 +126,15 @@ The plan's own example: a $400 stop at $80,000 is 0.5% of price. That gives
 0.22R in fees plus 0.04R in slippage, about 0.26R, which fails V0 even on the
 plan's lighter 1 bp slippage. Under `costs-v1` it would be about 0.62R.
 
-M5 retest-low stops are usually far below 2%. So B3 keeps H4 trend / H1
-structure / H1 entry, and the cost-floor stage F0 stays in place.
+Whether M5 stops in practice clear that floor is **not measured here**. M5 was not
+in the cited feasibility grid. The cost table above establishes only the required
+stop widths under the stated execution assumptions; it says nothing about how wide
+M5 stops actually are. B3's own feasibility therefore remains **untested** until
+its causal entry-and-stop contract is settled (§1a–§1d) and an evaluation is
+separately authorized. B3 keeps H4 trend / H1 structure / H1 entry as a draft
+choice, not a validated one, and the cost check stays split: optional preliminary
+screening (F0a) early, definitive admission (F0b) only after a causal entry
+reference and initial stop exist.
 
 `costs-v1` already uses 10 bp per side of taker slippage, more conservative than
 the plan's 1 bp / 3 bp. The plan's 1 bp and 3 bp scenarios may be reported as
@@ -290,7 +297,9 @@ are not used here.
 
 ### 7. Dropped from the plan
 
-- M5 primary timeframe and the taker/taker baseline (fails the cost check, §1)
+- M5 primary timeframe and the taker/taker baseline: the plan's own 0.5% stop example
+  fails V0 under `costs-v1`, and the required 2.0667% stop is not established for M5
+  (M5 was not measured, §1)
 - Risk-per-trade and drawdown limits (owner-managed)
 - The five-week timeline and the ag-edgelab file layout
 - The SaaS idea (out of scope)
