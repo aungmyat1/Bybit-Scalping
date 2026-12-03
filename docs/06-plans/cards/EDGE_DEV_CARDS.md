@@ -9,12 +9,14 @@ ends "Maker work for the Checker, not a PASS."
 D31 explicitly authorizes C-1 (Codex), DS-1 including fixes for the latest Checker
 failures (DeepSeek), the OD-3 exposure audit and DS-2 tooling only. OD-5 waits
 until a protected verification population exists. Use D31 for these activities;
-do not request approval again. D30's historical quote remains unverified, as
-noted in [DECISIONS.md](../../01-charter/DECISIONS.md#d30-approval-provenance-clarification-2026-12-03),
-but it no longer blocks these separately authorized steps. Existing review and
+do not request approval again. D30's approval provenance is now **VERIFIED** as
+recorded in
+[DECISIONS.md](../../01-charter/DECISIONS.md#d30-approval-provenance-clarification-2026-12-03);
+D31 remains the separate authority for these steps, and OD-5 stays deferred.
+Existing review and
 fixture dependencies remain; no research campaign or new Tester run is granted.
 
-## Amendments (recorded in D30; approval provenance requires substantiation)
+## Amendments (recorded in D30; D30 provenance confirmed 2026-12-03)
 
 **AM-1, [DEEPSEEK_REWORK2_T-E1-E4.md](./DEEPSEEK_REWORK2_T-E1-E4.md).**
 - Replace FIX 2d with: "SEARCH_SIZE: (i) a subset run of the known 27-cell B1 grid is a
@@ -28,8 +30,8 @@ fixture dependencies remain; no research campaign or new Tester run is granted.
 - The rest of the card is unchanged.
 
 AM-1 restores the original T-E3 search-history requirement; it does not introduce
-a new policy. C-1 may check that original requirement under D26/D27 independently
-of the remaining D30 provenance question.
+a new policy. C-1 may check that original requirement under D26/D27; D30's
+provenance is now recorded as VERIFIED, so the earlier caveat no longer applies.
 
 **AM-2, ID collision.** [VALIDATION_EFFICIENCY.md](../VALIDATION_EFFICIENCY.md) defines
 **T-E5-fast-vs-detailed** (agreed comparison fields, tolerances and the action on
@@ -154,6 +156,36 @@ contract or T-G4/T-G5 demonstration is included. D31 supplies explicit current
 tooling authority; no further OD-4 approval or D30 provenance is required for it.
 
 **T-E9-funnel-metrics:** per AM-3 and AM-4.
+
+### C-1, C-2, C-3 status as recorded (do not upgrade without a newer verdict)
+
+| Round | Recorded verdict | Where | What would upgrade it |
+|---|---|---|---|
+| C-1 | **FAIL**, criterion 9 (grid trade parity / unchanged warm-up) | [CHECK_C-1.md](../../evidence/CHECK_C-1.md) | a later independent Checker recheck of the same criterion |
+| C-2 | **BLOCKED**, DS-1 Maker handoff absent | [CHECK_C-2.md](../../evidence/CHECK_C-2.md) | a DS-1 handoff, then a C-2 round |
+| C-3 | **BLOCKED**, DS-2 Maker handoff absent | [CHECK_C-3.md](../../evidence/CHECK_C-3.md) | a DS-2 handoff, then a C-3 round |
+
+- The historical C-1 failure is preserved as recorded. It is not superseded by a
+  later Maker change.
+- Rework 3 changed `b1_walkforward.reference_scan_origin()` / `_simulate(...)`,
+  `scripts/b1_grid.py:simulate_cell()` and added `tests/test_grid_parity.py`
+  ([REWORK3_GRID_PARITY.md](../../evidence/REWORK3_GRID_PARITY.md)). That is **Maker
+  evidence for the repair**, produced by the Maker. It is not an independent
+  verdict, and it does not close C-1.
+- No newer independent verdict for C-1 exists in this repository. C-1 therefore
+  stays FAIL, C-2 and C-3 stay BLOCKED, and this card's checklist is not accepted.
+- **Passing unit tests are not Checker acceptance.** C-1 and C-2 record a shared
+  full-suite run of 1546 passing tests and explicitly state that it is not
+  acceptance.
+
+### D30 provenance wording (final recorded state)
+
+[DECISIONS.md](../../01-charter/DECISIONS.md) records D30's approval provenance as
+**VERIFIED**: the owner re-confirmed D30 with a second "accept" in the same Claude
+Code session that drafted it, after OD-3 was replaced with the owner's own wording.
+Earlier wording in this card said D30's quote "remains unverified"; that is
+superseded by the recorded confirmation. It does not change OD-5: OD-5 stays
+deferred.
 
 **D32 additions (P-1 Part A and item 5).** Same rules: synthetic fixtures, no real data.
 - **T-V1 embargo** (P-1 item 1): `edgelab/holdout.py`. Embargo = longest development

@@ -2,9 +2,11 @@
 
 Status: candidate. Positive historical net expectancy; V4 and PBO pass, V2 fails narrowly; not approved. Demo-only.
 Source of truth: `src/bybit_ai_exec/strategy/trend_following.py`, `scripts/backtest_trend.py`, and the generated reports in [../evidence/](../evidence/); the verdict is [METHOD_DECISION.md](METHOD_DECISION.md).
+Independent review status: C-1 **FAIL** on grid parity (criterion 9); Rework 3 is Maker evidence only, awaiting the Checker recheck. See §5.
 
 All numbers below are copied from the files named in each table. Nothing here is
-a forecast or a claim of edge.
+a forecast or a claim of edge. B1's planned 8 child slots are a **plan under D35**,
+not a reservation: see [TREND_FAMILY_COMPARISON.md](TREND_FAMILY_COMPARISON.md) §4.
 
 ## 1. Rules
 
@@ -95,8 +97,23 @@ constraint, not as a recommendation.
   ("next-bar-open fills, 0.31% round-trip"). The code and the backtest use the
   signal bar close and the 0.080% maker round trip. The docstring describes the
   plan, not the implementation.
-- `docs/01-charter/DECISIONS.md` D3 records BTC V2 as 87.1%; `METHOD_DECISION.md` and
-  the BTC report withdraw that figure and give 94.6%.
+- **D3 records the corrected figure, not the withdrawn one.** D3 states a corrected
+  DSR over 29 trials: BTC 94.6%, ETH 82.2%, SOL 94.8%, floor 95%, and explicitly
+  withdraws the earlier 98.4% and 87.1% as computed from wrong inputs
+  ([DECISIONS.md](../01-charter/DECISIONS.md) D3). An earlier version of this card
+  said D3 still records 87.1%; that was wrong. `METHOD_DECISION.md` and the BTC
+  report agree with D3 at 94.6%.
+- **Status of independent verification.** The B1 grid/report rework (Rework 3) has
+  Maker evidence only: [REWORK3_GRID_PARITY.md](../evidence/REWORK3_GRID_PARITY.md).
+  The independent Checker round C-1 recorded **FAIL** on criterion 9 — the grid
+  changed trades in 48 of 81 full-history cells against the HEAD engine, because
+  the grid's scan origin differed from `backtest_trend.backtest`
+  ([CHECK_C-1.md](../evidence/CHECK_C-1.md)). Rework 3 addresses that; the Checker
+  recheck happens under the prerequisite order in
+  [TREND_FAMILY_COMPARISON.md](TREND_FAMILY_COMPARISON.md) §10. Nothing in this card
+  should be read as C-1 acceptance, and passing unit tests are not a Checker verdict.
+- The numbers in §2 and §3 above are quoted from the generated reports and were not
+  recomputed for this card.
 
 ## 6. What would change the status
 
