@@ -33,9 +33,26 @@ the whole stage config** (`config.as_json()`, so the floor, dimensions and
 thresholds are all in the key), the **data hash** and the **code version**. The
 first cut keyed on the config id and the cost-model version only, so a cost
 change 0.001→0.002 returned the stale table and a changed `n_definition`
-returned cached `n=None`. Stage 2 now has its own cache path under the same
-rules, and `--cache-dir` is passed through to `run_once()`; with it set, run 1
-misses and run 2 is served from the cache with byte-identical tables.
+returned cached `n=None`. Stage 2 has its own key, which additionally carries
+**`pairs_per_cell`** and **`pairs_sha256`** — the content hash of the pair rows
+the run will actually rank. `--cache-dir` is passed through to `run_once()`; with
+it set, run 1 misses and run 2 is served from the cache with byte-identical
+tables.
+
+| Stage-2 argument | In the key? | Why |
+|---|---|---|
+| `pairs` | yes, as `pairs_sha256` | the ranked rows; the output is a pure function of the list |
+| `pairs_per_cell` | yes, as `pairs_per_cell` | it selects how many windows the rows cover |
+| `bars` / `n_for_spec` | yes, as `data_sha256` and `window_sha256` | the rows and their window keys derive from the bars |
+| `cost.round_trip_fraction` | yes, as `cost_fraction` | part of the run identity |
+| `config.n_definition` | yes, as `n_definition` | decides `n`, which decides the floor label |
+| `config.sample_floor` | yes, via `config_sha256` | the label switch |
+| `config.range_to_cost_min` | yes, via `config_sha256` | the `RANGE_TO_COST_FAIL` threshold |
+| `config.dimensions`, `atr_period`, `funding_hours`, `funding_proximity_minutes` | yes, via `config_sha256` | they shape the stage 1 cells that supply the window keys |
+| `config.cost_model_version` | yes | separate key component |
+| the setup detector | yes, as `setup` | `sweep_setup` supplies the cells |
+| the code | yes, as `code_sha256` | `runcache.CODE_FILES` |
+| `out_dir`, `scratch`, `cache_dir` | no | none of them changes the output bytes |
 
 **F-03, ledger.** One scratch row per **evaluation**, not per stage: one per
 stage 1 window cell and one per stage 2 pair evaluation (FUNNEL_DEV_CARD.md,
@@ -44,6 +61,29 @@ Ledger). A full run is 144 cells + 15 pairs = 159 rows. Each row is tagged
 that asserted 2 rows is replaced by one asserting
 `rows == cells + pairs`, with the per-stage counts checked separately, and by
 one asserting `docs/evidence/trials.jsonl` is byte-unchanged.
+
+## Round-2 rework (F-02, F-04)
+
+Codex round 2 failed two items; the rest passed and is unchanged. F-03 stays
+repaired at 159 rows.
+
+**F-02, stage-2 key completeness.** `pairs_per_cell` changes the stage-2 table —
+a warm run asked for one window returned the cached fifteen pairs where a fresh
+run gives five — so it is now in the key, together with `pairs_sha256`, the
+content hash of the actual pair rows this run will rank. The key builder is
+split into `stage1_cache_key()` and `stage2_cache_key()`, each documenting its
+own arguments; `pairs_digest()` binds the key to row content, so any change to
+the window selection or the per-symbol values is a different key by
+construction rather than by enumeration.
+
+**F-04, guard first.** `run_once()` calls `refuse_holdout()` as its first
+executable statement — before the bars are generated, before the code hash,
+before the cache is opened. The earlier cut guarded only inside the scorers, so
+a run whose caches both hit never reached a scorer and a `PROTECTED` population
+was accepted and ledger rows were written. Tests now cover the cold **and** warm
+paths, with the cache pre-filled by a legitimate `DEVELOPMENT` run, and assert
+the refusal raises with zero read attempts, writes no ledger row and adds no
+cache entry.
 
 **F-04, guard.** Every scoring entry point — `stage1.score_windows`,
 `stage1.dimension_values`, `stage2.rank_pairs`, `stage2.baselines`,
@@ -54,6 +94,28 @@ from the fixture (a `<bars>.class.json` sidecar) or from `--data-class`, and an
 absent declaration is refused. Tests pass a read-counting sentinel marked
 `PROTECTED` and one marked `HOLDOUT` to each entry point and assert the refusal
 raises with **zero read attempts**.
+
+## Round-2 rework (F-02, F-04)
+
+Codex round 2 failed two items; the rest passed and is unchanged.
+
+**F-02, stage-2 key completeness.** `pairs_per_cell` changes the stage-2 table
+— a warm run asked for one window returned the cached fifteen pairs where a
+fresh run gives five — so it is now in the key, together with `pairs_sha256`,
+the content hash of the actual pair rows this run will rank. The key function is
+split into `stage1_cache_key()` and `stage2_cache_key()` so each stage documents
+its own arguments. `pairs_digest()` binds the key to the row content, so any
+change to the window selection or the per-symbol values is a different key by
+construction rather than by enumeration. The full argument table is in the
+`stage2_cache_key()` docstring.
+
+**F-04, guard first.** `run_once()` now calls `refuse_holdout()` as its first
+executable statement — before the bars are generated, before the code hash,
+before the cache is opened. The earlier cut guarded only inside the scorers, so
+a run whose caches both hit never reached a scorer and a `PROTECTED` population
+was accepted. Tests cover the cold and warm paths, with the cache pre-filled by
+a legitimate `DEVELOPMENT` run, and assert the refusal raises with zero reads,
+writes no ledger row and touches no cache entry.
 
 ## Stage 1: window scoring
 
@@ -146,10 +208,14 @@ else. `refuse_holdout()` raises `HoldoutRefusal` unless the population is
 declared `DEVELOPMENT`.
 
 The guard runs **before** the input is read at every scoring entry point
-(F-04). `score_windows`, `dimension_values`, `rank_pairs`, `baselines`,
-`cached_stage1` and `run_once` all take a required `data_class` with no default
-and call `refuse_holdout()` first, so a refused population is refused with zero
-read attempts rather than after a partial scan. `development_bars()` remains the
+(F-04), and in `run_once()` it is the **first executable statement** — before
+the bars are generated, before the code hash and before the cache is opened
+(round-2 F-04). A cache hit must never skip the refusal, so a run whose caches
+both hold a previous result still refuses a refused population.
+`score_windows`, `dimension_values`, `rank_pairs`, `baselines`, `cached_stage1`
+and `run_once` all take a required `data_class` with no default and call
+`refuse_holdout()` first, so a refused population is refused with zero read
+attempts rather than after a partial scan. `development_bars()` remains the
 sanctioned door for a caller that wants the bars handed back after the check.
 
 The guard is keyed on an explicit declared class, never on a heuristic. An

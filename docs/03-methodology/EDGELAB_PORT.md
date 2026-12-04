@@ -194,6 +194,11 @@ window cell, per pair); and every scoring entry point takes a required
 `data_class` and refuses a holdout or protected declaration before reading its
 input.
 
+Round-2 rework notes (F-02, F-04): the stage-2 key additionally carries
+`pairs_per_cell` and `pairs_sha256`, so a changed window count cannot return a
+stale pair table; and `run_once()` calls the guard as its first executable
+statement, so a cache hit cannot skip the refusal.
+
 What was **not** written, and why:
 
 - A second ATR. `opening_range_fade.atr_series` already computes it once in

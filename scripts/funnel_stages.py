@@ -169,29 +169,106 @@ def synth_pairs(window_key, *, symbols=SYNTHETIC_SYMBOLS, seed=5):
 # Cache key (F-02)
 # ---------------------------------------------------------------------------
 
-def stage_cache_key(*, stage, bars, cost, config, code_sha256):
-    """The identity of one stage table.
+def _config_sha256(config):
+    """Canonical hash of the whole stage config."""
+    return hashlib.sha256(config.as_json().encode("utf-8")).hexdigest()
 
-    Everything that changes the output is in the key:
 
-    - the **actual cost fraction** (`cost.round_trip_fraction`), not just the
-      cost-model version label, so 0.001 and 0.002 are different keys;
-    - the **`n_definition`**, so a changed definition is a miss rather than a
-      cached `n=None`;
-    - the **canonical hash of the whole stage config** (`config.as_json()`),
-      which carries the floor, the dimensions and the thresholds;
-    - the **data hash** and the **code version**.
+def pairs_digest(pairs):
+    """Content hash of the exact pair rows a stage 2 run will rank.
+
+    The stage 2 output is a pure function of (pairs, sample_floor,
+    `n_definition`, `range_to_cost_min`). Hashing the rows themselves is
+    stronger than hashing the inputs they were derived from: it binds the key
+    to the actual list, so any change to `pairs_per_cell`, to the window
+    selection or to the per-symbol row values is a different key by
+    construction rather than by enumeration.
+    """
+    payload = json.dumps([{
+        "symbol": p.symbol,
+        "window_key": list(p.window_key),
+        "volume_rank": p.volume_rank,
+        "spread_fraction": str(p.spread_fraction),
+        "range_to_cost": str(p.range_to_cost),
+        "atr_pct": str(p.atr_pct),
+        "btc_correlation": str(p.btc_correlation),
+        "trades_n": p.trades_n,
+        "setups_n": p.setups_n,
+        "bars_n": p.bars_n,
+        "baseline_net_r": (None if p.baseline_net_expectancy_r is None
+                           else str(p.baseline_net_expectancy_r)),
+    } for p in pairs], sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def stage1_cache_key(*, bars, cost, config, code_sha256):
+    """The identity of the stage 1 window table.
+
+    Stage 1 reads bars plus `(cost fraction, dimensions, ATR period, funding
+    grid, proximity minutes, setup detector, n_definition)`. Every one of those
+    is either an explicit parameter here or inside `config.as_json()`, whose
+    hash is `config_sha256`.
 
     The Checker's F-02 was that the first cut keyed on the config id and the
     cost-model version only: a cost change 0.001→0.002 returned the stale table
     and a changed `n_definition` returned cached `n=None`.
     """
     params = {
-        "stage": str(stage),
+        "stage": "1",
         "cost_fraction": str(cost.round_trip_fraction),
         "n_definition": str(config.n_definition),
-        "config_sha256": hashlib.sha256(
-            config.as_json().encode("utf-8")).hexdigest(),
+        "config_sha256": _config_sha256(config),
+        "setup": "funnel_stages.sweep_setup",
+    }
+    return cache_key(
+        data_sha256=window_digest(bars),
+        code_sha256=code_sha256,
+        params=params,
+        cost_model_version=config.cost_model_version,
+        window_sha256=window_digest(bars),
+    )
+
+
+def stage2_cache_key(*, bars, cost, config, code_sha256, pairs,
+                     pairs_per_cell):
+    """The identity of the stage 2 pair table.
+
+    Round-2 F-02: `pairs_per_cell` changes the stage 2 table — a warm run asked
+    for 1 window returned the cached 15 pairs where a fresh run gives 5 — so it
+    must be in the key. It is, together with `pairs_sha256`, the content hash of
+    the actual pair rows.
+
+    Every argument of the stage 2 path and whether it is in the key:
+
+    | Argument | In the key? | Why |
+    |---|---|---|
+    | `pairs` | **yes**, as `pairs_sha256` | the ranked rows; the output is a pure function of the list |
+    | `pairs_per_cell` | **yes**, as `pairs_per_cell` | it selects how many windows `pairs` covers, so it changes the output |
+    | `bars` / `n_for_spec` | **yes**, as `data_sha256` and `window_sha256` | the pair rows and the window keys derive from the bars |
+    | `cost.round_trip_fraction` | **yes**, as `cost_fraction` | passed to `PairInput` construction downstream and part of the run identity |
+    | `config.n_definition` | **yes**, as `n_definition` | decides `n`, which decides the floor label |
+    | `config.sample_floor` | **yes**, via `config_sha256` | the floor is the label switch |
+    | `config.range_to_cost_min` | **yes**, via `config_sha256` | the `RANGE_TO_COST_FAIL` threshold |
+    | `config.dimensions`, `atr_period`, `funding_hours`, `funding_proximity_minutes` | **yes**, via `config_sha256` | they shape the stage 1 cells that supply the window keys |
+    | `config.cost_model_version` | **yes**, as `cost_model_version` | separate key component |
+    | the setup detector | **yes**, as `setup` | `sweep_setup` supplies the cells the window keys come from |
+    | the code | **yes**, as `code_sha256` | `runcache.CODE_FILES` |
+    | `out_dir` | no | the output path does not change the bytes |
+    | `scratch` | no | the ledger is a record, not an input to the table |
+    | `cache_dir` | no | where a result is stored does not change it |
+
+    `pairs_sha256` makes `pairs_per_cell` redundant by construction — a change to
+    the window count changes the rows — but the explicit parameter is kept so the
+    key names the input a reader would look for, and so a future change that
+    decoupled the two could not silently pass.
+    """
+    params = {
+        "stage": "2",
+        "cost_fraction": str(cost.round_trip_fraction),
+        "n_definition": str(config.n_definition),
+        "config_sha256": _config_sha256(config),
+        "pairs_per_cell": str(pairs_per_cell),
+        "pairs_sha256": pairs_digest(pairs),
         "setup": "funnel_stages.sweep_setup",
     }
     return cache_key(
@@ -225,7 +302,14 @@ def run_once(*, out_dir, scratch, config, data_class, cache_dir=None,
     `data_class` is required (F-04): the caller declares the population and the
     guard refuses anything that is not development data. `cache_dir` is passed
     through to both stages (F-02); `None` means the cache is off.
+
+    **The guard is the first statement (round-2 F-04).** It runs before the bars
+    are hashed, before the cache is opened and before anything is read. The
+    earlier cut guarded only inside the scorers, so a run whose caches both hit
+    never reached a scorer and a PROTECTED population was accepted. A cache hit
+    must never skip the refusal.
     """
+    refuse_holdout(data_class)
     bars = make_bars(n_for_spec)
     rt = round_trip_cost(entry_is_maker=True, exit_is_maker=False)
     cost = stage1.CostModel(round_trip_fraction=rt,
@@ -233,8 +317,8 @@ def run_once(*, out_dir, scratch, config, data_class, cache_dir=None,
     code_sha256 = _code_sha256()
     cache = RunCache(cache_dir) if cache_dir else RunCache(enabled=False)
 
-    stage1_key = stage_cache_key(stage=1, bars=bars, cost=cost, config=config,
-                                 code_sha256=code_sha256)
+    stage1_key = stage1_cache_key(bars=bars, cost=cost, config=config,
+                                  code_sha256=code_sha256)
     hit = cache.get(stage1_key, consumer="stage1")
     if hit is not None:
         cells = _cells_from_payload(hit["cells"])
@@ -256,8 +340,11 @@ def run_once(*, out_dir, scratch, config, data_class, cache_dir=None,
     for key in top:
         pairs.extend(synth_pairs(key))
 
-    stage2_key = stage_cache_key(stage=2, bars=bars, cost=cost, config=config,
-                                 code_sha256=code_sha256)
+    # The stage 2 key is built from the pair rows this run will actually rank,
+    # so `pairs_per_cell` cannot return a stale table (round-2 F-02).
+    stage2_key = stage2_cache_key(bars=bars, cost=cost, config=config,
+                                  code_sha256=code_sha256, pairs=pairs,
+                                  pairs_per_cell=pairs_per_cell)
     hit2 = cache.get(stage2_key, consumer="stage2")
     if hit2 is not None:
         rankings = _rankings_from_payload(hit2["rankings"])
@@ -399,8 +486,8 @@ def cached_stage1(bars, *, data_class, cost, config, cache_dir,
     """
     refuse_holdout(data_class)
     cache = RunCache(cache_dir) if cache_dir else RunCache(enabled=False)
-    key = stage_cache_key(stage=1, bars=bars, cost=cost, config=config,
-                          code_sha256=_code_sha256())
+    key = stage1_cache_key(bars=bars, cost=cost, config=config,
+                           code_sha256=_code_sha256())
     hit = cache.get(key, consumer=consumer)
     if hit is not None:
         return hit, True

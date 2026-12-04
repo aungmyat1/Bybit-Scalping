@@ -34,9 +34,12 @@ from funnel_stages import (  # noqa: E402
     _resolve_data_class,
     cached_stage1,
     make_bars,
+    pairs_digest,
     run_once,
-    stage_cache_key,
+    stage1_cache_key,
+    stage2_cache_key,
     sweep_setup,
+    synth_pairs,
 )
 from bybit_ai_exec.costs import round_trip_cost  # noqa: E402
 from bybit_ai_exec.edgelab import stage1, stage2  # noqa: E402
@@ -661,10 +664,10 @@ def test_cache_key_changes_with_the_cost_fraction(tmp_path):
     cheap = stage1.CostModel(round_trip_fraction=Decimal("0.001"))
     dear = stage1.CostModel(round_trip_fraction=Decimal("0.002"))
     code = "c" * 64
-    assert stage_cache_key(stage=1, bars=bars, cost=cheap, config=config,
-                           code_sha256=code) != \
-        stage_cache_key(stage=1, bars=bars, cost=dear, config=config,
-                        code_sha256=code)
+    assert stage1_cache_key(bars=bars, cost=cheap, config=config,
+                            code_sha256=code) != \
+        stage1_cache_key(bars=bars, cost=dear, config=config,
+                         code_sha256=code)
 
     cache_dir = tmp_path / "cache"
     first, hit_first = cached_stage1(bars, data_class=DEV, cost=cheap,
@@ -682,10 +685,10 @@ def test_cache_key_changes_with_n_definition(tmp_path):
     bars = make_bars(300)
     cost = _cost()
     code = "c" * 64
-    assert stage_cache_key(stage=1, bars=bars, cost=cost, config=config,
-                           code_sha256=code) != \
-        stage_cache_key(stage=1, bars=bars, cost=cost,
-                        config=_with_n(config, "trades"), code_sha256=code)
+    assert stage1_cache_key(bars=bars, cost=cost, config=config,
+                            code_sha256=code) != \
+        stage1_cache_key(bars=bars, cost=cost,
+                         config=_with_n(config, "trades"), code_sha256=code)
 
 
 def test_cache_key_carries_the_config_hash_and_stage():
@@ -694,15 +697,65 @@ def test_cache_key_carries_the_config_hash_and_stage():
     bars = make_bars(200)
     cost = _cost()
     code = "c" * 64
-    one = stage_cache_key(stage=1, bars=bars, cost=cost, config=config,
-                          code_sha256=code)
-    two = stage_cache_key(stage=2, bars=bars, cost=cost, config=config,
-                          code_sha256=code)
+    one = stage1_cache_key(bars=bars, cost=cost, config=config,
+                           code_sha256=code)
+    two = stage2_cache_key(bars=bars, cost=cost, config=config,
+                           code_sha256=code, pairs=(), pairs_per_cell=3)
     assert one != two, "stage 1 and stage 2 must not share a key"
-    assert one != stage_cache_key(stage=1, bars=bars, cost=cost,
-                                  config=_with_floor(config, 200),
-                                  code_sha256=code), \
+    assert one != stage1_cache_key(bars=bars, cost=cost,
+                                   config=_with_floor(config, 200),
+                                   code_sha256=code), \
         "the floor is part of the config hash"
+
+
+def test_stage2_key_changes_with_pairs_per_cell(tmp_path):
+    """Round-2 F-02: `pairs_per_cell` changes the stage-2 table, so it is in the key."""
+    config = load_config()
+    bars = make_bars(400)
+    cost = _cost()
+    code = "c" * 64
+    key = lambda n: stage2_cache_key(  # noqa: E731 - a one-line key builder
+        bars=bars, cost=cost, config=config, code_sha256=code,
+        pairs=[], pairs_per_cell=n)
+    assert key(1) != key(3), "the window count must be in the key"
+
+
+def test_warm_run_with_a_different_pairs_per_cell_misses(tmp_path):
+    """Round-2 F-02: the Checker's exact case — 1 window must not return 15 pairs."""
+    config = load_config()
+    cache_dir = tmp_path / "cache"
+    three = run_once(out_dir=tmp_path / "a",
+                     scratch=ScratchLedger(tmp_path / "a.jsonl", root=ROOT),
+                     config=config, data_class=DEV, cache_dir=cache_dir,
+                     pairs_per_cell=3, n_for_spec=400)
+    one = run_once(out_dir=tmp_path / "b",
+                   scratch=ScratchLedger(tmp_path / "b.jsonl", root=ROOT),
+                   config=config, data_class=DEV, cache_dir=cache_dir,
+                   pairs_per_cell=1, n_for_spec=400)
+    assert three["pairs"] == 15, "3 windows x 5 symbols"
+    assert one["pairs"] == 5, "1 window x 5 symbols"
+    assert one["stage2_hit"] is False, \
+        "a warm run with a different pairs_per_cell must miss"
+    assert one["stage2_digest"] != three["stage2_digest"], \
+        "the fresh table is returned, not the cached 15-pair one"
+    assert one["stage1_hit"] is True, "stage 1 is unchanged, so it still hits"
+
+
+def test_pairs_digest_binds_the_rows_not_only_the_count():
+    """The stage-2 key binds the row content, so a changed row is a new key."""
+    config = load_config()
+    bars = make_bars(400)
+    code = "c" * 64
+    pairs = synth_pairs(("normal", "09", "mid"))
+    changed = [stage2.PairInput(**{**p.__dict__,
+                                   "spread_fraction": p.spread_fraction * 2})
+               for p in pairs]
+    assert pairs_digest(pairs) != pairs_digest(changed)
+    assert stage2_cache_key(bars=bars, cost=_cost(), config=config,
+                            code_sha256=code, pairs=pairs,
+                            pairs_per_cell=3) != \
+        stage2_cache_key(bars=bars, cost=_cost(), config=config,
+                         code_sha256=code, pairs=changed, pairs_per_cell=3)
 
 
 def test_second_driver_run_is_served_from_the_cache(tmp_path):
@@ -856,6 +909,77 @@ def test_run_once_refuses_before_reading_any_bar(cls, tmp_path):
                  config=load_config(), data_class=cls, n_for_spec=200)
 
 
+@pytest.mark.parametrize("cls", [holdout_data(), protected_data()])
+def test_run_once_refuses_on_a_warm_cache_with_zero_reads(cls, tmp_path,
+                                                          monkeypatch):
+    """Round-2 F-04: a cache hit must never skip the refusal.
+
+    The Checker's case: `run_once()` hashed the bars before any guarded scorer,
+    so when both caches hit no scorer ran and a PROTECTED sentinel was accepted.
+    Here the cache is pre-filled by a DEVELOPMENT run, then the same run is
+    repeated with a refused class. It must raise, read nothing, write no ledger
+    row and touch no cache entry.
+    """
+    import funnel_stages
+    config = load_config()
+    cache_dir = tmp_path / "cache"
+    # 1. Pre-fill both caches with a legitimate DEVELOPMENT run.
+    warm = run_once(out_dir=tmp_path / "warm",
+                    scratch=ScratchLedger(tmp_path / "warm.jsonl", root=ROOT),
+                    config=config, data_class=DEV, cache_dir=cache_dir,
+                    n_for_spec=400)
+    assert warm["stage1_hit"] is False and warm["stage2_hit"] is False
+    entries_before = sorted(p.name for p in cache_dir.glob("*.json"))
+    assert len(entries_before) == 2, "both stages are cached"
+
+    # 2. Repeat with a refused class; the synthetic bars count their reads.
+    sentinel = _Sentinel(make_bars(400))
+    monkeypatch.setattr(funnel_stages, "make_bars",
+                        lambda *a, **k: sentinel)
+    scratch_path_ = tmp_path / "refused.jsonl"
+    with pytest.raises(HoldoutRefusal):
+        run_once(out_dir=tmp_path / "refused",
+                 scratch=ScratchLedger(scratch_path_, root=ROOT),
+                 config=config, data_class=cls, cache_dir=cache_dir,
+                 n_for_spec=400)
+
+    assert sentinel.reads == 0, "the guard must run before `make_bars` is read"
+    assert not scratch_path_.is_file(), "no ledger row may be written"
+    assert not (tmp_path / "refused").exists(), "no output may be written"
+    assert sorted(p.name for p in cache_dir.glob("*.json")) == entries_before, \
+        "no cache entry may be added"
+
+
+@pytest.mark.parametrize("cls", [holdout_data(), protected_data()])
+def test_run_once_guard_precedes_the_code_hash_and_cache(cls, tmp_path,
+                                                         monkeypatch):
+    """Round-2 F-04: the guard runs before hashing, reading or opening the cache."""
+    import bybit_ai_exec.runcache as runcache
+    import funnel_stages
+    calls = []
+    monkeypatch.setattr(funnel_stages, "_code_sha256",
+                        lambda: calls.append("code_sha256") or "c" * 64)
+    monkeypatch.setattr(funnel_stages, "make_bars",
+                        lambda *a, **k: calls.append("make_bars") or [])
+    monkeypatch.setattr(funnel_stages, "refuse_holdout",
+                        lambda data_class:
+                        calls.append("guard")
+                        or _real_refuse(data_class))
+    monkeypatch.setattr(runcache, "window_digest",
+                        lambda bars: calls.append("window_digest") or "d" * 64)
+    with pytest.raises(HoldoutRefusal):
+        run_once(out_dir=tmp_path / "out",
+                 scratch=ScratchLedger(tmp_path / "s.jsonl", root=ROOT),
+                 config=load_config(), data_class=cls, cache_dir=tmp_path / "c")
+    assert calls == ["guard"], \
+        f"the guard must be the only thing that runs, saw {calls}"
+
+
+def _real_refuse(data_class):
+    from bybit_ai_exec.edgelab.guard import refuse_holdout as real
+    return real(data_class)
+
+
 def test_no_scoring_entry_point_has_a_default_data_class():
     """F-04: the class is required everywhere; there is no default."""
     import inspect
@@ -866,3 +990,23 @@ def test_no_scoring_entry_point_has_a_default_data_class():
         assert signature.parameters["data_class"].default \
             is inspect.Parameter.empty, \
             f"{func.__name__} must not default its data class"
+
+
+def test_run_once_guards_before_it_hashes_or_reads():
+    """Round-2 F-04: the guard is the first statement of `run_once()`, literally."""
+    import ast
+    source = (ROOT / "scripts" / "funnel_stages.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    func = next(n for n in ast.walk(tree)
+                if isinstance(n, ast.FunctionDef) and n.name == "run_once")
+    # Skip the docstring, which is the first statement in the body.
+    body = list(func.body)
+    if (body and isinstance(body[0], ast.Expr)
+            and isinstance(body[0].value, ast.Constant)
+            and isinstance(body[0].value.value, str)):
+        body = body[1:]
+    first = body[0]
+    assert isinstance(first, ast.Expr) and isinstance(first.value, ast.Call), \
+        "the first executable statement must be a call"
+    assert getattr(first.value.func, "id", None) == "refuse_holdout", \
+        "run_once() must call refuse_holdout() first"

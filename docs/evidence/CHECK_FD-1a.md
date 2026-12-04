@@ -30,3 +30,40 @@ Scratch cleanup was refused by tool policy:
 cleanup.
 
 **Cleanup (2026-12-04):** the scratch directory was deleted on the owner's instruction.
+
+## Round 2 (Codex, 2026-12-04, HEAD `0048e74`): FAIL (F-02, F-04)
+
+Baseline: the owner commit `0048e74` (parent `d227757`) contains the round-1
+work and the rework. The commit is not acceptance. Rework report SHA-256
+`c2ade768…7b21`. Full suite: 1633 passed. FD-1a tests: 74 passed. Docs
+check: 0/0. trials.jsonl `ae301c39…b8c2` unchanged. F-01 and F-03 to F-10
+PASS; F-03 is now repaired (159 rows = 144 stage-1 + 15 stage-2, all tagged).
+
+| # | Finding |
+|---|---|
+| F-02 | `pairs_per_cell` changes the stage-2 table but is not in the stage-2 cache key (`scripts/funnel_stages.py:254`, key at `:259`). A warm run asked for 1 window returned the cached 15 pairs; a fresh run gives 5 |
+| F-04 | `run_once()` hashes the bars before any guarded scorer, and when both caches hit, no scorer runs, so a PROTECTED or HOLDOUT sentinel is accepted and ledger rows are written. The `run_once` refusal test covers only the cold path and does not assert zero reads |
+
+Scratch cleanup was refused by tool policy:
+`%TEMP%\codex-fd1a-r2-a86dc2dff11f4780aaee6c18271ab6b2`.
+
+**Cleanup (2026-12-04):** the round-2 scratch directory was deleted on the owner's instruction.
+
+## Round 3 (Codex, 2026-12-04, HEAD `0048e74` + working tree): **PASS**
+
+Report SHA-256 `42f09eee…af06`. F-01 to F-10 all PASS. Full suite: 1641
+passed. FD-1a tests: 82 passed. Docs check: 0/0. trials.jsonl
+`ae301c39…b8c2` unchanged; HEAD and status unchanged from start to end.
+
+- F-02: the stage-2 key binds the pair rows (`pairs_sha256`, all 11
+  `PairInput` fields), `pairs_per_cell`, the data and window digests, cost,
+  `n_definition`, code and the canonical config. Each mutation changes the
+  key. The round-2 probe now misses and matches the fresh table.
+- F-04: `run_once()` refuses first. PROTECTED and HOLDOUT, cold and warm:
+  0 reads, no output, no ledger row, cache unchanged. All six entry points
+  require an explicit class; the CLI exits 2 when the class is missing or
+  refused.
+- F-03: 159 rows (144 + 15), all tagged, in both cold and warm runs.
+
+**Scope:** FD-1a tooling is accepted. FD-1b, any real-data run and OD-3 are
+not authorized. The round-3 code is uncommitted on top of `0048e74`.

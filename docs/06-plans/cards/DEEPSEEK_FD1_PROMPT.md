@@ -144,4 +144,30 @@ HEAD and status, and anything left undone. End with READY FOR CHECK and
 "This is not a PASS."
 ```
 
+---
+
+## DeepSeek rework prompt: FD-1a round 3
+
+```
+Rework FD-1a again. Codex round 2 (docs/evidence/CHECK_FD-1a.md) failed
+F-02 and F-04; everything else passes, so keep it. Fix only these two. Do
+not commit, and work on top of HEAD 0048e74.
+
+1. F-02. Build the stage-2 cache key from every input that changes the
+   stage-2 output, including pairs_per_cell and the list of windows passed
+   in (not only the config hash). List each argument of the stage-2 path
+   and say whether it is in the key or provably does not affect output.
+   Test: a warm run with a different pairs_per_cell misses and returns the
+   fresh table.
+2. F-04. In run_once(), call the guard first, before hashing, reading or
+   checking any cache. A cache hit must never skip the refusal. Tests: for
+   PROTECTED and HOLDOUT sentinels, both cold and warm (with the cache
+   pre-filled by a DEVELOPMENT run), run_once raises the refusal with zero
+   reads, writes no ledger row and touches no cache entry.
+
+Report as before (file outside the repo, path given): files changed, full
+test output, docs check, start and end HEAD and status. End with READY FOR
+CHECK and "This is not a PASS."
+```
+
 Checker results: [CHECK_FD-1a.md](../../evidence/CHECK_FD-1a.md).
