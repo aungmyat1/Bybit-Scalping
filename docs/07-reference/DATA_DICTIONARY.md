@@ -63,6 +63,37 @@ Bar manifest (`fetch_bars.py` `write_manifest`, indent 2):
 | raw_sha256 | SHA-256 of the concatenated raw API responses |
 | note | states that the unclosed final bar is excluded and rows are oldest first |
 
+#### Manifest keys added by M-DATA-01A
+
+Flat, top-level, additive. Every key above keeps its name and its meaning; in
+particular `csv_sha256` stays top-level, because `bars.verify_manifest()` reads
+exactly that key. No existing manifest was rewritten, so none of the keys below
+appears in a manifest fetched before this change.
+
+| Key | Meaning |
+|---|---|
+| identity_schema | the identity payload version; currently the string `dataset-identity/1` |
+| source_id | stable identifier for the endpoint family, for example `bybit-v5-kline` |
+| venue | the exchange, for example `bybit` |
+| market_category | `linear`, `inverse` or `spot` |
+| parser_name | the writer that produced the CSV, for example `fetch_bars.write_csv` |
+| parser_version | the writer's version; `"2"` from M-DATA-01A, because a new fetch renders numerics at fixed decimal places |
+| transform | how the CSV was built: `columns` (the exact seven column names in order), `decimal_places` (an int 0-18 per numeric column; the timestamp column is excluded), `drop_unclosed_final_bar`. Unknown keys are refused |
+| raw_pages_sha256 | SHA-256 of the canonical list of per-page hashes. Unlike `raw_sha256` it is boundary-sensitive: the same bytes split into different pages give a different value |
+| dataset_identity | SHA-256 over the twelve provenance fields (`identity_schema`, `csv_sha256`, `raw_pages`, `raw_pages_sha256`, `source`, `source_id`, `venue`, `market_category`, `symbol`, `interval`, `parser_name`/`parser_version`, `transform`). Excludes the file name, the row count and the fetch time, so a rename or a clock tick does not move it. Recomputed and checked by `dataset_identity.verify_identity()` |
+
+`raw_sha256` and `raw_pages_sha256` are different values for different
+constructions and both are kept: `raw_sha256` is the historical concatenation
+hash and its meaning does not change; `raw_pages_sha256` is the page-boundary
+identity the dataset identity covers.
+
+**Validation the reader enforces** (`dataset_identity.verify_identity`):
+`interval` must be a key of `bars.INTERVAL_MINUTES`; `parser_name` must be a
+dotted `module.function` name; `rows` must be present, an `int` (never a
+`bool`) and non-negative. `rows` is validated but is **not** in the identity
+payload — a row count is content, not provenance. No existing manifest gains
+these keys, so the identity is available for future fetches only.
+
 Funding manifest (`fetch_funding.py`, sorted keys): `symbol`, `rows`, `first_funding_utc` and `last_funding_utc` (ISO 8601 with `+00:00`), `csv_sha256`, `source`, `raw_pages`. It has no `fetched_utc` and no `raw_sha256`. `fetch_funding.py` does not keep the raw pages either; `fetch_bars.py` also only hashes them and does not write them to disk.
 
 ## How the files are produced

@@ -72,6 +72,8 @@ Build (file scope from design section 7, full paths only):
    only and says so.
 5. docs/07-reference/DATA_DICTIONARY.md: add rows for the new keys; do not
    reword existing rows.
+6. docs/STATUS.md may be regenerated with scripts/update_status.py (a
+   generated file; nothing else).
 
 Prove compatibility without network or data changes:
 - every existing data/*_manifest.json still passes bars.verify_manifest;
@@ -124,4 +126,68 @@ PASS accepts the 01A implementation only. It does not authorize a re-fetch,
 01B-01F, or OD-3.
 ```
 
+---
+
+## Prompt 3: DeepSeek (Maker), implementation rework (round 2)
+
+```
+Rework the M-DATA-01A implementation. Codex round 1
+(docs/evidence/CHECK_M-DATA-01.md, the "implementation, round 1" section)
+failed I-05 and I-08 and noted schema gaps. I-02 (STATUS.md) is ruled
+acceptable: regenerating STATUS.md is allowed. Everything else passed;
+keep it. Same rules as Prompt 1. Do not commit.
+
+1. I-05.
+   - The fixed-place writer accepts only str cell values. In render_cell()
+     (scripts/fetch_bars.py), reject int, float, Decimal or any non-str
+     before conversion; do not use str(value).
+   - Check that the real fetch path already passes strings (Bybit returns
+     strings). If it does not, say so and stop rather than coerce.
+   - In render_decimal() (dataset_identity.py), use a local context that
+     sets prec, Emax and Emin explicitly (for example Emax and -Emin at
+     least digits + DP), so ambient limits cannot change the result.
+   - Tests: a float or int cell raises; the DP-18 example succeeds with
+     ambient Emax=9 and prec=6 set before the call.
+2. I-08. detect_identity_state() must compare a pinned data_sha256 with
+   the actual content hash: equal gives PINNED_MATCH, different gives
+   PINNED_DRIFT. Test: a wrong but well-formed pin gives PINNED_DRIFT.
+3. Schema (design section 2). verify_identity() must reject an interval
+   that is not a key of bars.INTERVAL_MINUTES, a parser_name that is not
+   dotted module.function, and rows that is missing, negative, a bool or
+   not an int. Add one test per case.
+
+Report as before (file outside the repo, path given): files changed, full
+test output, docs check, start and end HEAD and status. End with READY FOR
+CHECK and "This is not a PASS."
+```
+
 Checker results go in [CHECK_M-DATA-01.md](../../evidence/CHECK_M-DATA-01.md).
+
+---
+
+## Prompt 4: DeepSeek (Maker), implementation rework (round 3)
+
+```
+Rework the M-DATA-01A implementation, one item only. Codex round 2
+(docs/evidence/CHECK_M-DATA-01.md, "implementation, round 2") passed
+everything except I-08. Same rules as Prompt 1. Do not commit. Change
+nothing else.
+
+I-08. In detect_identity_state() (src/bybit_ai_exec/dataset_identity.py,
+around line 577), when a pin is present and the content matches, a missing
+or null dataset_identity must give TAMPERED, not PINNED_MATCH (design 5d
+step 4; planner ruling: fail closed). Only a recorded identity equal to the
+recomputed one gives PINNED_MATCH. Leave UNPINNED and PINNED_DRIFT as they
+are. Update the docstring to match.
+
+Tests: with an equal content pin, (a) dataset_identity key missing gives
+TAMPERED, (b) dataset_identity null gives TAMPERED, (c) a correct identity
+gives PINNED_MATCH.
+
+Report as before (file outside the repo, path given): the diff, full test
+output, docs check, start and end HEAD and status. End with READY FOR CHECK
+and "This is not a PASS."
+```
+
+Then send Codex Prompt 2 with the new path, judging I-08 only and
+confirming that nothing else changed since round 2.

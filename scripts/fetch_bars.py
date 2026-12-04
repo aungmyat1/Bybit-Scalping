@@ -116,18 +116,66 @@ def fetch_range(symbol, interval, days, category="linear", now=None):
     return ordered, raw_pages
 
 
-def write_csv(rows, path):
-    """Write bars oldest-first with an explicit UTC timestamp."""
+def write_csv(rows, path, *, transform=None):
+    """Write bars oldest-first with an explicit UTC timestamp.
+
+    **New writes only (D37 decision 6).** When `transform` is supplied, each
+    numeric value is rendered at the fixed number of decimal places the
+    transform declares, so `1.0`, `1.00` and `1.00000000` produce one canonical
+    file with one hash. A value with more places than declared raises rather than
+    being rounded. Passing no transform keeps the historical behaviour, which is
+    what an existing caller gets and why no existing file changes.
+
+    The CSV format is unchanged either way: a header row exactly
+    `bar_open_utc,open,high,low,close,volume,turnover`; ISO-8601 `Z` timestamps
+    from `strftime("%Y-%m-%dT%H:%M:%SZ")`; seven columns; `newline=""` so `csv`
+    emits `\\r\\n` on every platform.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
+    places = None
+    if transform is not None:
+        from bybit_ai_exec.dataset_identity import (
+            IdentityError,
+            validate_transform,
+        )
+        places = validate_transform(transform)["decimal_places"]
     with open(path, "w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
-        writer.writerow(["bar_open_utc", "open", "high", "low", "close",
-                         "volume", "turnover"])
+        writer.writerow(list(COLUMNS))
         for row in rows:
             stamp = datetime.fromtimestamp(int(row[0]) / 1000, tz=timezone.utc)
-            writer.writerow([stamp.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                             row[1], row[2], row[3], row[4], row[5], row[6]])
+            values = [stamp.strftime("%Y-%m-%dT%H:%M:%SZ")]
+            for index, column in enumerate(COLUMNS[1:], start=1):
+                values.append(render_cell(row[index], column, places))
+            writer.writerow(values)
     return path
+
+
+def render_cell(value, column, places):
+    """One numeric CSV cell, at fixed places when a transform declares them.
+
+    The value must be a `str`. Coercing with `str(value)` would accept a float
+    — `str(1.1)` is `"1.1"`, but a float that reached here has already been
+    through binary rounding, and a `Decimal` would be re-spelled from whatever
+    precision it happened to carry. Bybit returns every kline field as a JSON
+    string, so the real fetch path already satisfies this; a non-string means a
+    caller has done arithmetic on the data, and refusing is the fail-closed
+    direction.
+    """
+    if places is None:
+        if not isinstance(value, str):
+            from bybit_ai_exec.dataset_identity import IdentityError
+            raise IdentityError(
+                f"{column}: the cell value must be a string, got "
+                f"{type(value).__name__}")
+        return value
+    from bybit_ai_exec.dataset_identity import IdentityError, render_decimal
+    if not isinstance(value, str):
+        raise IdentityError(
+            f"{column}: the cell value must be a string, got "
+            f"{type(value).__name__}; the writer does not coerce numbers, "
+            f"because a JSON number has already lost its exact spelling")
+    return render_decimal(value, places[column])
 
 
 def sha256_file(path):
@@ -138,15 +186,55 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def write_manifest(path, *, symbol, interval, rows, csv_path, raw_pages,
-                   now=None):
-    """Record what was fetched, when, and the hash of the result.
+# The CSV columns, in order. The single definition the writer and the transform
+# both read, so the file and the manifest cannot disagree about the format.
+COLUMNS = ("bar_open_utc", "open", "high", "low", "close", "volume", "turnover")
 
-    The manifest is the audit trail: it names the source, the window, the row
-    count and the hash, so a later run can prove it used the same data.
+# The provenance of *this* writer. `parser_version` is "2" from M-DATA-01A: the
+# bytes a future fetch produces differ from version 1's because numerics are now
+# rendered at fixed places (D37 decision 6). A manifest that does not bump this
+# would claim the old rendering.
+SOURCE_ID = "bybit-v5-kline"
+VENUE = "bybit"
+MARKET_CATEGORY = "linear"
+PARSER_NAME = "fetch_bars.write_csv"
+PARSER_VERSION = "2"
+
+# The transform this writer applies. Six numeric columns at 8 places, the
+# timestamp column excluded, and the unclosed final bar dropped (`fetch_range`).
+DEFAULT_TRANSFORM = {
+    "columns": list(COLUMNS),
+    "decimal_places": {c: 8 for c in COLUMNS[1:]},
+    "drop_unclosed_final_bar": True,
+}
+
+
+def write_manifest(path, *, symbol, interval, rows, csv_path, raw_pages,
+                   now=None, market_category=None, transform=None,
+                   parser_version=PARSER_VERSION):
+    """Record what was fetched, when, and the two hashes of the result.
+
+    **Additive only.** Every key this writer produced before is still produced,
+    with the same meaning — in particular `csv_sha256` stays top-level, because
+    `bars.verify_manifest()` reads exactly that key. The new keys are flat:
+
+    - `identity_schema` — the identity payload version;
+    - `source_id`, `venue`, `market_category` — provenance the identity covers;
+    - `parser_name`, `parser_version` — the code that wrote the bytes, so a
+      receipt can name it;
+    - `transform` — the column order and per-column decimal places;
+    - `raw_pages_sha256` — the ordered per-page hash, boundary-sensitive, beside
+      the unchanged concatenation `raw_sha256`;
+    - `dataset_identity` — the provenance hash over the twelve payload fields.
+
+    `raw_pages` is the list of raw response bodies. `raw_sha256` keeps its
+    historical meaning exactly: SHA-256 of the concatenated pages.
     """
+    from bybit_ai_exec.dataset_identity import identity_of
     now = now or datetime.now(timezone.utc)
+    transform = transform or DEFAULT_TRANSFORM
     manifest = {
+        # --- unchanged keys, unchanged meanings ---
         "symbol": symbol,
         "interval": interval,
         "source": BASE,
@@ -159,9 +247,25 @@ def write_manifest(path, *, symbol, interval, rows, csv_path, raw_pages,
         "raw_pages": len(raw_pages),
         "raw_sha256": hashlib.sha256(b"".join(raw_pages)).hexdigest(),
         "note": "The unclosed final bar is excluded. Rows are oldest-first.",
+        # --- added by M-DATA-01A, flat, additive ---
+        "identity_schema": "dataset-identity/1",
+        "source_id": SOURCE_ID,
+        "venue": VENUE,
+        "market_category": market_category or MARKET_CATEGORY,
+        "parser_name": PARSER_NAME,
+        "parser_version": parser_version,
+        "transform": transform,
+        "raw_pages_sha256": raw_pages_sha256_of(raw_pages),
     }
+    manifest["dataset_identity"] = identity_of(manifest)
     path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return manifest
+
+
+def raw_pages_sha256_of(raw_pages):
+    """Thin re-export so the writer does not import the module twice."""
+    from bybit_ai_exec.dataset_identity import raw_pages_sha256
+    return raw_pages_sha256(raw_pages)
 
 
 def main():
@@ -180,11 +284,12 @@ def main():
         print("no rows returned", file=sys.stderr)
         return 1
     csv_path = out / f"{args.symbol}_{args.interval}m_bars.csv"
-    write_csv(rows, csv_path)
+    write_csv(rows, csv_path, transform=DEFAULT_TRANSFORM)
     manifest = write_manifest(
         out / f"{args.symbol}_{args.interval}m_manifest.json",
         symbol=args.symbol, interval=args.interval, rows=rows,
-        csv_path=csv_path, raw_pages=raw_pages)
+        csv_path=csv_path, raw_pages=raw_pages,
+        market_category=args.category)
     print(f"wrote {csv_path} ({manifest['rows']} rows)")
     print(f"sha256 {manifest['csv_sha256']}")
     print(f"first {manifest['first_bar_utc']} last {manifest['last_bar_utc']}")

@@ -46,7 +46,16 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "src"))
 
-from fetch_bars import FetchError, fetch_range, write_csv  # noqa: E402
+from fetch_bars import (  # noqa: E402
+    DEFAULT_TRANSFORM,
+    PARSER_NAME,
+    PARSER_VERSION,
+    SOURCE_ID,
+    VENUE,
+    FetchError,
+    fetch_range,
+    write_csv,
+)
 
 # The one dataset this script is allowed to refresh. Every value here is copied
 # from `specs/b1-btcusdt-h4-v1.json`; none of them is a default a caller may
@@ -173,14 +182,26 @@ def validate_csv(path, *, now=None):
 
 
 def build_manifest(csv_path, *, rows, stamps, raw_pages, now=None):
-    """The manifest for a validated file, in the existing format."""
+    """The manifest for a validated file, in the existing format.
+
+    Additive only, in step with `fetch_bars.write_manifest`: every key this
+    function produced before is still produced with the same meaning, and the
+    M-DATA-01A keys are added flat. `csv` stays `LIVE_CSV.name`, so a rename
+    is still invisible to the identity — the identity covers provenance, not
+    the file name.
+    """
+    from bybit_ai_exec.dataset_identity import identity_of, raw_pages_sha256
     now = now or datetime.now(timezone.utc)
-    return {
+    transform = dict(DEFAULT_TRANSFORM)
+    manifest = {
+        # --- unchanged keys, unchanged meanings ---
         "symbol": SYMBOL,
         "interval": INTERVAL,
         "source": "https://api.bybit.com/v5/market/kline",
         "fetched_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "rows": len(rows),
+        # Epoch-ms strings, not ISO: the per-source timestamp format is kept
+        # (D37 decision 3) and timestamps are outside the identity.
         "first_bar_utc": str(int(stamps[0].timestamp() * 1000)),
         "last_bar_utc": str(int(stamps[-1].timestamp() * 1000)),
         "csv": LIVE_CSV.name,
@@ -188,7 +209,18 @@ def build_manifest(csv_path, *, rows, stamps, raw_pages, now=None):
         "raw_pages": len(raw_pages),
         "raw_sha256": hashlib.sha256(b"".join(raw_pages)).hexdigest(),
         "note": "The unclosed final bar is excluded. Rows are oldest-first.",
+        # --- added by M-DATA-01A, flat, additive ---
+        "identity_schema": "dataset-identity/1",
+        "source_id": SOURCE_ID,
+        "venue": VENUE,
+        "market_category": CATEGORY,
+        "parser_name": PARSER_NAME,
+        "parser_version": PARSER_VERSION,
+        "transform": transform,
+        "raw_pages_sha256": raw_pages_sha256(raw_pages),
     }
+    manifest["dataset_identity"] = identity_of(manifest)
+    return manifest
 
 
 def refresh(*, now=None, dry_run=False, fetch=None):
@@ -214,7 +246,7 @@ def refresh(*, now=None, dry_run=False, fetch=None):
     rows = _trim_to_spec_start(rows)
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    write_csv(rows, STAGING_CSV)
+    write_csv(rows, STAGING_CSV, transform=DEFAULT_TRANSFORM)
     try:
         parsed, stamps = validate_csv(STAGING_CSV, now=now)
         manifest = build_manifest(STAGING_CSV, rows=parsed, stamps=stamps,
