@@ -1,7 +1,6 @@
 # OD-b, OD-c, OD-3: planner proposal (for owner decision)
 
-**Status:** proposal only (2026-12-04). Nothing here is decided until the
-owner approves it and it is recorded as a D-number in
+**Status:** approved as proposed, **D39** (2026-12-05), in
 [DECISIONS.md](../01-charter/DECISIONS.md). These three decisions gate
 FD-1b, the first real-data funnel run ([FUNNEL_DEV_CARD.md](cards/FUNNEL_DEV_CARD.md)).
 Risk sizing, leverage and loss limits are outside this page.
