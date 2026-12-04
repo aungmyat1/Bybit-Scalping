@@ -1,13 +1,16 @@
 # DeepSeek prompt: Maker for FD-1a (funnel development tooling)
 
-Written for DeepSeek as Maker. Paste it only after D34 is recorded in
-`docs/01-charter/DECISIONS.md` and C-1 has passed.
+Written for DeepSeek as Maker.
+
+**Ready to paste (2026-12-04).** D34 is recorded and C-1 has passed (D36).
+OD-b (the sample floor) and OD-c (descriptive metrics) are still open, so
+items 3 and 6 below apply as written.
 
 You are the Maker for Bybit AI Exec. Read these first, in this order:
 1. `AGENTS.md`
 2. `docs/05-operations/TOKEN_POLICY.md`
 3. `docs/06-plans/cards/FUNNEL_DEV_CARD.md`
-4. decisions D30-D34 in `docs/01-charter/DECISIONS.md`
+4. decisions D30-D36 in `docs/01-charter/DECISIONS.md`
 
 Rules:
 - **Scope:** do FD-1a only. That means tooling and synthetic fixtures. Do not
@@ -57,5 +60,88 @@ Report:
 - the full `.venv\Scripts\python -m pytest tests -q` summary
 - the `python scripts/check_docs.py` output
 - anything left undone
+- the start and end `git rev-parse HEAD` and `git status --short`
 
-Then stop. Codex runs one Checker round against the FD-1 acceptance list.
+Save the report as a file outside the repo and give its path. Then stop. Codex runs one Checker round against the FD-1 acceptance list.
+
+---
+
+## Codex prompt: Checker for FD-1a (one round)
+
+```
+You are the Checker for FD-1a. Verify from the repository, not the Maker's
+report. Read the Maker report file in full first: <PATH>
+
+Rules:
+- Do not fix what you fail, and do not commit.
+- Send any scratch output to a temp directory and delete it at the end.
+- No real market data, network, MT5, arming or submitting.
+- Hash docs/evidence/trials.jsonl at the start and the end.
+- Record HEAD and `git status --short` at the start and the end.
+
+Read docs/06-plans/cards/FUNNEL_DEV_CARD.md (Acceptance) and decisions
+D34-D36. Then return PASS, FAIL (name the criterion) or BLOCKED for each:
+
+| # | Criterion |
+|---|---|
+| F-01 | `.venv\Scripts\python -m pytest tests -q` passes and `python scripts/check_docs.py` passes; report the output as printed |
+| F-02 | The window and pair tables are reproducible from the cache; two driver runs give byte-identical output (show both hashes) |
+| F-03 | Each synthetic evaluation appends exactly one row to a scratch ledger, tagged `funnel_dev` and with its stage; a test proves trials.jsonl is untouched, and its hash is unchanged |
+| F-04 | No stage 1-5 code path reads holdout or protected data; a test enforces it |
+| F-05 | A cell below the floor is labelled INSUFFICIENT_SAMPLE (test) |
+| F-06 | No floor value ships by default; with the floor unset, no cell is labelled good (test); tests use synthetic floors only |
+| F-07 | Only synthetic fixtures are used; no real-data run and no campaign |
+| F-08 | Existing edgelab modules (funnel, robustness, holdout), windows, scan and costs are extended, not duplicated |
+| F-09 | No change to specs/, gate thresholds, existing ledger rows, the order path or .env; descriptive metrics are absent (OD-c open), or gates.py provably never reads them |
+| F-10 | The Maker did not self-PASS and did not commit |
+
+PASS means FD-1a tooling is accepted. It does not authorize FD-1b, any real
+data run, or OD-3.
+```
+
+---
+
+## DeepSeek rework prompt: FD-1a round 2
+
+```
+Rework FD-1a. Codex round 1 failed F-02, F-03 and F-04
+(docs/evidence/CHECK_FD-1a.md); everything else passed, so keep it.
+Same rules as the Maker prompt above. Change only what is needed for these
+fixes, and do not commit.
+
+1. F-02, cache.
+   - The cache key for each stage table must contain everything that changes
+     its output: the actual cost fraction, n_definition, and the canonical
+     hash of the whole stage config (including floor, dimensions and
+     thresholds), plus the data hash and code version.
+   - The driver must pass --cache-dir through to run_once(); with
+     --cache-dir set, a cache is created and a second run is served from it.
+   - Add a stage-2 cache path with the same key rules.
+   - Tests: changing the cost misses and returns the fresh table;
+     changing n_definition misses; the second driver run hits the cache
+     and gives byte-identical output.
+2. F-03, ledger. Append one scratch-ledger row per evaluation: one per
+   stage-1 window cell and one per stage-2 pair evaluation (per
+   FUNNEL_DEV_CARD.md, around line 74), each tagged `funnel_dev` and with
+   its stage. Replace the test that asserts 2 rows with one that asserts
+   rows == window cells + pair evaluations, and that trials.jsonl is
+   unchanged.
+3. F-04, guard.
+   - Every scoring entry point (stage1.score_windows, cached_stage1, the
+     stage-2 ranker, and any other public function that iterates bars) must
+     call the guard before reading its input.
+   - Require an explicit data class; there is no default.
+   - The driver must not set DEVELOPMENT unconditionally. Take the class
+     from the fixture or the --bars declaration, and refuse when it is
+     absent.
+   - Tests: a sentinel marked PROTECTED (and one marked HOLDOUT), passed to
+     each real entry point, raises the refusal before any iteration (assert
+     zero read attempts).
+
+Report as before: save it as a file outside the repo and give its path.
+Include files changed, the full test output, the docs check, start and end
+HEAD and status, and anything left undone. End with READY FOR CHECK and
+"This is not a PASS."
+```
+
+Checker results: [CHECK_FD-1a.md](../../evidence/CHECK_FD-1a.md).

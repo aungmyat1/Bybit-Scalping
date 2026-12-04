@@ -78,3 +78,5 @@ original C-1 scope:
 6. Run the tests the C-1 card requires and report failures as they are.
 7. Return PASS, FAIL or BLOCKED for this scope only. Do not accept C-2 or C-3,
    and do not authorize research.
+
+**Update (2026-12-04, planner).** Round 3 is recorded in CHECK_C-1.md as PASS for criterion 9 only, but by a session that also wrote the Maker handoff. Independent confirmation prompt: [C-1_ROUND3_CONFIRM_PROMPT.md](../06-plans/cards/C-1_ROUND3_CONFIRM_PROMPT.md).

@@ -171,6 +171,43 @@ seen: the forward window**, and they would compete with B1 for it.
 3. No third candidate is proposed. The EMA filter, the 55/20 channels and the
    stop all look consistent on this history, and further cuts would be tuning.
 
+## Reuse: `edgelab/stage1.py`, `stage2.py`, `guard.py` (FD-1a, D34)
+
+FD-1's stages 1 and 2 are implemented as **new modules in the existing
+`edgelab` package** rather than a second scoring path:
+
+| New | Reuses |
+|---|---|
+| `edgelab/stage1.py` | `windows.classify` for the session label; `strategy.opening_range_fade.atr_series` for the ATR regime; `costs.round_trip_cost` for the cost fraction |
+| `edgelab/stage2.py` | nothing from `funnel.py` directly; the label vocabulary is its own closed set |
+| `edgelab/guard.py` | `ledger.Ledger` and `ledger.Trial` for the scratch rows, so a scratch row and a real row cannot drift apart |
+| `scripts/funnel_stages.py` | `runcache.RunCache`/`cache_key`/`code_version`/`window_digest` for the cache, `scripts/stop_distribution.Bar` for the bar type |
+
+The six-phase `funnel.py` is untouched. It answers "where did a candidate stop";
+stage 1 answers "which windows are worth searching at all". They are different
+questions and the card asks for both, so neither replaces the other.
+
+Round-1 rework notes (F-02, F-03, F-04): the stage cache key now carries the
+actual cost fraction, the `n_definition`, the canonical config hash, the data
+hash and the code version; the scratch ledger takes one row per evaluation (per
+window cell, per pair); and every scoring entry point takes a required
+`data_class` and refuses a holdout or protected declaration before reading its
+input.
+
+What was **not** written, and why:
+
+- A second ATR. `opening_range_fade.atr_series` already computes it once in
+  O(n) and is already the series the strategies read.
+- A second session classifier. `windows.classify` owns the priority /
+  stand-down / blackout vocabulary; stage 1 consumes its output.
+- A second cache. `runcache` already carries the window digest that a slice
+  collision needs.
+- A second ledger writer. The scratch path goes through `ledger.Ledger`.
+
+Recorded so the next reader does not re-derive it.
+
+---
+
 ## 6. FUNNEL_MODEL alignment (checked 2026-12-03)
 
 Checked against ag-edgelab `docs/FUNNEL_MODEL.md` (local copy

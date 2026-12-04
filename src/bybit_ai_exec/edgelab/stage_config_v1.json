@@ -1,0 +1,26 @@
+{
+  "config_id": "stage-config-v1",
+  "status": "PROPOSED - owner values required before ranking can label a cell good",
+  "note": "FD-1a configuration. Two values are deliberately null because the owner decisions they depend on are open: sample_floor (OD-b) and n_definition (OD-b's prerequisite). While either is null the code refuses to label any cell as good. No default value ships, and the tests use synthetic values only.",
+  "sample_floor": null,
+  "sample_floor_note": "OD-b, open. FUNNEL_DEV_CARD.md: 'A cell with fewer than the sample floor is INSUFFICIENT_SAMPLE and is never ranked as good. The floor value is proposed below and is owner-set.' Unset here on purpose; the alternative - shipping a number - would decide OD-b. The owner's earlier funnel_config_v1.json carries 200 for a different purpose (a rule label's minimum observations, not this floor).",
+  "n_definition": null,
+  "n_definition_note": "OD-b's prerequisite, open. FUNNEL_DEV_CARD.md: 'n. Not yet defined. Trades, setups and bars are different counts; the owner fixes which one before OD-b is set.' Allowed values: 'trades', 'setups', 'bars'. The code computes all three counts and leaves n null until this is set.",
+  "dimensions": ["session", "hour", "atr_regime"],
+  "dimensions_note": "The card names session, hour, weekday, ATR-percentile regime and funding proximity. This config uses three of the five so a cell holds a sample on the available bar counts. Changing it is a config change, not a code change; a cache key includes it.",
+  "atr_period": 14,
+  "atr_period_note": "The period the existing strategies use, so the regime label matches the ATR they read.",
+  "funding_hours": [0, 8, 16],
+  "funding_proximity_minutes": 30,
+  "funding_note": "Bybit perpetual funding settles every 8 hours. The proximity grid is a parameter, not a reading of the funding series; the funding manifests in data/ are SEEN history and are not read by FD-1a.",
+  "range_to_cost_min": "3",
+  "range_to_cost_min_note": "FUNNEL_DEV_CARD.md: 'Eligible when range_to_cost >= 3.' Fixed by the card, not by this config, and repeated here only so a reader can see it in one place.",
+  "cost_model_version": "costs-v1",
+  "cost_model_note": "Fee both sides plus slippage, from costs.round_trip_cost(). FD-1a does not invent a spread or funding term; a caller that measured a spread passes it in.",
+  "descriptive_metrics": {
+    "profit_factor": false,
+    "wfe": false,
+    "monte_carlo_drawdown": false,
+    "note": "OD-c, open. D34: 'FD-1a makes the floor a config value and builds no PF/WFE/Monte Carlo output until OD-c is answered.' All three are off. When OD-c is answered the switch is set here and the metrics become descriptive output only; a test asserts gates.py never reads them."
+  }
+}

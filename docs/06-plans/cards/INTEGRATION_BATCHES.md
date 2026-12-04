@@ -66,3 +66,5 @@ Logical boundaries to grow into, without a mass move: domain, strategies,
 research, execution, adapters, operations, reporting.
 
 Full read-only audit prompt: [AUDIT_M-EDGE-SOP-OPT-01_PROMPT.md](AUDIT_M-EDGE-SOP-OPT-01_PROMPT.md).
+
+Data foundation planning: [M-DATA-01_PROMPT.md](M-DATA-01_PROMPT.md) (planning only; 01A-01E need separate approval).

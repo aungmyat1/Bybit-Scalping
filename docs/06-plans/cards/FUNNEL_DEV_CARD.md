@@ -198,7 +198,7 @@ Open gaps that block a verified edge from this route:
 
 | Part | Content | Data | Can start |
 |---|---|---|---|
-| FD-1a | Tooling: stage 1-2 scoring, ledger tagging, holdout-read guard, tests | synthetic fixtures | after approval and after C-1 passes |
+| FD-1a | Tooling: stage 1-2 scoring, ledger tagging, holdout-read guard, tests | synthetic fixtures | after approval and after C-1 passes (both met: D34, D36) |
 | FD-1b | Campaign: stages 1-5 on B1 and funding carry | development population only | after FD-1a passes Checker and the OD-3 population is named |
 | FD-1c | Freeze + verification | protected population, once | after OD-3 is met; separate owner authority |
 

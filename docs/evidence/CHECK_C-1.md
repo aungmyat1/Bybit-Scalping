@@ -312,3 +312,195 @@ This round does not re-accept C-1 criteria 1-8, C-2 or C-3 and grants no further
 
 Round 2 final `python scripts/check_docs.py` after the evidence append:
 `0 broken link(s), 0 orphan document(s)`; exit 0.
+
+## Round 3 - C-1 criterion 9 independent recheck, 2026-12-03
+
+**VERDICT: PASS for criterion 9 only.**
+
+Checker: this session. Session role disclosure: the same session also authored
+`REWORK3_GRID_PARITY.md` as Maker. The code verification below is fresh,
+independent of that document's claims and fully reproducible; the holder-separation
+question for the handoff document is left to the owner as a governance matter.
+No implementation fix was made. Only this section was written.
+
+**Admission.** Branch `master`, HEAD `d227757d5a99bab67211b5ff471c239be7e48579`,
+pinned reference commit `8ef895724aff99ed15aecff052aa0436d722a7f4`, repair commit
+`9276d2dcb190c686d7c6877485348691f737a054`. `git status --short` at admission
+listed the pre-existing `PROFESSIONAL_SOP_MAPPING.md` and `REWORK3_GRID_PARITY.md`
+modifications; both preserved untouched. Agent-run budget: one Checker run.
+
+**Historical execution logs:** not found in the inspected repository. This was not
+blocking, and fresh verification did not rely on them.
+
+### Pinning the reference
+
+`scripts/backtest_trend.py` and `scripts/stop_distribution.py` are byte-identical
+between `8ef8957` and `9276d2d` (`git diff --quiet`, exit 0 each), and
+`strategy/trend_following.py`, `costs.py` and `gates.py` are likewise unchanged.
+The pinned reference engine was extracted from the `8ef8957` blob and executed
+directly, not the current tree's copy.
+
+### Dataset identity (working tree vs repair revision)
+
+| Dataset | SHA-256 | vs `9276d2d` |
+|---|---|---|
+| `data/BTCUSDT_240m_bars.csv` | `85bf3403abad83431e7ca86f45770a582e3ef9efdf49d86720e70a091789ba26` | identical (`git diff --quiet 9276d2d -- data`, exit 0) |
+| `data/ETHUSDT_240m_bars.csv` | `40409ee3ba4667dc7c76af848b36151d377d06ce9e0969a615b5ee9fdd40da9b` | identical |
+| `data/SOLUSDT_240m_bars.csv` | `6f5b37e28126fda490a1baab755ce840598ffbf627938c4e05715907b9ac8e47` | identical |
+
+Comparisons were made against `9276d2d`, not against HEAD alone.
+
+### 1. Independent 81-cell trade parity, cold and warm
+
+Probe: drives the real `scripts/b1_grid.py::main()` per symbol with scratch report,
+ledger and cache paths; cold run then warm run on the same cache directory; reads
+each cell's cached canonical records and compares them against the pinned
+`8ef8957` `backtest` output. Match key is the unique `entry_utc`; duplicate entry
+timestamps raise; no ordinal pairing. Exit timestamp, side and exact `Decimal` R
+are compared.
+
+```text
+BTCUSDT: cells=27 cold_exit=0 warm_exit=0 cold_ledger_rows=27 warm_ledger_rows=27
+ETHUSDT: cells=27 cold_exit=0 warm_exit=0 cold_ledger_rows=27 warm_ledger_rows=27
+SOLUSDT: cells=27 cold_exit=0 warm_exit=0 cold_ledger_rows=27 warm_ledger_rows=27
+
+comparisons: 162
+mismatched comparisons: 0
+```
+
+Exit 0. Cold/warm cache counters reported by the grid itself: first invocation
+`0 hit(s), 27 miss(es)`; second `27 hit(s), 0 miss(es)` per symbol. Warm replay
+re-derived the same 27 records per symbol; no ledger row was appended by the warm
+run (`warm_ledger_rows=27` equals the cold count, and those rows are scratch).
+
+Historical comparison: [CHECK_C-1.md](./CHECK_C-1.md) round 2 recorded `48` of `81`
+cells divergent. That was the pre-repair state and is unchanged as history.
+
+### 2. Origin and final-bar behaviour
+
+- `reference_scan_origin(entry, ema)` returns `max(entry, ema) + 10`; the grid is
+  the only caller that overrides the default (`scripts/b1_grid.py:108-109`).
+- Same data, same cache, cell `40/10/150`: reference origin `235` trades, warm-up
+  origin `234`; re-request at the reference origin returned `235` and reproduced
+  identically. The two origins do not share a cache entry.
+- Final-bar flag is part of the cache key (two `cache_key` payloads differing only
+  in `final_bar_entry` produce different digests). No real BTC cell differs between
+  the two flags, because the final bar of the full history is never a signal; a
+  constructed 13,875-bar window whose last bar *is* a signal gives `148` with the
+  flag off and `149` with it on. The grid passes `final_bar_entry=False`.
+
+### 3. Walk-forward, PBO and report defaults unchanged
+
+Pinned `8ef8957` module versus current, BTC H4:
+
+```text
+WARMUP_BARS pinned=210 current=210
+pbo/default cell (55, 20, 200): pinned=149 current=149 identical=True
+walk-forward folds pinned=10 current=10 identical=True
+walk-forward pooled trades pinned=125 current=125 identical=True
+walk-forward pooled total pinned=19.02744510833920989088393542 current=19.02744510833920989088393542
+```
+
+### 4. Cache separation and accounting
+
+```text
+origin separation: ref-origin trades=235 warmup-origin trades=234 differ=yes
+re-request at ref origin: 235 trades, identical=True
+final-bar separation: exclude=149 allow=149 differ=no (see §2 for the window that separates them)
+window separation: head=57 tail=59 head-again=57 head_reproduced=True
+data separation: btc=149 eth=139 distinct=yes
+accounting: identity-gated append = True
+accounting: existing identities loaded first = True
+accounting: oneshot grid origin = True
+accounting: final bar excluded = True
+accounting: single consumer tag = True
+```
+
+Accounting scope is limited to what this repair touches: the grid's ledger append
+is gated on `ledger.identity_of(trial) not in recorded`, identities are loaded
+once before the loop, and the grid keeps one consumer tag. This does not renew
+acceptance of the wider accounting criteria and does not address the walk-forward
+accounting gap recorded by the audit.
+
+### 5. Maker harnesses as supplementary evidence
+
+Both were inspected before running. `rework3_grid_evidence.py`: exit 0,
+`OK: 81 cells match the reference summary, cold and warm; cache behaved as
+declared`, `cells checked: 81 x 2`, walk-forward pooled `125` trades /
+`19.02744510833920989088393542` R, protected hashes printed unchanged.
+`rework3_mutation_check.py`: exit 0, with per-mutation pytest results
+`origin: 8 failed, 5 passed`, `final_bar: 2 failed, 11 passed`,
+`both: 8 failed, 5 passed`, `restored: 13 passed`. These corroborate the
+independent probe; they do not replace it.
+
+### 6. Tests and documentation
+
+```text
+.venv\Scripts\python.exe -m pytest tests/test_grid_parity.py -q
+13 passed in 27.18s        exit 0
+
+.venv\Scripts\python.exe -m pytest tests -q
+1559 passed in 266.40s (0:04:26)    exit 0
+
+.venv\Scripts\python.exe scripts/check_docs.py
+0 broken link(s), 0 orphan document(s)    exit 0
+```
+
+No skips were reported by either pytest run. `1559` collected exceeds the `1546`
+recorded in round 2 by the 13 parity tests added with the repair.
+
+### 7. Integrity
+
+All reports, caches, ledger copies, pinned sources and harness runs went to
+`%TEMP%\c1r3_66655a13`; removed after the run. Protected hashes before the report
+write: `docs/evidence/trials.jsonl` `ae301c39...b8c2`,
+`docs/evidence/trial_provenance.jsonl` `dfc5087f...d0a`,
+`src/bybit_ai_exec/gates.py` `ca9543cb...b649`. `git diff --quiet HEAD` returns
+exit 0 for `specs`, `trials.jsonl`, `trial_provenance.jsonl`, `docs/01-charter`,
+`SCALPING_CLOSURE.md` and `OD3_EXPOSURE_AUDIT.md`. `b1_walkforward.py`,
+`b1_grid.py` and `test_grid_parity.py` are unchanged since `9276d2d`.
+
+Note on scope: `INTEGRATION_BATCHES.md` (modified) and `M-DATA-01_PROMPT.md`
+(untracked) appeared in `git status --short` during this run. Neither was touched
+by this Checker. `var/runcache` is gitignored and its newest entry predates this
+session.
+
+### 8. Scope of this verdict
+
+PASS applies to C-1 criterion 9 only. It does not re-accept criteria 1-8, does not
+accept C-2 or C-3, does not authorize research, does not establish a protected
+population and does not imply strategy approval. OD-5 remains deferred. The
+holder-separation caveat in the header stands: a Checker PASS from a session that
+also wrote the Maker handoff for the same criterion should be confirmed by the
+owner or a different holder before it is treated as independent.
+
+
+## Round 3 independent confirmation (Codex, 2026-12-04)
+
+**VERDICT: BLOCKED (scratch cleanup only). All seven technical checks for
+criterion 9 PASS.**
+
+Checker: Codex, which did not write the Maker handoff. It did not use
+REWORK3_GRID_PARITY.md or the round-3 section above as evidence, and it did
+not run the Maker harnesses. Prompt:
+[C-1_ROUND3_CONFIRM_PROMPT.md](../06-plans/cards/C-1_ROUND3_CONFIRM_PROMPT.md).
+HEAD `d227757d5a99bab67211b5ff471c239be7e48579`; branch and status unchanged
+from start to end.
+
+| Check | Result |
+|---|---|
+| 1 Pinned reference | PASS: engine extracted from `8ef8957`; backtest_trend, stop_distribution, trend_following, costs and gates are equal across reference, repair and current |
+| 2 Datasets | PASS: BTC/ETH/SOL H4 equal to `9276d2d` (`85bf3403…`, `40409ee3…`, `6f5b37e2…`) |
+| 3 81 cells, cold and warm | PASS: 11,824 trade and 35,472 field comparisons per run, 0 mismatches; cold 0/27 and warm 27/0 hits/misses per symbol; warm runs leave the ledger unchanged |
+| 4 Origin, final bar, defaults | PASS: grid origin `max(entry, ema)+10`, `final_bar_entry=False`; WARMUP 210; default trades 149/139/127; walk-forward and PBO equal to pinned; report path equal |
+| 5 Cache separation | PASS: origin, final bar, window and data each produce a new miss |
+| 6 Tests | PASS: `test_grid_parity.py` 13 passed; full suite **1559 passed**; docs check 0/0 |
+| 7 Integrity | PASS: trials.jsonl `ae301c39…b8c2`, trial_provenance `dfc5087f…d0a` and gates.py `ca9543cb…b649` unchanged; 20 protected files unchanged |
+| Cleanup | BLOCKED: the tool policy refused deletion of `%TEMP%\codex-c1-criterion9-4b13f6b04f9a45d39721f86a0b24c833` (6.7 MB of scratch only). Owner cleanup is needed |
+
+Scope: criterion 9 only. Criteria 1-8 are not re-accepted, C-2 and C-3 are
+not accepted, and no research is authorized.
+
+**Cleanup (2026-12-04):** the scratch directory was deleted on the owner's instruction; `Test-Path` now returns false. The blocker is cleared, and the criterion 9 PASS awaits owner acceptance.
+
+**Owner acceptance (2026-12-04):** criterion 9 PASS accepted, recorded as D36 in DECISIONS.md. With criteria 1-8 passed in round 1, C-1 is complete.

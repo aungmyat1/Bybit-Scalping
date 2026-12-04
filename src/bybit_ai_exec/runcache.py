@@ -67,6 +67,15 @@ CODE_FILES = (
     # the cache too. Omitting it meant a changed reference could be checked
     # against stale cached output and still agree.
     "scripts/backtest_trend.py",
+    # FD-1a (D34). `scripts/funnel_stages.py` defines the stage 1-2 tables, and
+    # it is cached by this module like any other simulation; it was omitted from
+    # the key on the first cut, so an edit to the scoring would have been served
+    # from stale cache. Adding these invalidates the existing entries once, which
+    # is a recompute and not a correctness change: the cache directory is
+    # git-ignored and holds no result that is not reproducible from the code.
+    "scripts/funnel_stages.py",
+    "src/bybit_ai_exec/edgelab/stage1.py",
+    "src/bybit_ai_exec/edgelab/stage2.py",
 )
 
 DEFAULT_CACHE_DIR = "var/runcache"
