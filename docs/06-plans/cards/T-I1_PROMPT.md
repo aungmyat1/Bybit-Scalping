@@ -86,5 +86,82 @@ commands and outputs. PASS accepts T-I1 only; it authorizes no session,
 arming or order-path change.
 ```
 
-Checker results go in `docs/evidence/CHECK_T-I1.md` (created by the
-planner when the first verdict arrives).
+Checker results go in [CHECK_T-I1.md](../../evidence/CHECK_T-I1.md).
+
+---
+
+## Prompt 3: Codex (Checker), round 2
+
+```
+You are the Checker for T-I1-b1-adapter, round 2 (D38). Verify from the
+repository, not the Maker's report. Read the Maker report in full first:
+C:\Users\aungp\AppData\Local\Temp\claude\s\888776688290\scratchpad\T-I1_MAKER_REPORT_R2.md
+(expected SHA-256 8746b212c1c5da6c7c18fddd4f86620919a91e3c6b250972d907b1a28abec19b)
+
+Rules and criteria: Prompt 2 in docs/06-plans/cards/T-I1_PROMPT.md.
+Round 1 (docs/evidence/CHECK_T-I1.md) failed T-04 and T-05; the rest
+passed. Re-judge all of T-01 to T-07, focusing on:
+- T-04: every registered rule returns at least once on fixtures it can
+  use (vwap_bounce included), and a rule that only raises fails the test.
+- T-05: re-run your round-1 probe, SimpleNamespace(decision=NO_SETUP,
+  reason_code=NO_SETUP); it must give BLOCKED + SPEC_MISMATCH with no
+  exception. Try other near-miss objects of your own.
+Note: docs/evidence/CHECK_T-I1.md and this card are planner edits. Do not
+regenerate docs/STATUS.md into the working tree.
+
+Return PASS, FAIL (criterion and defect) or BLOCKED per criterion, with
+commands and outputs. PASS accepts T-I1 only.
+```
+
+---
+
+## Prompt 4: Codex (Checker), round 3
+
+```
+You are the Checker for T-I1-b1-adapter, round 3 (D38). Verify from the
+repository, not the Maker's report. Read the Maker report in full first:
+C:\Users\aungp\AppData\Local\Temp\claude\s\888776688290\scratchpad\T-I1_MAKER_REPORT_R3.md
+(expected SHA-256 06af827f0b89000eed14fd7b523cb680d4764bb25dd95b2c3b846ac2e9c5e63d)
+
+Rules and criteria: Prompt 2 in this card. Round 2
+(docs/evidence/CHECK_T-I1.md) failed T-05 only. Judge T-05 and confirm
+that nothing else regressed since round 2:
+- re-run both of your round-2 reproductions (setup=object() TICKET;
+  raising detail property); each must give BLOCKED + SPEC_MISMATCH with no
+  exception;
+- try further malformed results of your own;
+- confirm the new test cases exist in tests/test_t_i1_b1_adapter.py.
+Do not write to the repository (return your report in the reply; the
+planner records it). Do not regenerate docs/STATUS.md.
+
+Return PASS, FAIL (criterion and defect) or BLOCKED per criterion, with
+commands and outputs. PASS accepts T-I1 only.
+```
+
+---
+
+## Prompt 5: Codex (Checker), round 4
+
+```
+You are the Checker for T-I1-b1-adapter, round 4 (D38). Verify from the
+repository, not the Maker's report. Read the Maker report in full first:
+C:\Users\aungp\AppData\Local\Temp\claude\s\888776688290\scratchpad\T-I1_MAKER_REPORT_R4.md
+(expected SHA-256 f2cab288dc31a7431d2bd613ab7564a626466a09b04c32705260db6bcbb247c7)
+
+Rules and criteria: Prompt 2 in this card. Round 3
+(docs/evidence/CHECK_T-I1.md) failed T-05 only. Judge T-05 and confirm
+that nothing else regressed:
+- re-run all your round-2 and round-3 probes (setup=object(), raising
+  detail, NaN stop, Infinity entry, entry changing after first read);
+  none may raise out of run_cycle; malformed ones give BLOCKED +
+  SPEC_MISMATCH;
+- T-05's scope is the runner's handling of what a rule returns. Faults
+  raised later by the exposure, size or alert callbacks are already
+  contained by their own try/except; note them but do not fail T-05 on
+  them unless an exception escapes run_cycle.
+Do not write to the repository; return the report in your reply. Do not
+regenerate docs/STATUS.md.
+
+Return PASS, FAIL (criterion and defect) or BLOCKED per criterion, with
+commands and outputs. PASS accepts T-I1 only.
+```

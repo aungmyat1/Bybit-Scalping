@@ -40,6 +40,18 @@ from .spec import SpecError, check_viability_floor, verify_pin
 from .windows import LONDON_OPEN, US_EQUITY_OPEN, WindowKind, classify
 
 
+
+@dataclass(frozen=True)
+class _CheckedResult:
+    """A rule result after the T-I1 contract guard: plain, already-read fields."""
+
+    decision: Decision
+    reason_code: ReasonCode
+    detail: str
+    setup: object = None
+    entry: Decimal | None = None   # read once by the guard (TICKET only)
+    stop: Decimal | None = None
+
 class RunnerError(ValueError):
     pass
 
@@ -254,6 +266,48 @@ class Runner:
                                 ReasonCode.NO_SETUP,
                                 f"strategy raised: {type(exc).__name__}")
 
+        # Contract guard (T-I1). Read every field the runner uses exactly once,
+        # inside a try, and continue only with that snapshot: a rule's result
+        # whose attributes are missing, mistyped or raise is a spec/code
+        # mismatch, recorded as BLOCKED rather than crashing the cycle. A
+        # TICKET's setup must also carry a Buy/Sell side and Decimal entry and
+        # stop, which is what the cost and exposure checks below read.
+        problem = None
+        entry = stop = None
+        try:
+            decision = result.decision
+            reason_code = result.reason_code
+            detail = result.detail
+            setup = result.setup
+            if not isinstance(decision, Decision):
+                problem = "decision is not a Decision"
+            elif not isinstance(reason_code, ReasonCode):
+                problem = "reason_code is not a ReasonCode"
+            elif not isinstance(detail, str):
+                problem = "detail is not a str"
+            elif decision is Decision.TICKET and setup is not None:
+                # Read once; the checks below use only these copies.
+                side = getattr(setup, "side", None)
+                entry = getattr(setup, "entry", None)
+                stop = getattr(setup, "stop", None)
+                if not (side in ("Buy", "Sell")
+                        and isinstance(entry, Decimal) and entry.is_finite()
+                        and isinstance(stop, Decimal) and stop.is_finite()
+                        and entry > 0 and stop > 0 and entry != stop):
+                    problem = ("TICKET setup needs side Buy/Sell and finite, "
+                               "positive, distinct Decimal entry and stop")
+        except Exception as exc:
+            problem = f"reading the result raised {type(exc).__name__}"
+        if problem is not None:
+            self._fault(fault_mod.FaultCategory.SPEC_MISMATCH,
+                        f"{symbol}: rule returned {type(result).__name__}: "
+                        f"{problem}")
+            return self._record(symbol, moment, Decision.BLOCKED,
+                                ReasonCode.NO_SETUP,
+                                f"malformed rule result: {problem}")
+        result = _CheckedResult(decision, reason_code, detail, setup,
+                                entry, stop)
+
         if result.decision is Decision.TICKET:
             setup = result.setup
             if setup is None:
@@ -265,10 +319,19 @@ class Runner:
             rt_cost = round_trip_cost(
                 entry_is_maker=self.spec.entry_is_maker,
                 exit_is_maker=self.spec.exit_is_maker)
-            viability = check_stop_viability(
-                setup.entry, setup.stop, rt_cost,
-                max_cost_r=self.spec.max_cost_r)
-            stop_frac = abs(setup.entry - setup.stop) / setup.entry
+            # Only the guard's copies of entry and stop are used here.
+            try:
+                viability = check_stop_viability(
+                    result.entry, result.stop, rt_cost,
+                    max_cost_r=self.spec.max_cost_r)
+                stop_frac = abs(result.entry - result.stop) / result.entry
+            except Exception as exc:
+                self._fault(fault_mod.FaultCategory.SPEC_MISMATCH,
+                            f"{symbol}: TICKET setup failed the cost check: "
+                            f"{type(exc).__name__}: {exc}")
+                return self._record(symbol, moment, Decision.BLOCKED,
+                                    ReasonCode.NO_SETUP,
+                                    "malformed rule result: cost check raised")
             if not viability.allowed or stop_frac < self.spec.min_stop_frac:
                 detail = (viability.reason if not viability.allowed else
                           f"stop {stop_frac * 100:.3f}% is below pinned spec floor "

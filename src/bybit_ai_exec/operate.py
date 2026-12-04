@@ -20,6 +20,7 @@ and the sinks are parameters, so the same wiring is exercised by tests.
 """
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -51,11 +52,71 @@ from .strategy.opening_range_fade import scan as orf_scan
 from .strategy.reversal_zone import scan as zone_scan
 from .strategy.sweep_continuation import scan as cont_scan
 from .strategy.trend_following import scan as trend_scan
+from .strategy.opening_range_fade import ScanResult as _ScanResult
+from .strategy.opening_range_fade import finalise as _finalise
+from .scan import Decision as _Decision, ReasonCode as _ReasonCode
 from .strategy.vwap_bounce import scan as vwap_scan
 
 
 class OperateError(RuntimeError):
     """A wiring problem that must stop the session before it starts."""
+
+
+@dataclass(frozen=True)
+class B1TicketSetup:
+    """A B1 setup in the shape the runner and `finalise()` read.
+
+    B1 has no fixed target: its exit is the trailing 20-bar Donchian channel
+    (see `trend_following.TrendSetup`). `rr` is therefore reported as 0 and
+    never used to accept the ticket; `finalise()` is called without `win_prob`,
+    so only the spread and stop-viability gates apply. `target` is deliberately
+    absent: a consumer that needs a fixed target (alerts, management) must not
+    receive an invented one.
+    """
+
+    side: str
+    entry: Decimal
+    stop: Decimal
+    exit_level: Decimal
+    breakout_level: Decimal
+    ema: Decimal
+    filtered: bool
+
+    @property
+    def stop_distance(self):
+        return abs(self.entry - self.stop)
+
+    @property
+    def rr(self):
+        return Decimal("0")
+
+
+def b1_scan(bars, **params):
+    """Adapter: `trend_following.scan` -> the runner's `ScanResult` (T-I1).
+
+    `(setup, "ok")` becomes a TICKET through `finalise()`; `(None, reason)`
+    becomes NO_SETUP with the reason text kept. B1's signal rules are not
+    changed: the adapter only translates the return type.
+    """
+    result = trend_scan(bars, **params)
+    if not (isinstance(result, tuple) and len(result) == 2):
+        raise OperateError(
+            f"trend_following.scan returned {type(result).__name__}, "
+            "expected (setup, reason)")
+    setup, reason = result
+    if setup is None:
+        return _ScanResult(_Decision.NO_SETUP, _ReasonCode.NO_SETUP, str(reason))
+    wrapped = B1TicketSetup(
+        side=setup.side, entry=setup.entry, stop=setup.stop,
+        exit_level=setup.exit_level, breakout_level=setup.breakout_level,
+        ema=setup.ema, filtered=setup.filtered)
+    verdict = _finalise(wrapped)
+    if verdict.decision is not _Decision.TICKET:
+        return verdict
+    return dataclasses.replace(
+        verdict,
+        detail=(f"{wrapped.side} breakout of {wrapped.breakout_level}; "
+                f"trailing exit {wrapped.exit_level}; no fixed target"))
 
 
 # The rule families the runner can dispatch to. A spec naming anything else is
@@ -73,7 +134,7 @@ RULES = {
     "vwap_bounce": vwap_scan,
     "sweep_continuation": cont_scan,
     "reversal_zone": zone_scan,
-    "trend_following": trend_scan,
+    "trend_following": b1_scan,  # adapter, not the raw (setup, reason) scan
 }
 
 # Spec parameter name -> strategy keyword name, per strategy. The spec is the
