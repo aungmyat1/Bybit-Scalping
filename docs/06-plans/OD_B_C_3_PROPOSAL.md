@@ -99,3 +99,6 @@ implementation work and needs its own go.
 Reply, for example, "approve OD-b, OD-c, OD-3 as proposed", or change any
 value (for example "OD-b floor 50"). The planner then records one
 D-number and updates the FD-1a config card.
+
+
+Implementation card: [D39_IMPL_PROMPT.md](cards/D39_IMPL_PROMPT.md).
