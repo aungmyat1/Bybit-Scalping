@@ -234,3 +234,6 @@ Example reply: `n=setups, OD-b=100`.
 
 Maker prompt, ready to paste once approved:
 [DEEPSEEK_FD1_PROMPT.md](DEEPSEEK_FD1_PROMPT.md).
+
+
+Open decisions OD-b, OD-c and OD-3: planner proposal in [OD_B_C_3_PROPOSAL.md](../OD_B_C_3_PROPOSAL.md).
