@@ -105,9 +105,9 @@ Checker are assigned per card from the registry in [ROLES.md](../01-charter/ROLE
 | T-V7-fill-reconstruction | Keep three record types distinct: individual fills, completed strategy trades (reconstructed from fills; several partial fills or exits are one trade) and fee observations. Reconcile partial exits, funding and fees to the exchange's own records before any cost claim | no | planned |
 | T-X1-mt5-adapter | MT5 evidence adapter and reconciliation pilot (one exact strategy, deterministic exports, partial-exit accounting, exact reconciliation to the Tester report, then Python parity). Separate track; not part of the Bybit work; MT5 broker contracts and Bybit perpetuals stay separate claims; a moved test window is not fresh | owner decision to open the MT5 track | tooling done (D25, Checker PASS round 2): mt5/backtest/; no runs; B1 unit BLOCKED (no EA); owner inputs needed: D0 csv path, money per R, server offset, market-state definition, one real Tester report |
 | T-T1a-duplicate | **Verified 2026-12-02:** no test asserts a duplicate `orderLinkId` is refused before the exchange call. Add one: a fake transport records zero POSTs when the same `orderLinkId` is submitted twice. No production change expected | no | done: Checker PASS (D1-D7); gap was real, fixed in submit.py |
-| T-T1c-journal-required | submit() should refuse `journal=None` before any exchange call so the duplicate check fails closed (only tests pass None today) | no | planned |
-| T-T1d-concurrent | Two simultaneous submissions of one plan can both pass the journal lookup; needs an atomic reservation before the POST | owner review (order path) | planned |
-| T-T1e-crash-window | An order accepted by the exchange but not yet journalled (G6) is invisible to the lookup; needs reconcile-on-start or pre-POST reservation | owner review (order path) | planned |
+| T-T1c-journal-required | submit() should refuse `journal=None` before any exchange call so the duplicate check fails closed (only tests pass None today) | no | authorized (D41), [D41_CARDS.md](cards/D41_CARDS.md) Card A |
+| T-T1d-concurrent | Two simultaneous submissions of one plan can both pass the journal lookup; needs an atomic reservation before the POST | owner review (order path) | review prepared (D41), [T-T1D_E_REVIEW.md](cards/T-T1D_E_REVIEW.md) |
+| T-T1e-crash-window | An order accepted by the exchange but not yet journalled (G6) is invisible to the lookup; needs reconcile-on-start or pre-POST reservation | owner review (order path) | review prepared (D41), [T-T1D_E_REVIEW.md](cards/T-T1D_E_REVIEW.md) |
 | T-I1-b1-adapter | B1 `scan` returns `(setup, reason)` but `runner.py:257` reads `result.decision` outside its `try`, so B1 through the generic runner would crash. Add an explicit adapter and a contract test for every registered strategy. See [INTEGRATION_BATCHES.md](cards/INTEGRATION_BATCHES.md) | no | done: Codex PASS round 4 (D38), [CHECK_T-I1.md](../evidence/CHECK_T-I1.md) |
 | T-I9-dataset-identity | Pin the dataset hash for every quoted result (via M-DATA-01A) | no | done: Codex PASS (D37), [CHECK_M-DATA-01.md](../evidence/CHECK_M-DATA-01.md) |
 | D39-IMPL | OD-3 seal of bars from 2026-12-07 00:00 UTC, D40 verification embargo, trades floor 30, descriptive PF/WFE/MC metrics (not gates) | owner go (D39) | done: Codex PASS round 6, merged e585c2f, [CHECK_D39_IMPL.md](../evidence/CHECK_D39_IMPL.md) |
@@ -130,7 +130,7 @@ Assigned to DeepSeek (D26): [cards/T-E1-E4_DEEPSEEK.md](./cards/T-E1-E4_DEEPSEEK
 
 ## Open owner decisions
 
-1. Alert sink for tickets: local file or a push channel.
-2. Symbols beyond BTC.
-3. Pursue funding carry, or B1 only.
+1. ~~Alert sink~~: decided D41: local file and console.
+2. Symbols beyond BTC: deferred (D41).
+3. Funding carry: deferred (D41); B1 only for now.
 4. Thresholds for the pre-registered forward test (T-A1).
