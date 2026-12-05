@@ -62,6 +62,8 @@ from bybit_ai_exec.edgelab.guard import (  # noqa: E402
     refuse_holdout,
 )
 from bybit_ai_exec.edgelab.stage_config import load_config  # noqa: E402
+from bybit_ai_exec.seal import refuse_sealed  # noqa: E402
+from bybit_ai_exec.edgelab.descriptive import describe  # noqa: E402
 from bybit_ai_exec.runcache import RunCache, cache_key, code_version, window_digest  # noqa: E402
 
 # The driver's own synthetic identifier. It is not a dataset in data/.
@@ -311,6 +313,7 @@ def run_once(*, out_dir, scratch, config, data_class, cache_dir=None,
     """
     refuse_holdout(data_class)
     bars = make_bars(n_for_spec)
+    refuse_sealed(bars, context="funnel run")   # D39: before the cache
     rt = round_trip_cost(entry_is_maker=True, exit_is_maker=False)
     cost = stage1.CostModel(round_trip_fraction=rt,
                             version=config.cost_model_version)
@@ -373,6 +376,15 @@ def run_once(*, out_dir, scratch, config, data_class, cache_dir=None,
         {"rankings": [r.as_dict() for r in rankings],
          "baselines": [b.as_dict() for b in baseline_rows]},
         sort_keys=True, separators=(",", ":")).encode("utf-8"))
+    # OD-c (D39): descriptive output only. Stage 1-2 cells carry counts and
+    # cost ratios, not per-trade R, so each enabled metric is reported as null
+    # with that reason rather than invented. Nothing reads this file back.
+    (out_dir / "descriptive_metrics.json").write_bytes(json.dumps({
+        "config_id": config.config_id,
+        "descriptive_only": True,
+        "metrics": describe(config, []),
+        "note": "stage 1-2 cells carry no per-trade R; values are null",
+    }, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8"))
     (out_dir / "stage1_windows.txt").write_text(
         stage1.render_table(cells) + "\n", encoding="utf-8", newline="\n")
     (out_dir / "stage2_pairs.txt").write_text(
@@ -485,6 +497,7 @@ def cached_stage1(bars, *, data_class, cost, config, cache_dir,
     refused whether or not a cache entry exists (F-04).
     """
     refuse_holdout(data_class)
+    refuse_sealed(bars, context="funnel stage 1")   # D39: before the cache
     cache = RunCache(cache_dir) if cache_dir else RunCache(enabled=False)
     key = stage1_cache_key(bars=bars, cost=cost, config=config,
                            code_sha256=_code_sha256())

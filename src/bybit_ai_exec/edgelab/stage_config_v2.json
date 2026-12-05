@@ -1,0 +1,34 @@
+{
+  "config_id": "stage-config-v2",
+  "status": "ACTIVE - owner values set by D39 (2026-12-05)",
+  "note": "FD-1 stage configuration v2. OD-b and OD-c answered by D39: n is closed trades per cell, the sample floor is 30, and profit factor, walk-forward efficiency and Monte Carlo drawdown are produced as descriptive output only. stage_config_v1.json is kept unchanged so FD-1a results stay reproducible.",
+  "sample_floor": 30,
+  "sample_floor_note": "D39 (OD-b): a cell needs at least 30 closed trades before it can be ranked GOOD; below that it is INSUFFICIENT_SAMPLE.",
+  "n_definition": "trades",
+  "n_definition_note": "D39 (OD-b): n is the number of closed trades in the cell.",
+  "dimensions": [
+    "session",
+    "hour",
+    "atr_regime"
+  ],
+  "dimensions_note": "The card names session, hour, weekday, ATR-percentile regime and funding proximity. This config uses three of the five so a cell holds a sample on the available bar counts. Changing it is a config change, not a code change; a cache key includes it.",
+  "atr_period": 14,
+  "atr_period_note": "The period the existing strategies use, so the regime label matches the ATR they read.",
+  "funding_hours": [
+    0,
+    8,
+    16
+  ],
+  "funding_proximity_minutes": 30,
+  "funding_note": "Bybit perpetual funding settles every 8 hours. The proximity grid is a parameter, not a reading of the funding series; the funding manifests in data/ are SEEN history and are not read by FD-1a.",
+  "range_to_cost_min": "3",
+  "range_to_cost_min_note": "FUNNEL_DEV_CARD.md: 'Eligible when range_to_cost >= 3.' Fixed by the card, not by this config, and repeated here only so a reader can see it in one place.",
+  "cost_model_version": "costs-v1",
+  "cost_model_note": "Fee both sides plus slippage, from costs.round_trip_cost(). FD-1a does not invent a spread or funding term; a caller that measured a spread passes it in.",
+  "descriptive_metrics": {
+    "profit_factor": true,
+    "wfe": true,
+    "monte_carlo_drawdown": true,
+    "note": "D39 (OD-c): produced by edgelab/descriptive.py as descriptive output only. They never set a gate, label or rank; tests assert gates.py, stage1.py and stage2.py do not read them."
+  }
+}

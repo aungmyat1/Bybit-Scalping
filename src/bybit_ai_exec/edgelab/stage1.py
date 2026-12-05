@@ -39,6 +39,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from bybit_ai_exec.edgelab.guard import refuse_holdout
+from bybit_ai_exec.seal import refuse_sealed
 from bybit_ai_exec.strategy.opening_range_fade import atr_series
 from bybit_ai_exec.windows import classify
 
@@ -268,7 +269,8 @@ def score_windows(bars, *, data_class, cost, setup_fn,
     `list(bars)`, so a refused population is not even iterated.
     """
     refuse_holdout(data_class)
-    bars = list(bars)
+    # OD-3 (D39): a development stage refuses any sealed bar outright.
+    bars = refuse_sealed(bars, context="funnel stage 1")
     if not bars:
         return []
     if not callable(setup_fn):

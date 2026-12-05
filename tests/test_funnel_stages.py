@@ -59,6 +59,7 @@ from bybit_ai_exec.edgelab.guard import (  # noqa: E402
 from bybit_ai_exec.edgelab.stage_config import (  # noqa: E402
     ConfigError,
     descriptive_metrics_enabled,
+    V1_CONFIG,
     load_config,
 )
 
@@ -350,7 +351,7 @@ def test_sample_floor_rejects_a_non_integer():
 # ---------------------------------------------------------------------------
 
 def test_shipped_config_leaves_the_floor_and_n_unset():
-    config = load_config()
+    config = load_config(V1_CONFIG)
     assert config.sample_floor is None
     assert config.n_definition is None
     assert config.floor_is_set is False
@@ -358,7 +359,7 @@ def test_shipped_config_leaves_the_floor_and_n_unset():
 
 def test_shipped_config_keeps_descriptive_metrics_off():
     """OD-c is open, so nothing descriptive is produced."""
-    config = load_config()
+    config = load_config(V1_CONFIG)
     assert descriptive_metrics_enabled(config) == {
         "profit_factor": False, "wfe": False, "monte_carlo_drawdown": False}
 
@@ -443,7 +444,7 @@ def test_real_ledger_is_unchanged_by_a_full_run(tmp_path):
     scratch_path_ = tmp_path / "scratch.jsonl"
     result = run_once(out_dir=tmp_path / "out",
                       scratch=ScratchLedger(scratch_path_, root=ROOT),
-                      config=load_config(), data_class=DEV, n_for_spec=600)
+                      config=load_config(V1_CONFIG), data_class=DEV, n_for_spec=600)
     assert result["scratch_rows"] == result["cells"] + result["pairs"], \
         "one row per window cell plus one per pair evaluation"
     assert result["scratch_rows"] > 2, "a per-stage row count would be 2"
@@ -463,7 +464,7 @@ def test_every_scratch_row_carries_its_stage_and_the_tag(tmp_path):
     scratch_path_ = tmp_path / "scratch.jsonl"
     result = run_once(out_dir=tmp_path / "out",
                       scratch=ScratchLedger(scratch_path_, root=ROOT),
-                      config=load_config(), data_class=DEV, n_for_spec=400)
+                      config=load_config(V1_CONFIG), data_class=DEV, n_for_spec=400)
     rows = ScratchLedger(scratch_path_, root=ROOT).rows()
     assert len(rows) == result["scratch_rows"]
     for row in rows:
@@ -566,7 +567,7 @@ def test_gates_does_not_import_the_edgelab_package():
 
 def test_two_runs_produce_byte_identical_tables(tmp_path):
     """Acceptance item 2: two runs produce byte-identical output."""
-    config = load_config()
+    config = load_config(V1_CONFIG)
     first_dir = tmp_path / "a"
     second_dir = tmp_path / "b"
     first = run_once(out_dir=first_dir,
@@ -659,7 +660,7 @@ def test_a_fixture_declaring_a_refused_class_is_refused(tmp_path):
 
 def test_cache_key_changes_with_the_cost_fraction(tmp_path):
     """F-02: a cost change is a miss, and the fresh table is returned."""
-    config = load_config()
+    config = load_config(V1_CONFIG)
     bars = make_bars(300)
     cheap = stage1.CostModel(round_trip_fraction=Decimal("0.001"))
     dear = stage1.CostModel(round_trip_fraction=Decimal("0.002"))
@@ -681,7 +682,7 @@ def test_cache_key_changes_with_the_cost_fraction(tmp_path):
 
 def test_cache_key_changes_with_n_definition(tmp_path):
     """F-02: a changed n_definition is a miss, not cached n=None."""
-    config = load_config()
+    config = load_config(V1_CONFIG)
     bars = make_bars(300)
     cost = _cost()
     code = "c" * 64
@@ -693,7 +694,7 @@ def test_cache_key_changes_with_n_definition(tmp_path):
 
 def test_cache_key_carries_the_config_hash_and_stage():
     """F-02: the whole config is in the key, and the two stages differ."""
-    config = load_config()
+    config = load_config(V1_CONFIG)
     bars = make_bars(200)
     cost = _cost()
     code = "c" * 64
@@ -710,7 +711,7 @@ def test_cache_key_carries_the_config_hash_and_stage():
 
 def test_stage2_key_changes_with_pairs_per_cell(tmp_path):
     """Round-2 F-02: `pairs_per_cell` changes the stage-2 table, so it is in the key."""
-    config = load_config()
+    config = load_config(V1_CONFIG)
     bars = make_bars(400)
     cost = _cost()
     code = "c" * 64
@@ -722,7 +723,7 @@ def test_stage2_key_changes_with_pairs_per_cell(tmp_path):
 
 def test_warm_run_with_a_different_pairs_per_cell_misses(tmp_path):
     """Round-2 F-02: the Checker's exact case — 1 window must not return 15 pairs."""
-    config = load_config()
+    config = load_config(V1_CONFIG)
     cache_dir = tmp_path / "cache"
     three = run_once(out_dir=tmp_path / "a",
                      scratch=ScratchLedger(tmp_path / "a.jsonl", root=ROOT),
@@ -743,7 +744,7 @@ def test_warm_run_with_a_different_pairs_per_cell_misses(tmp_path):
 
 def test_pairs_digest_binds_the_rows_not_only_the_count():
     """The stage-2 key binds the row content, so a changed row is a new key."""
-    config = load_config()
+    config = load_config(V1_CONFIG)
     bars = make_bars(400)
     code = "c" * 64
     pairs = synth_pairs(("normal", "09", "mid"))
@@ -760,7 +761,7 @@ def test_pairs_digest_binds_the_rows_not_only_the_count():
 
 def test_second_driver_run_is_served_from_the_cache(tmp_path):
     """F-02: with --cache-dir set, run 2 hits the cache and is byte-identical."""
-    config = load_config()
+    config = load_config(V1_CONFIG)
     cache_dir = tmp_path / "cache"
     first = run_once(out_dir=tmp_path / "a",
                      scratch=ScratchLedger(tmp_path / "a.jsonl", root=ROOT),
@@ -802,7 +803,7 @@ def test_the_driver_cli_passes_cache_dir_through(tmp_path):
 
 def test_cache_hit_returns_the_same_table(tmp_path):
     """A cache hit is a memo of the same bytes, and appends no ledger row."""
-    config = load_config()
+    config = load_config(V1_CONFIG)
     bars = make_bars(400)
     cache_dir = tmp_path / "cache"
     first, hit_first = cached_stage1(bars, data_class=DEV, cost=_cost(),
@@ -819,7 +820,7 @@ def test_cache_is_optional_and_off_by_default(tmp_path):
     """`--cache-dir` unset means every call is a miss and nothing is written."""
     bars = make_bars(200)
     _payload, hit = cached_stage1(bars, data_class=DEV, cost=_cost(),
-                                  config=load_config(), cache_dir=None)
+                                  config=load_config(V1_CONFIG), cache_dir=None)
     assert hit is False
 
 
@@ -896,7 +897,7 @@ def test_cached_stage1_refuses_before_reading_any_bar(cls, tmp_path):
     sentinel = _Sentinel(_bars(50))
     with pytest.raises(HoldoutRefusal):
         cached_stage1(sentinel, data_class=cls, cost=_cost(),
-                      config=load_config(), cache_dir=tmp_path / "cache")
+                      config=load_config(V1_CONFIG), cache_dir=tmp_path / "cache")
     assert sentinel.reads == 0
 
 
@@ -906,7 +907,7 @@ def test_run_once_refuses_before_reading_any_bar(cls, tmp_path):
     with pytest.raises(HoldoutRefusal):
         run_once(out_dir=tmp_path / "out",
                  scratch=ScratchLedger(tmp_path / "s.jsonl", root=ROOT),
-                 config=load_config(), data_class=cls, n_for_spec=200)
+                 config=load_config(V1_CONFIG), data_class=cls, n_for_spec=200)
 
 
 @pytest.mark.parametrize("cls", [holdout_data(), protected_data()])
@@ -921,7 +922,7 @@ def test_run_once_refuses_on_a_warm_cache_with_zero_reads(cls, tmp_path,
     row and touch no cache entry.
     """
     import funnel_stages
-    config = load_config()
+    config = load_config(V1_CONFIG)
     cache_dir = tmp_path / "cache"
     # 1. Pre-fill both caches with a legitimate DEVELOPMENT run.
     warm = run_once(out_dir=tmp_path / "warm",
@@ -970,7 +971,7 @@ def test_run_once_guard_precedes_the_code_hash_and_cache(cls, tmp_path,
     with pytest.raises(HoldoutRefusal):
         run_once(out_dir=tmp_path / "out",
                  scratch=ScratchLedger(tmp_path / "s.jsonl", root=ROOT),
-                 config=load_config(), data_class=cls, cache_dir=tmp_path / "c")
+                 config=load_config(V1_CONFIG), data_class=cls, cache_dir=tmp_path / "c")
     assert calls == ["guard"], \
         f"the guard must be the only thing that runs, saw {calls}"
 

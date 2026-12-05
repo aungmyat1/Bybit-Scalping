@@ -25,6 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from bybit_ai_exec import seal as _seal  # noqa: E402
 from bybit_ai_exec.report import wilson_interval  # noqa: E402
 from bybit_ai_exec.strategy.opening_range_fade import (  # noqa: E402
     Bar,
@@ -80,6 +81,11 @@ def load_bars(path):
             except (KeyError, ValueError, ArithmeticError):
                 continue
     bars.sort(key=lambda b: b.open_utc)
+    # OD-3 seal (D39). These are FX files outside the sealed set; an
+    # unrecognised series name is treated as sealed (fail closed).
+    series = _seal.series_of(path) or (None, None)
+    bars, _withheld = _seal.withhold_sealed(bars, symbol=series[0],
+                                            interval=series[1])
     return bars
 
 

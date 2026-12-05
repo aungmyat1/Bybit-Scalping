@@ -364,6 +364,9 @@ def _simulate(bars, *, entry_lookback, exit_lookback, ema_period, rt_cost,
     call for the same window, cell and cost are the same computation and share
     one entry (Checker check 8).
     """
+    # OD-3 seal (D39): B1 research never simulates on a sealed bar.
+    from bybit_ai_exec.seal import refuse_sealed
+    refuse_sealed(bars, context="B1 research simulation")
     key = None
     origin = WARMUP_BARS if scan_origin is None else int(scan_origin)
     last_entry = len(bars) - 1 if final_bar_entry else len(bars) - 2

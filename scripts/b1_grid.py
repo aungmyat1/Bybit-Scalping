@@ -32,6 +32,8 @@ from bybit_ai_exec.runcache import (  # noqa: E402
 )
 from backtest_trend import summarise  # noqa: E402
 from stop_distribution import load_bars  # noqa: E402
+from bybit_ai_exec.edgelab.descriptive import describe  # noqa: E402
+from bybit_ai_exec.edgelab.stage_config import load_config as stage_config  # noqa: E402
 
 ENTRY = (40, 55, 70)
 EXIT = (10, 20, 30)
@@ -134,7 +136,7 @@ def main():
     # could collide (Checker check 9).
     window_sha = window_digest(bars)
     recorded = ledger.identities()
-    rows, neighbours = [], []
+    rows, neighbours, described = [], [], []
     for entry, exit_, ema in itertools.product(ENTRY, EXIT, EMA):
         params = (("ema_period", str(ema)), ("entry_lookback", str(entry)),
                   ("exit_lookback", str(exit_)))
@@ -160,6 +162,8 @@ def main():
             ledger.append(trial)
             recorded.add(ledger.identity_of(trial))
         rows.append((entry, exit_, ema, stats))
+        described.append((entry, exit_, ema, describe(
+            stage_config(), [row["r"] for row in records])))
         if (entry, exit_, ema) != BASE:
             neighbours.append(stats["mean_r"])
         print(entry, exit_, ema, stats["count"], f"{stats['mean_r']:+.3f}", flush=True)
@@ -175,8 +179,20 @@ def main():
         lines.append(f"| {entry}{mark} | {exit_} | {ema} | {st['count']} | "
                      f"{st['mean_r']:+.3f}R | {st['win_rate'] * 100:.1f}% |")
     lines += ["", f"**V3: {verdict.verdict.value}** - {verdict.detail}", ""]
+    # OD-c (D39): descriptive metrics. They set no gate, label or rank.
+    lines += ["## Descriptive metrics (D39, OD-c; not gates)", "",
+              "| Entry | Exit | EMA | Profit factor | MC drawdown p95 (R) |",
+              "|---:|---:|---:|---:|---:|"]
+    for entry, exit_, ema, metrics in described:
+        pf = metrics.get("profit_factor")
+        dd = metrics.get("monte_carlo_drawdown")
+        lines.append(f"| {entry} | {exit_} | {ema} | "
+                     f"{'n/a' if pf is None else f'{pf:.2f}'} | "
+                     f"{'n/a' if dd is None else f'{dd:.2f}'} |")
+    lines += ["", "Walk-forward efficiency needs in- and out-of-sample splits; "
+              "the grid has none, so it is reported by the walk-forward only.", ""]
     Path(args.out).write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(lines[-2])
+    print(f"V3: {verdict.verdict.value} - {verdict.detail}")
     # T-E3/AM-1: report the cache usage so a warm run is visibly a warm run, and
     # report the two counts apart. `accesses` is what this invocation asked the
     # cache for; `campaign trials` is the ledger's identity count, which is the

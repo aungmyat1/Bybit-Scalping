@@ -43,6 +43,8 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(R, "LIVE_MANIFEST", data / "BTCUSDT_240m_manifest.json")
     monkeypatch.setattr(R, "STAGING_CSV", data / ".staging.csv")
     monkeypatch.setattr(R, "STAGING_MANIFEST", data / ".staging.json")
+    # D39: never append to the real seal ledger from a test.
+    monkeypatch.setattr(R, "SEAL_LEDGER", tmp_path / "SEAL_LEDGER.jsonl")
     R.LIVE_CSV.write_text("bar_open_utc,open,high,low,close,volume,turnover\n"
                           "2020-07-12T04:00:00Z,1,1,1,1,1,1\n", encoding="utf-8")
     R.LIVE_MANIFEST.write_text('{"rows": 1}\n', encoding="utf-8")
