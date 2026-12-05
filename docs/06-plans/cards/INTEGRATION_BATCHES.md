@@ -26,7 +26,7 @@ come in through cleanup.
 
 | Card | Change | Acceptance | Authority |
 |---|---|---|---|
-| **T-I1-b1-adapter** | Add an explicit adapter in `operate.py` that wraps `trend_following.scan` and returns the runner's result type (`decision`, `setup`, reason code). Map `None` + reason to `NO_SETUP` with the reason text kept. | End-to-end test: a B1 spec through `Runner.run_cycle` on fixture bars records `NO_SETUP` and `TICKET` correctly. A contract test checks that every registered strategy returns the runner type. A strategy returning the wrong type becomes `BLOCKED` with a `SPEC_MISMATCH` fault and never crashes. B1 signal rules are unchanged (same setups as `backtest_trend` on the fixtures). | **D38** ([T-I1_PROMPT.md](T-I1_PROMPT.md)) |
+| **T-I1-b1-adapter** | Add an explicit adapter in `operate.py` that wraps `trend_following.scan` and returns the runner's result type (`decision`, `setup`, reason code). Map `None` + reason to `NO_SETUP` with the reason text kept. | End-to-end test: a B1 spec through `Runner.run_cycle` on fixture bars records `NO_SETUP` and `TICKET` correctly. A contract test checks that every registered strategy returns the runner type. A strategy returning the wrong type becomes `BLOCKED` with a `SPEC_MISMATCH` fault and never crashes. B1 signal rules are unchanged (same setups as `backtest_trend` on the fixtures). | done: **D38**, Codex PASS round 4 ([T-I1_PROMPT.md](T-I1_PROMPT.md)) |
 | T-T1c-journal-required | `submit()` refuses `journal=None` before any exchange call | Test with a fake transport: zero calls when the journal is absent | needs owner go |
 | T-T1d-concurrent | Atomic reservation before the POST | Two concurrent submissions of one plan → exactly one reaches the transport | owner review (order path) |
 | T-T1e-crash-window | Reconcile on start, or reserve before the POST | Simulated crash between acceptance and journal → detected on restart, no duplicate | owner review (order path) |
@@ -40,7 +40,7 @@ C-1 rework 3 (already authorized, D31) runs alongside, from
 |---|---|---|
 | T-I7-accounting-inventory | Classify every evaluation entry point. Known bypasses: `_choose_cell()` evaluates 27 cells per train window without ledger rows; walk-forward CLI has no accounting hook; baseline/scalping scripts expose `--no-ledger`. Every evaluation is counted or explicitly labelled non-trial. | needs owner go |
 | T-I8-v2-caller-stress | `backtest_trend.py` passes unstressed mean/bootstrap into V2; the gate validates but does not apply its 1.5× cost multiplier. Fix the caller; thresholds unchanged. Also record that B1 results omit funding. | needs owner go |
-| T-I9-dataset-identity | B1 baseline quotes 13,999 BTC H4 bars; the manifest now records 14,008. Pin the dataset hash for every quoted result. | needs owner go |
+| T-I9-dataset-identity | B1 baseline quotes 13,999 BTC H4 bars; the manifest now records 14,008. Pin the dataset hash for every quoted result. | done: M-DATA-01A, Codex PASS (D37) |
 
 ## Batch 2: evidence (P1)
 
