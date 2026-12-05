@@ -35,6 +35,8 @@ from bybit_ai_exec.b1_walkforward import (  # noqa: E402
 from bybit_ai_exec.costs import round_trip_cost  # noqa: E402
 from bybit_ai_exec.gates import pbo_cscv, v4_walk_forward  # noqa: E402
 from stop_distribution import load_bars  # noqa: E402
+from bybit_ai_exec.edgelab.descriptive import describe  # noqa: E402
+from bybit_ai_exec.edgelab.stage_config import load_config as stage_config  # noqa: E402
 
 DEFAULT_DATA = ROOT / "data" / "BTCUSDT_240m_bars.csv"
 
@@ -139,6 +141,16 @@ def main():
 
     text = render(folds, summary, v4, pbo, args.data, args.test_days,
                   args.min_train_days)
+    # OD-c (D39): descriptive metrics on the pooled out-of-sample trades.
+    # In-sample R for WFE is the per-fold train mean of the chosen cell.
+    metrics = describe(stage_config(), list(pooled),
+                       in_sample_r=[f.chosen.train_mean_r for f in folds],
+                       out_of_sample_r=list(pooled))
+    text += "\n\n## Descriptive metrics (D39, OD-c; not gates)\n\n"
+    for name in ("profit_factor", "wfe", "monte_carlo_drawdown"):
+        value = metrics.get(name)
+        shown = "n/a" if value is None else f"{value:.3f}"
+        text += f"- {name}: {shown}\n"
     out = args.out or str(
         ROOT / "docs" / "evidence" / "walk-forward"
         / f"WALK_FORWARD_B1_{Path(args.data).stem.split('_')[0]}.md")

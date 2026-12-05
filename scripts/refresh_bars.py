@@ -46,6 +46,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "src"))
 
+from bybit_ai_exec import seal  # noqa: E402
 from fetch_bars import (  # noqa: E402
     DEFAULT_TRANSFORM,
     PARSER_NAME,
@@ -71,6 +72,7 @@ LIVE_CSV = DATA_DIR / f"{SYMBOL}_{INTERVAL}m_bars.csv"
 LIVE_MANIFEST = DATA_DIR / f"{SYMBOL}_{INTERVAL}m_manifest.json"
 STAGING_CSV = DATA_DIR / f".{SYMBOL}_{INTERVAL}m_bars.csv.staging"
 STAGING_MANIFEST = DATA_DIR / f".{SYMBOL}_{INTERVAL}m_manifest.json.staging"
+SEAL_LEDGER = ROOT / "docs" / "evidence" / "SEAL_LEDGER.jsonl"
 
 # How much history to ask for. The spec's first bar is 2020-07-12, so the fetch
 # must reach back at least that far; the margin covers the unclosed-bar drop and
@@ -262,6 +264,8 @@ def refresh(*, now=None, dry_run=False, fetch=None):
         # by an old manifest, which reads as valid.
         os.replace(STAGING_MANIFEST, LIVE_MANIFEST)
         os.replace(STAGING_CSV, LIVE_CSV)
+        # OD-3 seal evidence (D39): one append-only record per refresh.
+        seal.record_seal(LIVE_CSV, LIVE_MANIFEST, SEAL_LEDGER, now=now)
         return manifest
     finally:
         for leftover in (STAGING_CSV, STAGING_MANIFEST):

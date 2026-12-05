@@ -40,11 +40,12 @@ passes.
    `dataset_identity` (01A), the row counts before and after the cut-off,
    and the UTC time. A `verify_seal` check recomputes the latest record
    from the files and reports any mismatch. It is detection only.
-5. **The D32 purge gap.** Record the purge width at the cut-off as a named
-   constant, and make the research loader also withhold that gap. Use the
-   existing T-V1 purge definition if one exists; otherwise make it a
-   config value set to the largest lookback in use (B1's 200-bar EMA), and
-   say so in the report.
+5. **The D32 purge gap (amended by D40).** T-V1 places the gap on the
+   verification side. Development keeps every bar before the cut-off.
+   The verification hook requires an explicit embargo and refuses one
+   shorter than the longest development holding time (B1: 337 H4 bars,
+   measured over the full grid). The operational forward scan is exempt
+   (D40); a test checks that its outputs never feed research.
 
 ---
 
@@ -100,8 +101,12 @@ its reasons. End with "READY FOR CHECK" and "This is not a PASS."
 
 ```
 You are the Checker for D39-IMPL. Verify from the repository, not the
-Maker's report. Read the Maker report in full first: <PATH>
-(expected SHA-256 <HASH>)
+Maker's report. Read the Maker report in full first:
+C:\Users\aungp\AppData\Local\Temp\claude\s\888776688290\scratchpad\D39_IMPL_MAKER_REPORT.md
+(expected SHA-256 b3d429ab7ff174da34488f01a18e712426913c41881f8fac15a1e1c2943321a2)
+The Maker is Claude Code (owner instruction). The work is uncommitted on
+branch d39-impl. The report discloses three deviations; judge each
+against T-V1 and D39 and say whether it is acceptable.
 
 Rules: no fixes, no commits, no writes to the repository (return your
 report in the reply). Scratch in a temp directory, deleted at the end (if
@@ -129,5 +134,163 @@ commands and outputs. PASS accepts D39-IMPL only. It authorizes no
 refresh, no FD-1b run and no verification.
 ```
 
-Checker results go in `docs/evidence/CHECK_D39_IMPL.md`. The planner
-creates that file when the first verdict arrives.
+Checker results go in [CHECK_D39_IMPL.md](../../evidence/CHECK_D39_IMPL.md).
+
+---
+
+## Prompt 3: Codex (Checker), round 2
+
+```
+You are the Checker for D39-IMPL, round 2. Verify from the repository,
+not the Maker's report. Read the Maker report in full first:
+C:\Users\aungp\AppData\Local\Temp\claude\s\888776688290\scratchpad\D39_IMPL_MAKER_REPORT_R2.md
+(expected SHA-256 b6950b7b54015f7a3a7e63127790edc2b3365c426bd6999b4f253c2a0fa4d4a4)
+
+Rules and criteria: Prompt 2 in this card (D-01 to D-09). Round 1
+(docs/evidence/CHECK_D39_IMPL.md) failed D-04, D-05, D-06 and D-07.
+Since then the owner decided D40 (docs/01-charter/DECISIONS.md):
+- the purge is the T-V1 verification-side embargo, with a minimum equal
+  to the measured longest development holding time and no development-side gap;
+- the operational forward scan b1_signal_scan.py is exempt, and its
+  outputs must never feed research.
+Judge D-05 and D-07 against D39 as amended by D40, and card item 5 as
+reworded. Re-run your round-1 probes (unused-loader, dynamic path, B1
+simulate_cell, funnel cache hit). Check that the 337-bar measurement
+reproduces from the stated command.
+
+No writes to the repository; return the report in your reply. Do not
+regenerate docs/STATUS.md. Return PASS, FAIL (criterion and defect) or
+BLOCKED per criterion, with commands and outputs. PASS accepts D39-IMPL
+only; it authorizes no refresh, no FD-1b run and no verification.
+```
+
+---
+
+## Prompt 4: Codex (Checker), round 3 (D-06 only)
+
+```
+You are the Checker for D39-IMPL, round 3. Round 2
+(docs/evidence/CHECK_D39_IMPL.md) passed every criterion except D-06.
+Same rules as Prompt 2; no writes to the repository; report in your reply.
+
+Maker change (Claude), confined to tests/test_d39_seal.py:
+- `_bypasses` now flags any mention of a reader name, not only a call:
+  an ImportFrom of one (aliased or not), an Attribute or Name equal to one,
+  or a string constant equal to one (getattr).
+- `test_the_coverage_check_catches_bypassing_scripts` gains four cases:
+  your round-2 aliased reader, `import csv as c`, a rebound
+  `f = csv.DictReader`, and `getattr(csv, 'reader')`.
+Maker run: 1756 passed in 283.78s; docs check 0 broken, 0 orphan.
+
+Judge D-06 only: re-run your aliased probe against the repository's
+_bypasses, try at least one further evasion of your own, and confirm
+test_every_csv_reader_is_allowlisted still passes. Confirm that nothing
+outside tests/test_d39_seal.py changed since round 2, apart from the
+planner's additions to CHECK_D39_IMPL.md and this card. Run the full suite
+in the real working tree, not in a copy. Return PASS, FAIL or BLOCKED.
+PASS accepts D39-IMPL only; it authorizes no refresh, no FD-1b run and no
+verification.
+```
+
+---
+
+## Prompt 5: Codex (Checker), round 4 (D-06 only)
+
+```
+You are the Checker for D39-IMPL, round 4. Round 3
+(docs/evidence/CHECK_D39_IMPL.md) failed D-06 only: a computed attribute
+name (getattr(csv, 'Dict' + 'Reader')) escaped _bypasses. Same rules as
+Prompt 2; no writes to the repository; report in your reply.
+
+Maker change (Claude), confined to tests/test_d39_seal.py:
+- _bypasses now also flags reaching a reader module at all: any import
+  of csv, pandas or numpy (plain, aliased or from-import), and any call
+  to __import__ or import_module. The name checks from round 3 stay.
+- Three cases added: your round-3 computed getattr, __import__('c'+'sv'),
+  importlib.import_module(x).
+- ALLOWLIST gains fetch_bars.py and fetch_funding.py (csv.writer only)
+  and rule_harness.py (import_module for strategy modules; bars come
+  from the sealed calibrate_opening_range loader). Check each reason
+  against the file.
+Maker run: 1756 passed in 277.44s; docs check 0 broken, 0 orphan.
+
+The detector is a static tripwire; it does not claim to stop deliberate
+obfuscation such as exec of an encoded string. Judge D-06 as "any
+ordinary way a script under scripts/ can parse a bar CSV is caught or
+allowlisted with a true reason". Re-run your round-3 probe and try at
+least one further ordinary evasion. Confirm scope with
+`git diff --stat` and `git status --short` against round 3: only
+tests/test_d39_seal.py, CHECK_D39_IMPL.md and this card changed. Run the
+full suite in the real working tree. Return PASS, FAIL or BLOCKED. PASS
+accepts D39-IMPL only; it authorizes no refresh, no FD-1b run and no
+verification.
+```
+
+---
+
+## Prompt 6: Codex (Checker), round 5 (D-06 only)
+
+```
+You are the Checker for D39-IMPL, round 5. Round 4
+(docs/evidence/CHECK_D39_IMPL.md) failed D-06 only: an aliased
+import_module and a hand-written open()+split(',') parser escaped
+_bypasses. Same rules as Prompt 2; no writes to the repository; report
+in your reply.
+
+Maker change (Claude), confined to tests/test_d39_seal.py. Hand parsing
+cannot be caught by any list of parser names, so the rule changed:
+- A script under scripts/ that reads any file, or loads code dynamically,
+  must be on ALLOWLIST with a true reason. _bypasses flags: any call to,
+  bare reference to, or import of open/read_text/read_bytes/fdopen/
+  readlines; any x.open(...) call; any reference to __import__,
+  import_module, exec, eval or compile; any import of csv, pandas,
+  numpy, importlib, io, mmap, codecs, fileinput, runpy or pickle; plus the
+  earlier reader-name checks. An uncalled attribute such as bar.open is
+  not a read (test added).
+- New cases: your two round-4 probes, Path.open, Path.read_text, exec.
+- ALLOWLIST gains 12 scripts with reasons. Check each reason against the
+  file, above all that the five research scripts get bars only through
+  stop_distribution.load_bars or load_bars_cached.
+Maker run: 1757 passed in 319.82s; docs check 0 broken, 0 orphan.
+
+Judge D-06 as "any ordinary way a script under scripts/ can read a bar
+file is caught or allowlisted with a true reason". Re-run your round-4
+probes and try one further ordinary evasion. Scope: there is no
+round-to-round snapshot, so judge scope as D-02 does, from the full
+`git diff HEAD` and `git status --short`. Run the full suite in the real
+working tree. Return PASS, FAIL or BLOCKED. PASS accepts D39-IMPL only;
+it authorizes no refresh, no FD-1b run and no verification.
+```
+
+---
+
+## Prompt 7: Codex (Checker), round 6 (D-06 only)
+
+```
+You are the Checker for D39-IMPL, round 6. Round 5
+(docs/evidence/CHECK_D39_IMPL.md) failed D-06 only: `read_file =
+Path.open` escaped _bypasses. Same rules as Prompt 2; no writes to the
+repository; report in your reply.
+
+Maker change (Claude), confined to tests/test_d39_seal.py. Five rounds
+show any static detector can be evaded by an ordinary alias, so coverage
+no longer rests on detection:
+- New binding test test_every_script_is_classified: every
+  scripts/*.py must be in ALLOWLIST with a reviewed reason, whatever it
+  contains. A new script fails until it is read and classified.
+  _bypasses stays as an extra tripwire.
+- ALLOWLIST gains the 11 remaining scripts, so it lists all of scripts/.
+- test_the_inventory_catches_an_evasion_the_detector_misses records your
+  round-5 probe as invisible to _bypasses but unlisted.
+Maker run: 1759 passed in 386.14s; docs check 0 broken, 0 orphan.
+
+Judge D-06 as: every script under scripts/ is classified, each reason is
+true for the file (check the 11 new ones: does any read a sealed H4/H1
+bar file other than through stop_distribution.load_bars or
+load_bars_cached?), and adding an unlisted script fails the suite (try
+it in a temporary copy or by reasoning from the test). Scope from the
+full `git diff HEAD` and `git status --short`, as D-02. Run the full
+suite in the real working tree. Return PASS, FAIL or BLOCKED. PASS
+accepts D39-IMPL only; it authorizes no refresh, no FD-1b run and no
+verification.
+```

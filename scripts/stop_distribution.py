@@ -23,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from bybit_ai_exec import seal as _seal  # noqa: E402
 from bybit_ai_exec.costs import (  # noqa: E402
     cost_in_r,
     min_viable_stop,
@@ -104,6 +105,10 @@ def clear_bars_cache():
     _BARS_CACHE_HITS[0] = 0
 
 
+# Sealed bars withheld by the most recent load_bars() call (D39).
+LAST_WITHHELD = [0]
+
+
 def load_bars(path):
     """Read the fetched CSV into Bar objects, oldest first."""
     import csv
@@ -121,6 +126,12 @@ def load_bars(path):
             except (KeyError, ValueError, ArithmeticError):
                 continue
     bars.sort(key=lambda b: b.open_utc)
+    # OD-3 seal (D39): research never receives a sealed bar. The series is
+    # read from the file name; an unrecognised name is treated as sealed.
+    series = _seal.series_of(path) or (None, None)
+    bars, withheld = _seal.withhold_sealed(bars, symbol=series[0],
+                                           interval=series[1])
+    LAST_WITHHELD[0] = withheld
     return bars
 
 

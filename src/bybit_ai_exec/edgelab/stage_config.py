@@ -15,7 +15,12 @@ from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
-DEFAULT_CONFIG = Path(__file__).with_name("stage_config_v1.json")
+# v1 is the FD-1a config (OD-b/OD-c open: floor and n unset, metrics off) and
+# is kept unchanged for reproducibility. v2 carries the D39 owner values and is
+# the default from D39 on.
+V1_CONFIG = Path(__file__).with_name("stage_config_v1.json")
+V2_CONFIG = Path(__file__).with_name("stage_config_v2.json")
+DEFAULT_CONFIG = V2_CONFIG
 
 
 class ConfigError(ValueError):

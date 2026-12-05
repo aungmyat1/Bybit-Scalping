@@ -148,6 +148,8 @@ def backtest(bars, *, rt_cost, require_filter=True,
     before, the last bar is never an entry, and a trade still open at the end
     is closed at the last close.
     """
+    from bybit_ai_exec.seal import refuse_sealed
+    refuse_sealed(bars, context="B1 backtest")   # OD-3 seal (D39)
     from bybit_ai_exec.b1_walkforward import _donchian_series, _ema_series
 
     closes = [b.close for b in bars]
