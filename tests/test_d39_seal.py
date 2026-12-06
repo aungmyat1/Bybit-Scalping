@@ -293,6 +293,8 @@ ALLOWLIST = {
     "walk_forward.py": "bars via stop_distribution.load_bars (sealed)",
     "scalping_feasibility.py": "bars via stop_distribution.load_bars (sealed)",
     "calibrate_ema_pullback.py": "FX M15 via calibrate_opening_range.load_bars",
+    "propose_f5b.py": "bars via stop_distribution.load_bars (sealed); reads "
+                      "bytes only to hash the CSV for the proposal row",
     "reality_check.py": "FX M15 via calibrate_opening_range.load_bars",
     "readiness.py": "operational readiness on BTC M15 (not sealed) through "
                     "operate.run_session",
@@ -482,7 +484,8 @@ def test_b1_engines_refuse_sealed_bars():
     bars = _bars(datetime(2026, 11, 1, tzinfo=UTC), 300)   # runs past 12-07
     with pytest.raises(seal.SealRefusal):
         _simulate(bars, entry_lookback=55, exit_lookback=20, ema_period=200,
-                  rt_cost=Decimal("0.001"))
+                  rt_cost=Decimal("0.001"),
+                  on_evaluation=lambda *_args: None)
     with pytest.raises(seal.SealRefusal):
         backtest(bars, rt_cost=Decimal("0.001"))
 

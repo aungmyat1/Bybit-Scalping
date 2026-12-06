@@ -167,11 +167,14 @@ def test_the_open_position_check_refuses_when_the_count_is_unreadable():
 # -- submit ---------------------------------------------------------------
 
 
-def test_submit_short_circuits_under_dry_run():
+def test_submit_short_circuits_under_dry_run(tmp_path):
+    from bybit_ai_exec.journal import Journal
+
     plan, shown = plan_and_review(dry_run=True)
     result = submit(
         plan=plan, review_result=shown, confirmation="CONFIRM",
-        client=None, journal=None, session_check=None, bias_check=None,
+        client=None, journal=Journal(tmp_path / "dry.db"), session_check=None,
+        bias_check=None,
         setup_check=None, risk_check=None, final_risk_checks=None,
         **path_inputs(),
         validator=None, dry_run=True)
@@ -180,18 +183,23 @@ def test_submit_short_circuits_under_dry_run():
     assert "DRY_RUN" in result.detail
 
 
-def test_submit_refuses_a_wrong_confirmation_word():
+def test_submit_refuses_a_wrong_confirmation_word(tmp_path):
+    from bybit_ai_exec.journal import Journal
+
     plan, shown = plan_and_review(dry_run=False)
     with pytest.raises(Exception, match="exactly"):
         submit(
             plan=plan, review_result=shown, confirmation="yes",
-            client=None, journal=None, session_check=None, bias_check=None,
+            client=None, journal=Journal(tmp_path / "confirm.db"),
+            session_check=None, bias_check=None,
             setup_check=None, risk_check=None, final_risk_checks=None,
             **path_inputs(),
             validator=None, dry_run=False)
 
 
-def test_submit_refuses_a_plan_that_changed_after_review():
+def test_submit_refuses_a_plan_that_changed_after_review(tmp_path):
+    from bybit_ai_exec.journal import Journal
+
     plan, shown = plan_and_review(dry_run=False)
     tampered = build_plan(ticket(stop=Decimal("107700")),
                           equity=Decimal("984.39"),
@@ -200,7 +208,8 @@ def test_submit_refuses_a_plan_that_changed_after_review():
     with pytest.raises(Exception, match="changed after it was reviewed"):
         submit(
             plan=tampered, review_result=shown, confirmation="CONFIRM",
-            client=None, journal=None, session_check=None, bias_check=None,
+            client=None, journal=Journal(tmp_path / "tampered.db"),
+            session_check=None, bias_check=None,
             setup_check=None, risk_check=None, final_risk_checks=None,
             **path_inputs(),
             validator=None, dry_run=False)
@@ -256,8 +265,10 @@ def test_submit_reaches_the_workflow_and_sends_the_expected_parameters():
     assert params["takeProfit"] == plan.target
 
 
-def test_submit_refuses_when_a_final_risk_check_returns_none():
+def test_submit_refuses_when_a_final_risk_check_returns_none(tmp_path):
     # `execute` treats anything that is not literally True as a refusal.
+    from bybit_ai_exec.journal import Journal
+
     plan, shown = plan_and_review(dry_run=False)
 
     class FakeClient:
@@ -273,7 +284,7 @@ def test_submit_refuses_when_a_final_risk_check_returns_none():
     with pytest.raises(SubmitError, match="submission refused"):
         submit(
             plan=plan, review_result=shown, confirmation="CONFIRM",
-            client=FakeClient(), journal=None,
+            client=FakeClient(), journal=Journal(tmp_path / "risk.db"),
             session_check=lambda p: True, bias_check=lambda p: True,
             setup_check=lambda p: True, risk_check=lambda p: True,
             final_risk_checks=(lambda p: True, lambda p: None, lambda p: True),
@@ -281,7 +292,9 @@ def test_submit_refuses_when_a_final_risk_check_returns_none():
             validator=lambda p: True, dry_run=False)
 
 
-def test_submit_refuses_when_a_staged_check_fails():
+def test_submit_refuses_when_a_staged_check_fails(tmp_path):
+    from bybit_ai_exec.journal import Journal
+
     plan, shown = plan_and_review(dry_run=False)
 
     class FakeClient:
@@ -297,7 +310,7 @@ def test_submit_refuses_when_a_staged_check_fails():
     with pytest.raises(SubmitError, match="submission refused"):
         submit(
             plan=plan, review_result=shown, confirmation="CONFIRM",
-            client=FakeClient(), journal=None,
+            client=FakeClient(), journal=Journal(tmp_path / "staged.db"),
             session_check=lambda p: False, bias_check=lambda p: True,
             setup_check=lambda p: True, risk_check=lambda p: True,
             final_risk_checks=(lambda p: True, lambda p: True, lambda p: True),
@@ -308,7 +321,7 @@ def test_submit_refuses_when_a_staged_check_fails():
 # -- the demo lock at the submit boundary --------------------------------
 
 
-def test_submit_refuses_a_mainnet_environment():
+def test_submit_refuses_a_mainnet_environment(tmp_path):
     """The demo lock must hold at the last gate, not only at the first.
 
     `orderpath` refuses a mainnet environment, and `submit` requires the
@@ -317,6 +330,7 @@ def test_submit_refuses_a_mainnet_environment():
     refused before the CONFIRM gate is even read.
     """
     from bybit_ai_exec.environment import Environment
+    from bybit_ai_exec.journal import Journal
     from bybit_ai_exec.submit import SubmitError
 
     plan, shown = plan_and_review(dry_run=False)
@@ -326,7 +340,7 @@ def test_submit_refuses_a_mainnet_environment():
     with pytest.raises(SubmitError, match="requires the demo environment"):
         submit(
             plan=plan, review_result=shown, confirmation="CONFIRM",
-            client=None, journal=None,
+            client=None, journal=Journal(tmp_path / "mainnet.db"),
             session_check=lambda p: True, bias_check=lambda p: True,
             setup_check=lambda p: True, risk_check=lambda p: True,
             final_risk_checks=(), validator=lambda p: True,
@@ -335,15 +349,16 @@ def test_submit_refuses_a_mainnet_environment():
         )
 
 
-def test_submit_refuses_a_wrong_uid_before_the_confirm_gate():
+def test_submit_refuses_a_wrong_uid_before_the_confirm_gate(tmp_path):
     """A wrong account is refused even with the correct confirmation word."""
+    from bybit_ai_exec.journal import Journal
     from bybit_ai_exec.submit import SubmitError
 
     plan, shown = plan_and_review(dry_run=False)
     with pytest.raises(SubmitError, match="account mismatch"):
         submit(
             plan=plan, review_result=shown, confirmation="CONFIRM",
-            client=None, journal=None,
+            client=None, journal=Journal(tmp_path / "uid.db"),
             session_check=lambda p: True, bias_check=lambda p: True,
             setup_check=lambda p: True, risk_check=lambda p: True,
             final_risk_checks=(), validator=lambda p: True,
@@ -352,14 +367,15 @@ def test_submit_refuses_a_wrong_uid_before_the_confirm_gate():
         )
 
 
-def test_submit_refuses_a_symbol_outside_the_allowlist():
+def test_submit_refuses_a_symbol_outside_the_allowlist(tmp_path):
+    from bybit_ai_exec.journal import Journal
     from bybit_ai_exec.submit import SubmitError
 
     plan, shown = plan_and_review(dry_run=False)
     with pytest.raises(SubmitError, match="not in ALLOWED_SYMBOLS"):
         submit(
             plan=plan, review_result=shown, confirmation="CONFIRM",
-            client=None, journal=None,
+            client=None, journal=Journal(tmp_path / "symbol.db"),
             session_check=lambda p: True, bias_check=lambda p: True,
             setup_check=lambda p: True, risk_check=lambda p: True,
             final_risk_checks=(), validator=lambda p: True,
@@ -369,6 +385,15 @@ def test_submit_refuses_a_symbol_outside_the_allowlist():
 
 
 # -- duplicate submission (T-T1a, G4) -------------------------------------
+
+def test_check_not_already_submitted_refuses_a_missing_journal():
+    # With no journal there is nothing to look up; that case must refuse, not
+    # skip, or the duplicate guard fails open.
+    from bybit_ai_exec.submit import MissingJournalError, check_not_already_submitted
+
+    plan, _ = plan_and_review(dry_run=False)
+    with pytest.raises(MissingJournalError, match="requires a journal"):
+        check_not_already_submitted(plan, None)
 
 
 class RecordingClient:
@@ -398,6 +423,55 @@ def _submit_live(plan, shown, client, journal):
         setup_check=lambda p: True, risk_check=lambda p: True,
         final_risk_checks=(lambda p: True, lambda p: True, lambda p: True),
         **path_inputs(), validator=lambda p: True, dry_run=False)
+
+
+def test_submit_without_journal_makes_no_exchange_call():
+    # Fail closed before the client is touched: no margin read, no
+    # position-mode read, no POST.
+    from bybit_ai_exec.submit import MissingJournalError
+
+    plan, shown = plan_and_review(dry_run=False)
+    client = RecordingClient()
+    with pytest.raises(MissingJournalError, match="requires a journal"):
+        _submit_live(plan, shown, client, None)
+    assert client.calls == []
+
+
+def test_submit_without_journal_refuses_on_the_default_dry_run_path():
+    # A-1 is written against the literal call: `submit(journal=None)` with the
+    # declared default dry_run=True. A refusal that only holds when the caller
+    # remembers to pass dry_run=False is the same fail-open shape this card
+    # exists to remove, so the guard must precede the DRY_RUN return.
+    from bybit_ai_exec.submit import MissingJournalError
+
+    plan, shown = plan_and_review(dry_run=True)
+    client = RecordingClient()
+    with pytest.raises(MissingJournalError, match="requires a journal"):
+        submit(
+            plan=plan, review_result=shown, confirmation="CONFIRM",
+            client=client, journal=None,
+            session_check=None, bias_check=None, setup_check=None,
+            risk_check=None, final_risk_checks=None, validator=None,
+            **path_inputs())
+    assert client.calls == []
+
+
+def test_submit_without_journal_refuses_before_the_confirm_gate():
+    # Ordering: the refusal is a precondition, so a wrong confirmation word is
+    # not consulted first. That keeps the reason code honest — the caller
+    # learns the journal is missing, not that they mistyped CONFIRM.
+    from bybit_ai_exec.submit import MissingJournalError
+
+    plan, shown = plan_and_review(dry_run=False)
+    client = RecordingClient()
+    with pytest.raises(MissingJournalError, match="requires a journal"):
+        submit(
+            plan=plan, review_result=shown, confirmation="yes",
+            client=client, journal=None,
+            session_check=None, bias_check=None, setup_check=None,
+            risk_check=None, final_risk_checks=None, validator=None,
+            **path_inputs(), dry_run=False)
+    assert client.calls == []
 
 
 def test_a_second_submission_of_the_same_plan_makes_no_exchange_call(tmp_path):

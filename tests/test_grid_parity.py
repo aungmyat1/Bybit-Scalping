@@ -44,6 +44,29 @@ BASE = (55, 20, 200)
 NON_DEFAULT = (40, 10, 150)
 
 
+@pytest.fixture(autouse=True)
+def collecting_walkforward_accounting(monkeypatch):
+    original_simulate = W._simulate
+    original_run = W.run
+    original_aligned = W.aligned_block_returns
+
+    def simulate(*args, **kwargs):
+        kwargs.setdefault("on_evaluation", lambda *_args: None)
+        return original_simulate(*args, **kwargs)
+
+    def run(*args, **kwargs):
+        kwargs.setdefault("on_cell_evaluation", lambda *_a, **_k: None)
+        return original_run(*args, **kwargs)
+
+    def aligned(*args, **kwargs):
+        kwargs.setdefault("on_pbo_evaluation", lambda *_a, **_k: None)
+        return original_aligned(*args, **kwargs)
+
+    monkeypatch.setattr(W, "_simulate", simulate)
+    monkeypatch.setattr(W, "run", run)
+    monkeypatch.setattr(W, "aligned_block_returns", aligned)
+
+
 def _data_path(symbol):
     return ROOT / "data" / f"{symbol}_240m_bars.csv"
 

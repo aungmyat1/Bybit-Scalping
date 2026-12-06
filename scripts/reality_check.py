@@ -14,6 +14,13 @@ cell distinguishable from luck".
 """
 from __future__ import annotations
 
+from bybit_ai_exec.accounting import (  # noqa: E402
+    NonTrial,
+    LedgerSink,
+    non_trial_header,
+    population_sha256,
+    sweep_rows,
+)
 import argparse
 import json
 import random
@@ -156,9 +163,54 @@ def main():
     parser.add_argument("--data", default=str(DEFAULT_DATA))
     parser.add_argument("--json", default="")
     parser.add_argument("--resamples", type=int, default=RESAMPLES)
+    parser.add_argument("--ledger",
+                        default=str(ROOT / "docs" / "evidence" / "trials.jsonl"),
+                        help="the append-only trial ledger each scanned cell is "
+                             "recorded to (B-2)")
+    parser.add_argument("--no-ledger", action="store_true",
+                        help="score without recording; prints NON_TRIAL with "
+                             "the reason")
     args = parser.parse_args()
+
+    # B-8: validate the output path before loading or evaluating any data.
+    sink = None
+    if not args.no_ledger:
+        sink = LedgerSink(args.ledger)
+        sink.refuse_under_test(why="pass --ledger with a temporary path")
+
     cells = collect(args.data)
     result = reality_check(cells, args.resamples)
+
+    written = 0
+    if sink is None:
+        header = non_trial_header(NonTrial(
+            "--no-ledger: `collect` sweeps window x range x target cells and "
+            "`reality_check` selects the maximum observed expectancy, so this "
+            "is a search; the run passed --no-ledger and no row was written"))
+    else:
+        # Every visited cell is recorded, including empty ones: the selection
+        # took the maximum over these cells, so all of them were in the search.
+        series = {}
+        for window_name, hour in WINDOWS.items():
+            for range_bars in RANGES:
+                for target in TARGETS:
+                    key = f"{window_name}|{range_bars}|{target}"
+                    series[(("window", window_name), ("start_hour", str(hour)),
+                            ("range_bars", str(range_bars)),
+                            ("target_r", str(target)))] = cells.get(key, [])
+        rows = sweep_rows(
+            series, dataset_id=Path(args.data).name or "fx_m15",
+            data_sha256=population_sha256(args.data),
+            spec_sha256="reality-check-sweep-v0",
+            rule="opening_range_fade",
+            note=("real-vs-synthetic cell scan: R per setup at each "
+                  "window/range/target; feeds a bootstrap, not a gate"))
+        for row in rows:
+            sink.append(row)
+            written += 1
+        header = f"RECORDED: {written} scanned cells appended to {args.ledger}"
+    print(header)
+    print()
     print(render(result))
     if args.json:
         Path(args.json).write_text(json.dumps(result, indent=2), encoding="utf-8")

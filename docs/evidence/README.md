@@ -40,6 +40,9 @@ and its date line are the authority.
 | [CHECK_TE0_AUDIT.md](./CHECK_TE0_AUDIT.md) | Checker agent | Validation efficiency audit: measurements and cards T-E1..T-E8 approved; no optimisation approved |
 | [REWORK3_GRID_PARITY.md](./REWORK3_GRID_PARITY.md) | `scripts/rework3_grid_evidence.py`, `scripts/rework3_mutation_check.py` | Grid parity evidence for C-1 criterion 9 (Maker; not a verdict) |
 | [trials.jsonl](./trials.jsonl) | `ledger.py` | The trial ledger (tracked on purpose) |
+| [ACCOUNTING_INVENTORY.md](./ACCOUNTING_INVENTORY.md) | `accounting.ENTRY_POINTS` | Every evaluating script and its accounting state (T-I7) |
+| [T-F5B_PROPOSED_ROWS.jsonl](./T-F5B_PROPOSED_ROWS.jsonl) | `scripts/propose_f5b.py` | Proposed ledger rows; nothing appended (T-F5b) |
+| [T-F5B_PROPOSAL.md](./T-F5B_PROPOSAL.md) | hand-written | What the proposed rows are and their effect on the DSR trial count |
 
 Raw scenario logs (`lifecycle-evidence.jsonl`, `live-kill-evidence.jsonl`) are
 local and ignored by git.

@@ -19,6 +19,7 @@ a gate is a decision.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -36,6 +37,9 @@ from bybit_ai_exec.report import (  # noqa: E402
     trial_sharpe_variance,
 )
 from bybit_ai_exec.gates import (  # noqa: E402
+    GateResult,
+    Verdict,
+    V2_COST_MULTIPLIER,
     v0_feasibility,
     v1_sample,
     v2_net_expectancy,
@@ -51,6 +55,8 @@ from bybit_ai_exec.strategy.trend_following import (  # noqa: E402
     donchian,
     scan,
 )
+from bybit_ai_exec.accounting import NonTrial, non_trial_header  # noqa: E402
+from bybit_ai_exec.b1_walkforward import stressed_r  # noqa: E402
 from stop_distribution import load_bars  # noqa: E402
 
 DEFAULT_DATA = ROOT / "data" / "BTCUSDT_240m_bars.csv"
@@ -118,9 +124,12 @@ def _backtest_reference(bars, *, rt_cost, require_filter=True,
             exit_price = bars[-1].close
         move = (exit_price - setup.entry) if setup.side == "Buy" else \
             (setup.entry - exit_price)
+        gross_r = move / risk
         trades.append({
             "side": setup.side,
-            "r": move / risk - cost_r,
+            "r": gross_r - cost_r,
+            "gross_r": gross_r,
+            "cost_r": cost_r,
             "stop_frac": risk / setup.entry,
             "bars_held": exit_index - index,
             "entry_utc": bars[index].open_utc,
@@ -210,9 +219,14 @@ def backtest(bars, *, rt_cost, require_filter=True,
             exit_index = len(bars) - 1
             exit_price = bars[-1].close
         move = (exit_price - entry) if side == "Buy" else (entry - exit_price)
+        gross_r = move / risk
         trades.append({
             "side": side,
-            "r": move / risk - cost_r,
+            "r": gross_r - cost_r,
+            # T-I8: the gross move and the cost in R are kept so a caller can
+            # recompute R at a cost multiplier without re-deriving either.
+            "gross_r": gross_r,
+            "cost_r": cost_r,
             "stop_frac": risk / entry,
             "bars_held": exit_index - index,
             "entry_utc": bars[index].open_utc,
@@ -240,6 +254,47 @@ def half_year_folds(trades, *, months=6):
         key = (stamp.year, (stamp.month - 1) // months)
         buckets.setdefault(key, []).append(trade["r"])
     return [sum(values, Decimal("0")) for _key, values in sorted(buckets.items())]
+
+
+def stressed_inputs(trades, multiplier, *, trials, spread,
+                    draws=2000, seed=7):
+    """Everything `gates.v2_net_expectancy` receives, recomputed at a multiplier.
+
+    T-I8. The gate is defined over per-trade R at stressed cost, so the mean and
+    the bootstrap lower bound are both recomputed from the stressed series.
+    Scaling a finished mean by the multiplier would be a different number: only
+    a per-trade recomputation is what the gate means.
+
+    **None is handled explicitly, never substituted.** Three cases:
+
+    - `dsr` is None when the stressed series cannot support a Sharpe (a
+      constant series) or when the ledger has too few trials to deflate.
+      Returning None makes the gate UNDETERMINED, which is the honest verdict.
+      The previous version wrote `... or dsr`, which silently fell back to the
+      *unstressed* Deflated Sharpe — including when the stressed DSR was
+      exactly zero, because `Decimal("0")` is falsy. That is the defect this
+      function exists to prevent.
+    - `lower_r` is None when the sample is too small for a bootstrap.
+    - `mean_r` is None only when there are no trades at all.
+
+    Returns a dict with `series`, `mean_r`, `lower_r`, `dsr` and `moments`, so
+    a caller can render the inputs it passed rather than recomputing them.
+    """
+    stressed = [stressed_r(t, multiplier) for t in trades]
+    if not stressed:
+        return {"series": (), "mean_r": None, "lower_r": None, "dsr": None,
+                "moments": None}
+    mean_r = sum(stressed, Decimal("0")) / Decimal(len(stressed))
+    lower_r = bootstrap_lower(stressed, draws=draws, seed=seed)
+    moments = trade_moments(stressed)
+    dsr = None
+    if spread is not None and trials >= 2 and moments is not None \
+            and moments["sharpe"] is not None:
+        dsr = deflated_sharpe_ratio(
+            moments["sharpe"], trials, spread, moments["count"],
+            skew=moments["skew"], kurtosis=moments["kurtosis"])
+    return {"series": tuple(stressed), "mean_r": mean_r, "lower_r": lower_r,
+            "dsr": dsr, "moments": moments}
 
 
 def summarise(trades):
@@ -315,6 +370,18 @@ def main():
     # number of trials ever run, not this script's own loop, and a ledger that
     # is written after the DSR is computed cannot supply that.
     ledger = Ledger(args.ledger)
+    # Guard: a test run may never append to the tracked ledger. The Maker's own
+    # smoke run of this script did exactly that during the D41 Card B rework and
+    # was restored by hash, which is a recovery, not a design. An evaluation
+    # command whose default appends is one argument away from writing evidence
+    # nobody reviewed, so the refusal is explicit and fail-closed rather than a
+    # convention the caller has to remember.
+    _in_test = bool(os.environ.get("PYTEST_CURRENT_TEST"))
+    if _in_test and not args.no_ledger and ledger.path.resolve() == (
+            ROOT / "docs" / "evidence" / "trials.jsonl").resolve():
+        raise SystemExit(
+            "refused: a test run must pass --no-ledger or a scratch --ledger; "
+            "appending to the tracked ledger from a test is not permitted")
     if not args.no_ledger:
         ledger.append(Trial(
             dataset_id=Path(args.data).stem,
@@ -362,7 +429,17 @@ def main():
         and entry.dataset_id == Path(args.data).stem
         and entry.params != current)
 
-    lines = [
+    # The accounting header goes into the saved report, not only the console, so
+    # a reader of the artifact can tell whether the run was recorded (B-2).
+    # `--no-ledger` uses the exact required `NON_TRIAL: not counted` form.
+    if args.no_ledger:
+        audit = non_trial_header(NonTrial(
+            "--no-ledger: this run is not recorded, so the Deflated Sharpe "
+            "below does not deflate against it"))
+    else:
+        audit = (f"RECORDED: 1 B1 baseline trial appended to {args.ledger}")
+    header = [audit, ""]
+    lines = header + [
         "# B1 backtest: H4 trend following",
         "",
         "Generated by `scripts/backtest_trend.py`. Do not hand-edit.",
@@ -402,13 +479,52 @@ def main():
 
     # The gates, in order.
     values = [t["r"] for t in trades]
-    lower = bootstrap_lower(values)
+
+    # T-I8: V2 is defined as "mean R above 0 at 1.5x costs, bootstrap lower
+    # bound above 0". Everything V2 needs is computed HERE, before any line
+    # that renders it, so the report cannot read a value that was never
+    # assigned. (The first version formatted the stressed mean in the result
+    # table above this block and raised UnboundLocalError on every run with
+    # trades; the caller regression in the tests now reaches this code path.)
+    stressed = stressed_inputs(trades, V2_COST_MULTIPLIER, trials=trials,
+                              spread=spread)
+    stressed_mean = stressed["mean_r"]
+    stressed_lower = stressed["lower_r"]
+    stressed_dsr = stressed["dsr"]
     years = Decimal(len(bars)) * Decimal("4") / Decimal("24") / Decimal("365")
+
+    # The stressed numbers are rendered only now, after they are computed, and
+    # they are shown next to the verdict so a reader can see what V2 judged.
+    lines += [
+        f"| Mean net R at {V2_COST_MULTIPLIER}x cost | "
+        f"{'n/a' if stressed_mean is None else f'{stressed_mean:+.3f}R'} |",
+        f"| Bootstrap lower bound at {V2_COST_MULTIPLIER}x cost | "
+        f"{'n/a' if stressed_lower is None else f'{stressed_lower:+.3f}R'} |",
+        f"| Deflated Sharpe at {V2_COST_MULTIPLIER}x cost | "
+        f"{'n/a' if stressed_dsr is None else f'{stressed_dsr * 100:.1f}%'} |",
+        "",
+    ]
+
+    if stressed_mean is None or stressed_lower is None:
+        # A missing stressed mean or bound is NO MEASUREMENT, not a negative
+        # one. Substituting -1 (the old behaviour) manufactured a FAIL from
+        # absence. The gate cannot express this itself: it takes `dsr` as
+        # optional but parses mean and bound eagerly, so the caller states the
+        # outcome rather than inventing inputs. No unstressed value is
+        # substituted anywhere on this path.
+        v2_result = GateResult(
+            "V2", Verdict.UNDETERMINED,
+            "no stressed measurement: the stressed mean or bootstrap lower "
+            "bound is unavailable, so V2 cannot be judged", Decimal("0"),
+            Decimal("0"))
+    else:
+        v2_result = v2_net_expectancy(stressed_mean, stressed_lower,
+                                      stressed_dsr, trials)
 
     results = [
         v0_feasibility(rt_cost, stats["median_stop_frac"]),
         v1_sample(stats["count"], years, has_bull_leg=True, has_bear_leg=True),
-        v2_net_expectancy(stats["mean_r"], lower or Decimal("-1"), dsr, trials),
+        v2_result,
         v3_plateau(neighbours),
         # Calendar buckets are NOT a walk-forward: no parameter is fitted on a
         # train window and frozen before a test window. Passing them here would
@@ -440,6 +556,11 @@ def main():
     lines += [
         "## What this does not prove",
         "",
+        "- **Funding is not included.** B1 holds across funding settlements and",
+        "  this backtest charges fees and slippage only. The signed-funding",
+        "  definition (T-V6) and the fill-reconstruction record (T-V7) are not",
+        "  built, so a multi-day hold's funding cost is absent from every number",
+        "  above, and the omission understates cost for a trend follower.",
         f"- The sample is one symbol over {years:.2f} years. V1 asks for three",
         "  years spanning a bull and a bear leg. Whether this data spans both is",
         "  asserted by the caller, not measured here, so treat the regime claim",

@@ -131,12 +131,19 @@ def _exit(bars, index, side, stop, exit_channel):
 
 
 def run_funnel(bars, *, rt_cost, entry_lookback=ENTRY_LOOKBACK,
-               exit_lookback=EXIT_LOOKBACK, ema_period=EMA_PERIOD):
+               exit_lookback=EXIT_LOOKBACK, ema_period=EMA_PERIOD,
+               on_evaluation=None, non_trial=None):
     """Walk B1 through the funnel. Returns (candidates, trades).
 
     `trades` has the same dict shape as backtest_trend.backtest, plus
     `exit_type` and `cost_r`.
     """
+    from bybit_ai_exec.accounting import require_accounting
+    require_accounting("edgelab.funnel.run_funnel", on_evaluation,
+                       non_trial=non_trial)
+    if on_evaluation is not None:
+        on_evaluation(entry_lookback, exit_lookback, ema_period)
+
     closes = [b.close for b in bars]
     ema = _ema_series(closes, ema_period)
     highs = [b.high for b in bars]
@@ -461,7 +468,7 @@ def load_config(path):
         return json.load(handle)
 
 
-def diagnose(selection, *, config):
+def diagnose(selection, *, config, on_evaluation=None, non_trial=None):
     """Diagnostic labels from `funnel_config_v1.json`.
 
     `INSUFFICIENT_SAMPLE` when the rule's two populations are below the floor.
@@ -470,6 +477,12 @@ def diagnose(selection, *, config):
     gets `INSUFFICIENT_SAMPLE` with a `not_measurable` reason. REPORT-ONLY: the
     thresholds are PROPOSED and the config says so.
     """
+    from bybit_ai_exec.accounting import require_accounting
+    require_accounting("edgelab.funnel.diagnose", on_evaluation,
+                       non_trial=non_trial)
+    if on_evaluation is not None:
+        on_evaluation("funnel_diagnosis", len(selection))
+
     floor = int(config["sample_floor"])
     improving = Decimal(str(config["selection_effect_r"]["improving_min"]))
     weak = Decimal(str(config["selection_effect_r"]["weak_max"]))

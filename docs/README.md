@@ -118,6 +118,7 @@ record, not a rule.
 | [DAILY_ENTRY_REQUIREMENTS.md](./06-plans/DAILY_ENTRY_REQUIREMENTS.md) | Daily-session requirements |
 | [PROFIT_RESEARCH.md](./06-plans/PROFIT_RESEARCH.md) | External research |
 | [EXTERNAL_REPOS_APPLICABILITY.md](./06-plans/EXTERNAL_REPOS_APPLICABILITY.md) | What applies from the owner's other repos |
+| [REVIEW_D41_PLAN_2026-12-05.md](./06-plans/REVIEW_D41_PLAN_2026-12-05.md) | Independent read-only review and dependency-ordered plan after D41 (proposed; not a Checker verdict) |
 
 ## 07 Reference
 

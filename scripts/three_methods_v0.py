@@ -40,6 +40,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from bybit_ai_exec.accounting import NonTrial, non_trial_header  # noqa: E402
 from bybit_ai_exec.costs import min_viable_stop, round_trip_cost  # noqa: E402
 from bybit_ai_exec.dataset import verify_bars  # noqa: E402
 from bybit_ai_exec.gates import v0_feasibility  # noqa: E402
@@ -509,6 +510,11 @@ def run(args):
                           f"{s['v0'].verdict.value.upper() if s else 'NO_EVENTS'}")))
                 appended += 1
     text = render(results, rt_maker, rt_taker, shas, args.btc_binance)
+    if args.no_ledger:
+        text = (non_trial_header(NonTrial(
+            "--no-ledger: this V0 screen is not recorded, so the cells it "
+            "scores are not trials the deflation can see")) + ""
+            "\n\n" + text)
     print(text)
     Path(args.out).write_text(text + "\n", encoding="utf-8")
     print(f"wrote {args.out}; ledger rows appended: {appended}")

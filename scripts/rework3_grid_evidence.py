@@ -25,6 +25,7 @@ Exit code 0 means every assertion below held; 1 means at least one did not.
 """
 from __future__ import annotations
 
+from bybit_ai_exec.accounting import NonTrial, non_trial_header  # noqa: E402
 import hashlib
 import io
 import itertools
@@ -115,6 +116,10 @@ def main():
     scratch = Path(tempfile.mkdtemp(prefix="rework3_evidence_"))
     problems = []
 
+    print(non_trial_header(NonTrial(
+        "parity evidence generator: re-runs an existing grid in a scratch "
+        "directory to compare engines, and appends nothing anywhere (T-I7)")))
+    print()
     print("protected-file hashes (before):")
     for name in PROTECTED:
         path = ROOT / name

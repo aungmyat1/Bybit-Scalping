@@ -30,6 +30,15 @@ TOL = P.tolerance_for("0.01")   # a two-digit BTCUSD quote
 STEP = timedelta(hours=4)
 
 
+@pytest.fixture(autouse=True)
+def collecting_funnel_accounting(monkeypatch):
+    original = P.funnel.run_funnel
+    def wrapped(*args, **kwargs):
+        kwargs.setdefault("on_evaluation", lambda *_args: None)
+        return original(*args, **kwargs)
+    monkeypatch.setattr(P.funnel, "run_funnel", wrapped)
+
+
 def _bars(count=260, *, breakout_at=230, exit_at=240):
     """A series with one clean long breakout and one trailing exit.
 

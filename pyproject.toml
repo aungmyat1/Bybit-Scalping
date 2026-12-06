@@ -17,3 +17,6 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+markers = [
+  "stored_data: reads a repository data file; not a synthetic fixture test",
+]

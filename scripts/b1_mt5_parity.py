@@ -35,6 +35,7 @@ Usage:
 """
 from __future__ import annotations
 
+from bybit_ai_exec.accounting import NonTrial, non_trial_header  # noqa: E402
 import argparse
 import csv
 import sys
@@ -516,6 +517,10 @@ def main():
         funnel_problems = compare_funnel(ea_funnel, py_funnel)
     text = render(ea_trades, py_trades, problems, funnel_problems=funnel_problems,
                   ea_funnel=ea_funnel, py_funnel=py_funnel)
+    print(non_trial_header(NonTrial(
+        "MT5 engineering parity under D25/D28/D29; every result is "
+        "ENGINEERING_ONLY and never feeds a gate or the ledger (T-I7)")))
+    print()
     print(text)
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")

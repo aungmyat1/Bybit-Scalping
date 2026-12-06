@@ -36,6 +36,7 @@ import hashlib
 import itertools
 from dataclasses import dataclass
 from decimal import Decimal
+from pathlib import Path
 
 from bybit_ai_exec.strategy.trend_following import (  # noqa: F401
     EMA_PERIOD,
@@ -47,6 +48,19 @@ from bybit_ai_exec.walkforward import anchored_splits, verify_no_leakage
 
 class WalkForwardError(ValueError):
     """A walk-forward that cannot be evaluated honestly."""
+
+
+# The spec and cost model a cell evaluation is recorded against. Named here so
+# the CLI and the proposal generator cannot drift apart in what they claim the
+# row belongs to; both `scripts/backtest_trend.py` and `scripts/b1_grid.py`
+# record the same pair.
+SPEC_SHA256 = "b1-trend-following-v1"
+COST_MODEL_VERSION = "costs-v1"
+
+# The tracked trial ledger. Used only as the default `LedgerSink` path of
+# `cell_evaluation_row`; the appending CLI passes its own `--ledger` and the
+# proposal generator passes a sink that refuses this path.
+REAL_LEDGER = Path(__file__).resolve().parents[2] / "docs" / "evidence" / "trials.jsonl"
 
 
 # The grid the train window may choose from. Fixed here, before any result is
@@ -323,7 +337,8 @@ def _donchian_series_uncached(highs, lows, lookback):
 def _simulate(bars, *, entry_lookback, exit_lookback, ema_period, rt_cost,
               with_index=False, cache=None, data_sha256=None,
               window_sha256=None, records=False, consumer="walkforward",
-              scan_origin=None, final_bar_entry=True):
+              scan_origin=None, final_bar_entry=True, on_evaluation=None,
+              non_trial=None):
     """Trade one cell over `bars`, returning the per-trade R list.
 
     This mirrors `scripts/backtest_trend.py::backtest` exactly, including the
@@ -364,6 +379,12 @@ def _simulate(bars, *, entry_lookback, exit_lookback, ema_period, rt_cost,
     call for the same window, cell and cost are the same computation and share
     one entry (Checker check 8).
     """
+    from bybit_ai_exec.accounting import require_accounting
+    require_accounting("b1_walkforward._simulate", on_evaluation,
+                       non_trial=non_trial)
+    if on_evaluation is not None:
+        on_evaluation(entry_lookback, exit_lookback, ema_period)
+
     # OD-3 seal (D39): B1 research never simulates on a sealed bar.
     from bybit_ai_exec.seal import refuse_sealed
     refuse_sealed(bars, context="B1 research simulation")
@@ -460,10 +481,16 @@ def _simulate(bars, *, entry_lookback, exit_lookback, ema_period, rt_cost,
             exit_price = closes[-1]
         move = ((exit_price - close) if side == "Buy"
                 else (close - exit_price))
-        r = move / risk - cost_r
+        gross_r = move / risk
+        r = gross_r - cost_r
         # Always the canonical record, whatever the caller asked for. The
         # caller-visible shape is a projection of this, so one cache entry
         # serves every consumer (Checker check 8).
+        #
+        # `gross_r` and `cost_r` are both recorded so a cost stress (T-I8) can
+        # recompute R at a multiplier without re-simulating or re-deriving the
+        # cost basis. At multiplier 1.0 stressed_r == r exactly, so this is a
+        # pure addition to the record, not a change of the result.
         trades.append({
             "side": side, "r": r, "stop_frac": risk / close,
             "bars_held": exit_index - index,
@@ -471,7 +498,7 @@ def _simulate(bars, *, entry_lookback, exit_lookback, ema_period, rt_cost,
             "exit_utc": bars[exit_index].open_utc,
             "entry_index": index, "exit_index": exit_index,
             "entry": close, "stop": stop, "exit_price": exit_price,
-            "risk": risk, "cost_r": cost_r,
+            "risk": risk, "cost_r": cost_r, "gross_r": gross_r,
         })
         index = exit_index + 1
     if key is not None:
@@ -501,7 +528,8 @@ def _project(trades, *, records=False, with_index=False):
 
 
 def aligned_block_returns(bars, *, rt_cost, blocks=10, cache=None,
-                          data_sha256=None, window_sha256=None):
+                          data_sha256=None, window_sha256=None,
+                          on_pbo_evaluation=None):
     """Per-block mean R for every grid cell, aligned to the same time blocks.
 
     This is the input `gates.pbo_cscv` requires. The alignment is by *bar index*
@@ -516,6 +544,10 @@ def aligned_block_returns(bars, *, rt_cost, blocks=10, cache=None,
     made nothing in that period. Dropping empty blocks would let a cell that
     traded only in its best period look consistent.
     """
+    from bybit_ai_exec.accounting import require_accounting
+    require_accounting("b1_walkforward.aligned_block_returns",
+                       on_pbo_evaluation)
+
     if blocks < 2:
         raise WalkForwardError("blocks must be at least 2")
     n = len(bars)
@@ -532,15 +564,55 @@ def aligned_block_returns(bars, *, rt_cost, blocks=10, cache=None,
         pairs = _simulate(bars, entry_lookback=entry, exit_lookback=exit_,
                           cache=cache, data_sha256=data_sha256,
                           window_sha256=window_sha256, consumer="pbo",
-                          ema_period=ema, rt_cost=rt_cost, with_index=True)
+                          ema_period=ema, rt_cost=rt_cost, with_index=True,
+                          on_evaluation=lambda *_args: None)
         buckets = [[] for _ in range(blocks)]
         for index, r in pairs:
             buckets[block_of(index)].append(r)
-        cells.append(tuple(
+        block_means = tuple(
             (sum(chunk, Decimal("0")) / Decimal(len(chunk))) if chunk
             else Decimal("0")
-            for chunk in buckets))
+            for chunk in buckets)
+        cells.append(block_means)
+        if on_pbo_evaluation is not None:
+            # B-2: the PBO is a second full pass over the same 27 cells, so its
+            # evaluations are trials too. The hook is reporting only; it is not
+            # consulted and cannot change a block mean.
+            # The row's `expectancy_r` must describe the recorded trade
+            # population, not the block means: a block mean sets empty blocks to
+            # zero and averages blocks equally, which is a different quantity.
+            # The block statistics travel separately so neither is mislabelled.
+            trade_rs = tuple(r for _index, r in pairs)
+            on_pbo_evaluation(entry, exit_, ema, len(pairs), block_means,
+                              trade_rs=trade_rs)
     return tuple(cells)
+
+
+def stressed_r(trade, multiplier):
+    """Per-trade R recomputed at `multiplier` times the round-trip cost.
+
+    T-I8. The V2 gate is defined as "mean R above 0 at 1.5x costs, bootstrap
+    lower bound above 0". The gate itself cannot apply the multiplier because
+    it receives only the finished mean and bound; applying a multiplier to a
+    mean is not the same as recomputing each trade and re-averaging, and only
+    the second is what the gate means.
+
+    The recomputation is exact and needs no re-simulation: the record carries
+    `gross_r` and `cost_r`, so the stressed value is
+    `gross_r - multiplier * cost_r`.
+
+    At `multiplier == 1` this must return exactly the recorded `r`, so a caller
+    that stresses at 1.0 cannot change a result. That identity is asserted by
+    the test suite rather than assumed.
+    """
+    mult = Decimal(str(multiplier))
+    if mult < 1:
+        raise WalkForwardError("cost multiplier must be at least 1")
+    missing = [k for k in ("gross_r", "cost_r", "r") if k not in trade]
+    if missing:
+        raise WalkForwardError(
+            f"trade record cannot be cost-stressed: missing {missing}")
+    return trade["gross_r"] - mult * trade["cost_r"]
 
 
 def _mean(values):
@@ -550,24 +622,42 @@ def _mean(values):
 
 
 def _choose_cell(train_bars, rt_cost, *, cache=None, data_sha256=None,
-                 window_sha256=None):
+                 window_sha256=None, on_evaluation=None):
     """Pick the train window's best cell by a rule fixed before the run.
 
     Highest mean net R wins. Ties break on the smallest entry lookback, then the
     smallest exit lookback, then the smallest EMA period — deterministic, so two
     runs on the same data choose the same cell. A cell with no trades cannot win,
     because a mean over zero trades is not a result.
+
+    `on_evaluation` (T-I7) is an accounting hook: called once per *tried* cell
+    with the numbers the selection rule saw, before the comparison. It is
+    reporting only and cannot influence the choice: it returns nothing, and the
+    selection key is computed from `_simulate`'s output alone. With the default
+    `None` the evaluation loop is unchanged, so a caller that omits the hook
+    evaluates exactly the cells it evaluated before.
     """
+    from bybit_ai_exec.accounting import require_accounting
+    require_accounting("b1_walkforward._choose_cell", on_evaluation)
+
     best = None
     for entry, exit_, ema in itertools.product(ENTRY_GRID, EXIT_GRID, EMA_GRID):
         rs = _simulate(train_bars, entry_lookback=entry,
                        exit_lookback=exit_, ema_period=ema, rt_cost=rt_cost,
                        cache=cache, data_sha256=data_sha256,
-                       window_sha256=window_sha256)
+                       window_sha256=window_sha256,
+                       on_evaluation=(lambda *_args: None))
         if not rs:
+            if on_evaluation is not None:
+                on_evaluation(entry, exit_, ema, 0, None, series=())
             continue
         mean_r = _mean(rs)
         key = (mean_r, -entry, -exit_, -ema)
+        if on_evaluation is not None:
+            # `series` is the cell's own per-trade R, so a receiver that wants
+            # to record a Sharpe can compute one instead of substituting the
+            # mean. Passing it adds nothing to the selection key.
+            on_evaluation(entry, exit_, ema, len(rs), mean_r, series=tuple(rs))
         if best is None or key > best[0]:
             best = (key, entry, exit_, ema, len(rs), mean_r)
     if best is None:
@@ -576,8 +666,71 @@ def _choose_cell(train_bars, rt_cost, *, cache=None, data_sha256=None,
     return entry, exit_, ema, count, mean_r
 
 
+def _fold_hook(on_cell_evaluation, split, train_sha):
+    """Bind a fold's identity into the cell-evaluation hook.
+
+    The caller of `run` wants one record per (fold, cell). The hook it supplies
+    knows only the cell numbers, so the fold's label, its train window and the
+    train-window digest are bound here. Nothing about the evaluation changes;
+    this is argument plumbing for the reporting record.
+    """
+    def hook(entry, exit_, ema, trades, mean_r, *, series=()):
+        on_cell_evaluation(entry, exit_, ema, trades, mean_r, series=series,
+                           fold_label=split.train.label,
+                           train_start=split.train.start,
+                           train_end=split.train.end,
+                           train_window_sha256=train_sha)
+    return hook
+
+
+def cell_evaluation_row(*, entry, exit_, ema, trades, mean_r, series=(),
+                         fold_label, train_start, train_end,
+                         train_window_sha256, dataset_id, data_sha256,
+                         symbol_label="BTCUSDT", spec_sha256=SPEC_SHA256,
+                         cost_model_version="costs-v1",
+                         rule="trend_following", sink=None):
+    """One ledger row for one (fold, cell) evaluation.
+
+    Shared by the walk-forward CLI (B-2, caller-selected ledger) and
+    `scripts/propose_f5b.py` (B-6, proposal file) so the two emit *identical*
+    rows for the same evaluation. If they differed, the proposal would not be a
+    faithful preview of what the recording CLI writes.
+
+    The Sharpe comes from the cell's own trade series or is null when the cell
+    did not trade. Deriving it from the mean would be the category error the
+    ledger docstring warns about: mean R and Sharpe differ by the return
+    volatility, which varies across candidates.
+    """
+    from bybit_ai_exec.accounting import LedgerSink
+    from bybit_ai_exec.report import trade_moments
+
+    moments = trade_moments(list(series)) if series else None
+    sharpe = None if moments is None else moments["sharpe"]
+    sink = sink or LedgerSink(REAL_LEDGER)
+    return sink.row(
+        dataset_id=dataset_id,
+        spec_sha256=spec_sha256,
+        cost_model_version=cost_model_version,
+        rule=rule,
+        params=(
+            ("ema_period", str(ema)),
+            ("entry_lookback", str(entry)),
+            ("exit_lookback", str(exit_)),
+            ("fold", str(fold_label)),
+        ),
+        setups=int(trades),
+        expectancy_r=(mean_r if mean_r is not None else Decimal("0")),
+        sharpe_r=sharpe,
+        data_sha256=data_sha256,
+        note=(f"{symbol_label} cell evaluated on {fold_label} train window "
+              f"{train_start:%Y-%m-%d}..{train_end:%Y-%m-%d}; train window "
+              f"sha256 {train_window_sha256[:16]}; selector train-window "
+              f"evaluation, not a test-window result"),
+    )
+
+
 def run(bars, *, rt_cost, test_days=180, min_train_days=365, step_days=None,
-        cache=None, data_sha256=None):
+        cache=None, data_sha256=None, on_cell_evaluation=None):
     """Run the walk-forward and return `(folds, pooled_out_of_sample_rs)`.
 
     `test_days` defaults to 180 because the plan's floor is six months: a
@@ -590,6 +743,9 @@ def run(bars, *, rt_cost, test_days=180, min_train_days=365, step_days=None,
     the train window of fold 2 shared a key, and a cached run returned 180
     pooled trades where a fresh run returned 125.
     """
+    from bybit_ai_exec.accounting import require_accounting
+    require_accounting("b1_walkforward.run", on_cell_evaluation)
+
     if not bars:
         raise WalkForwardError("bars must not be empty")
     if rt_cost < 0:
@@ -609,7 +765,10 @@ def run(bars, *, rt_cost, test_days=180, min_train_days=365, step_days=None,
         test_sha = _window_digest(test_bars)
         chosen = _choose_cell(train_bars, rt_cost, cache=cache,
                               data_sha256=data_sha256,
-                              window_sha256=train_sha)
+                              window_sha256=train_sha,
+                              on_evaluation=(None if on_cell_evaluation is None
+                                             else _fold_hook(on_cell_evaluation,
+                                                             split, train_sha)))
         if chosen is None:
             # No cell traded in the train window. That is a real outcome and it
             # is recorded as a fold with zero trades rather than skipped, so the
@@ -625,7 +784,8 @@ def run(bars, *, rt_cost, test_days=180, min_train_days=365, step_days=None,
                             cache=cache, data_sha256=data_sha256,
                             window_sha256=test_sha,
                             exit_lookback=exit_, ema_period=ema,
-                            rt_cost=rt_cost)
+                            rt_cost=rt_cost,
+                            on_evaluation=lambda *_args: None)
         pooled.extend(test_rs)
         folds.append(Fold(
             split.train.label, split.train.start, split.train.end,

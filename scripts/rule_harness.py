@@ -34,6 +34,13 @@ from bybit_ai_exec.report import (  # noqa: E402
     expected_max_sharpe,
     wilson_interval,
 )
+from bybit_ai_exec.accounting import (  # noqa: E402
+    NonTrial,
+    LedgerSink,
+    non_trial_header,
+    population_sha256,
+    sweep_rows,
+)
 from bybit_ai_exec.strategy.rule_harness_types import Setup  # noqa: E402
 from calibrate_opening_range import (  # noqa: E402
     ATR_PERIOD,
@@ -79,12 +86,20 @@ def collect_cells(data_dir, rule, pairs=PAIRS):
                     warmup = bars[max(0, first - WARMUP_BARS):first]
                     mfe = walk_forward(session, warmup, rule,
                                        range_bars=range_bars)
-                    if mfe is None:
-                        continue
                     for target in TARGETS:
-                        key = f"h{hour:02d}|r{range_bars}|{target}"
-                        cells.setdefault(key, []).append(
-                            target if mfe >= target else Decimal("-1"))
+                        # The pair is part of the cell: the sweep scores each
+                        # pair separately, so merging pairs into one key would
+                        # hide N evaluation units behind one row.
+                        key = f"{pair}|h{hour:02d}|r{range_bars}|{target}"
+                        # `setdefault` runs even when the rule found no setup:
+                        # the cell was visited, so it is evaluated. Recording an
+                        # empty series keeps the search visible; dropping it
+                        # would hide cells the sweep still ranged over.
+                        series = cells.setdefault(key, [])
+                        if mfe is None:
+                            continue
+                        series.append(target if mfe >= target
+                                      else Decimal("-1"))
     return cells
 
 
@@ -302,7 +317,20 @@ def main():
     parser.add_argument("--json", default="")
     parser.add_argument("--sweep", action="store_true",
                         help="run the cell grid, reality check and DSR")
+    parser.add_argument("--ledger",
+                        default=str(ROOT / "docs" / "evidence" / "trials.jsonl"),
+                        help="the append-only trial ledger each scanned cell is "
+                             "recorded to (B-2)")
+    parser.add_argument("--no-ledger", action="store_true",
+                        help="score without recording; prints NON_TRIAL with "
+                             "the reason")
     args = parser.parse_args()
+
+    # B-8: validate the output path before loading or evaluating any data.
+    sink = None
+    if not args.no_ledger:
+        sink = LedgerSink(args.ledger)
+        sink.refuse_under_test(why="pass --ledger with a temporary path")
 
     module_name, _, func_name = args.rule.partition(":")
     if not func_name:
@@ -315,6 +343,32 @@ def main():
     if args.sweep:
         cells = collect_cells(args.data, rule)
         check = reality_check(cells)
+        written = 0
+        if sink is None:
+            print(non_trial_header(NonTrial(
+                "--no-ledger: --sweep scores hour x range x pair x target cells "
+                "and selects the maximum observed mean cell for the DSR, so it "
+                "is a strategy calibration search; this run wrote no row")))
+        else:
+            series = {}
+            for key, values in cells.items():
+                pair, hour, range_bars, target = key.split("|")
+                series[(( "pair", pair), ("hour", hour[1:]),
+                        ("range_bars", range_bars[1:]),
+                        ("target_r", target))] = values
+            rows = sweep_rows(
+                series, dataset_id=Path(args.data).name or "fx_m15",
+                data_sha256=population_sha256(args.data),
+                spec_sha256="rule-harness-sweep-v0",
+                rule=f"{module_name}.{func_name}",
+                note=("rule calibration cell: R per setup at one "
+                      "hour/range/pair/target; feeds a bootstrap and DSR, not "
+                      "a gate"))
+            for row in rows:
+                sink.append(row)
+                written += 1
+            print(f"RECORDED: {written} scanned cells appended to {args.ledger}")
+        print()
         print(render(args.rule + " (sweep)", [], {}, check))
         if args.json:
             Path(args.json).write_text(json.dumps(check, indent=2),
@@ -324,6 +378,32 @@ def main():
 
     excursions = collect(args.data, rule)
     by_target = score(excursions)
+    written = 0
+    if sink is None:
+        print(non_trial_header(NonTrial(
+            "--no-ledger: ordinary rule_harness evaluated pair/hour/range/"
+            "target setup outcomes, but no temporary or caller ledger was "
+            "supplied")))
+    else:
+        cells = collect_cells(args.data, rule)
+        series = {}
+        for key, values in cells.items():
+            pair, hour, range_bars, target = key.split("|")
+            series[(( "pair", pair), ("hour", hour[1:]),
+                    ("range_bars", range_bars[1:]),
+                    ("target_r", str(target)))] = values
+        rows = sweep_rows(
+            series, dataset_id=Path(args.data).name or "fx_m15",
+            data_sha256=population_sha256(args.data),
+            spec_sha256="rule-harness-sweep-v0",
+            rule=f"{module_name}.{func_name}",
+            note=("ordinary rule_harness evaluation: R per setup at each "
+                  "pair/hour/range/target; a calibration search"))
+        for row in rows:
+            sink.append(row)
+            written += 1
+        print(f"RECORDED: {written} ordinary-harness cells appended to "
+              f"{args.ledger}")
     print(render(args.rule, excursions, by_target))
     if args.json:
         Path(args.json).write_text(

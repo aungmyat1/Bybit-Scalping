@@ -28,6 +28,35 @@ DATA = ROOT / "data" / "BTCUSDT_240m_bars.csv"
 GRID = tuple(itertools.product((40, 55, 70), (10, 20, 30), (150, 200, 250)))
 
 
+@pytest.fixture(autouse=True)
+def collecting_walkforward_accounting(monkeypatch):
+    original_simulate = W._simulate
+    original_run = W.run
+    original_aligned = W.aligned_block_returns
+    original_choose = W._choose_cell
+
+    def simulate(*args, **kwargs):
+        kwargs.setdefault("on_evaluation", lambda *_args: None)
+        return original_simulate(*args, **kwargs)
+
+    def run(*args, **kwargs):
+        kwargs.setdefault("on_cell_evaluation", lambda *_a, **_k: None)
+        return original_run(*args, **kwargs)
+
+    def aligned(*args, **kwargs):
+        kwargs.setdefault("on_pbo_evaluation", lambda *_a, **_k: None)
+        return original_aligned(*args, **kwargs)
+
+    def choose(*args, **kwargs):
+        kwargs.setdefault("on_evaluation", lambda *_args: None)
+        return original_choose(*args, **kwargs)
+
+    monkeypatch.setattr(W, "_simulate", simulate)
+    monkeypatch.setattr(W, "run", run)
+    monkeypatch.setattr(W, "aligned_block_returns", aligned)
+    monkeypatch.setattr(W, "_choose_cell", choose)
+
+
 def _bars(limit=None):
     from stop_distribution import load_bars
 

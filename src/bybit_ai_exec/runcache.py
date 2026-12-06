@@ -118,7 +118,7 @@ def file_sha256(path):
 
 # Fields carried as Decimal, so the exact value survives the round trip.
 TRADE_DECIMAL_FIELDS = ("r", "stop_frac", "entry", "stop", "exit_price",
-                        "cost_r", "risk")
+                        "cost_r", "risk", "gross_r")
 # Fields carried as UTC timestamps.
 TRADE_TIME_FIELDS = ("entry_utc", "exit_utc")
 # Fields carried as integers.

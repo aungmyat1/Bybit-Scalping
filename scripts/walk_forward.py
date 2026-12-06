@@ -48,6 +48,14 @@ from bybit_ai_exec.walkforward import (  # noqa: E402
     summarise,
     verify_no_leakage,
 )
+from bybit_ai_exec.accounting import (  # noqa: E402
+    LedgerSink,
+    NonTrial,
+    non_trial_header,
+    cell_search_row,
+    file_sha256,
+    unrecorded_header,
+)
 from stop_distribution import load_bars  # noqa: E402
 
 DEFAULT_DATA = ROOT / "data" / "BTCUSDT_240m_bars.csv"
@@ -188,12 +196,20 @@ def measure(bars, box_bars, target_r, rt_cost, rule="fade"):
     return sum(results) / len(results), len(results)
 
 
-def best_params(bars, rt_cost, rule="fade"):
-    """Pick the parameter set with the best in-sample expectancy."""
+def best_params(bars, rt_cost, rule="fade", on_evaluation=None):
+    """Pick the parameter set with the best in-sample expectancy.
+
+    `on_evaluation` (B-2) is the accounting hook: called once per tried cell
+    with the numbers the selection rule saw. It returns nothing and is not
+    consulted when choosing, so a caller that omits it selects exactly the same
+    cell as before.
+    """
     best = None
     for box_bars in BOX_BARS:
         for target in TARGETS:
             expectancy, count = measure(bars, box_bars, target, rt_cost, rule)
+            if on_evaluation is not None:
+                on_evaluation(box_bars, target, count, expectancy)
             if expectancy is None or count < 5:
                 continue
             if best is None or expectancy > best[0]:
@@ -202,7 +218,7 @@ def best_params(bars, rt_cost, rule="fade"):
 
 
 def run(data_path, train_days, test_days, rule="fade", restrict_to=None,
-        anchored=False, min_train_days=None):
+        anchored=False, min_train_days=None, on_evaluation=None):
     bars = load_bars(data_path)
     if restrict_to is not None:
         # D6: the three timeframe files cover different windows, so comparing
@@ -230,7 +246,19 @@ def run(data_path, train_days, test_days, rule="fade", restrict_to=None,
         test_bars = split.test.with_warmup(bars, WARMUP_BARS)
         # Pin the holdout before scoring it, so the claim is checkable.
         digest = holdout_digest(bars, split.test)
-        chosen = best_params(train_bars, rt_cost, rule)
+
+        def hook(box_bars, target, count, expectancy, _split=split):
+            # Bind the fold here; the hook knows only the cell. Reporting
+            # plumbing only, so the selection cannot see it.
+            if on_evaluation is not None:
+                on_evaluation(box_bars, target, count, expectancy,
+                              fold_label=_split.train.label,
+                              train_start=_split.train.start,
+                              train_end=_split.train.end)
+
+        chosen = best_params(train_bars, rt_cost, rule,
+                             on_evaluation=None if on_evaluation is None
+                             else hook)
         if chosen is None:
             folds.append(FoldResult(split, 0, None, 0, None))
             continue
@@ -311,6 +339,47 @@ def render(folds, summary, data_path, train_days, test_days, rule="fade"):
     return "\n".join(lines)
 
 
+SPEC = "walk-forward-rule-scan-v0"
+
+
+def _rows(captured, data_dir, rule, sink):
+    """One row per evaluated (fold, box, target) cell.
+
+    B-2: every cell the hook saw is recorded, including cells with no trades and
+    cells below the selection floor. The `count < 5` rule in `best_params` is a
+    *sample-eligibility* rule -- it decides what may be selected -- and it is not
+    an accounting rule. Dropping those cells from the ledger erased 45 evaluated
+    cells from the search while the selection still chose among them.
+
+    Eligibility is recorded rather than applied: the note states whether the
+    cell cleared the floor, so a reader can filter without the ledger losing it.
+    """
+    rows = []
+    digest = None
+    path = Path(data_dir)
+    if path.is_file():
+        digest = file_sha256(path)
+    for record in captured:
+        expectancy = record["expectancy"]
+        count = record["count"]
+        eligible = expectancy is not None and count >= 5
+        rows.append(cell_search_row(
+            dataset_id=Path(data_dir).stem,
+            params=(("rule", rule), ("box_bars", str(record["box"])),
+                    ("target_r", str(record["target"])),
+                    ("fold", str(record["fold_label"]))),
+            setups=count,
+            expectancy_r=(Decimal(str(expectancy))
+                          if expectancy is not None else Decimal("0")),
+            data_sha256=digest,
+            note=(f"{rule} rule, {record['fold_label']}: "
+                  f"{'eligible' if eligible else 'below the 5-trade selection '
+                  'floor'} for selection; rolling split evaluation, not a gate "
+                  f"result"),
+            spec_sha256=SPEC, rule=rule, sink=sink))
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", default=str(DEFAULT_DATA))
@@ -328,17 +397,60 @@ def main():
     parser.add_argument("--restrict-to", default=None,
                         help="restrict the bars to this ISO date or later, so "
                              "a timeframe comparison is like-for-like (D6)")
+    parser.add_argument("--ledger",
+                        default=str(ROOT / "docs" / "evidence" / "trials.jsonl"),
+                        help="the append-only trial ledger each selected cell "
+                             "is recorded to (B-2)")
+    parser.add_argument("--no-ledger", action="store_true",
+                        help="score without recording; prints the unrecorded "
+                             "header with the reason")
     args = parser.parse_args()
+
+    sink = None
+    if not args.no_ledger:
+        sink = LedgerSink(args.ledger)
+        sink.refuse_under_test(why="pass --ledger with a temporary path")
+    captured = []
+
+    def on_eval(box_bars, target, count, expectancy, *, fold_label,
+                train_start, train_end):
+        captured.append({"box": box_bars, "target": target, "count": count,
+                         "expectancy": expectancy, "fold_label": fold_label,
+                         "train_start": train_start, "train_end": train_end})
 
     folds, summary = run(args.data, args.train_days, args.test_days, args.rule,
                          anchored=args.anchored,
                          min_train_days=args.min_train_days,
-                         restrict_to=args.restrict_to)
+                         restrict_to=args.restrict_to,
+                         on_evaluation=None if sink is None else on_eval)
     text = render(folds, summary, args.data, args.train_days, args.test_days,
                   args.rule)
+
+    written = 0
+    if sink is not None:
+        for row in _rows(captured, args.data, args.rule, sink):
+            sink.append(row)
+            written += 1
+    print()
+    if sink is None:
+        header = non_trial_header(NonTrial(
+            "--no-ledger: rolling-split selection over M15 bars is a search, "
+            "and this run passed --no-ledger, so no row was written"))
+    elif written:
+        header = (f"RECORDED: {written} parameter cells appended to "
+                  f"{args.ledger} (one row per fold x box x target)")
+    else:
+        # Every evaluated cell is recorded, so this is a genuine zero.
+        assert not captured, (
+            "cells reached the hook but were not recorded; the accounting gap "
+            "is reopened")
+        header = f"0 cells were evaluated, so nothing was appended to {args.ledger}"
+    print(header)
     print()
     print(text)
-    Path(args.out).write_text(text + "\n", encoding="utf-8")
+    # The header goes into the saved report too, so the artifact records whether
+    # the run was counted (B-2).
+    Path(args.out).write_text(header + "\n\n" + text + "\n", encoding="utf-8")
     print(f"wrote {args.out}")
     return 0
 

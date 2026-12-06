@@ -9,6 +9,13 @@ Usage:
 """
 from __future__ import annotations
 
+from bybit_ai_exec.accounting import (  # noqa: E402
+    LedgerSink,
+    NonTrial,
+    cell_search_row,
+    file_sha256,
+    non_trial_header,
+)
 import argparse
 import json
 import sys
@@ -173,13 +180,77 @@ def render(results, total):
     return "\n".join(lines)
 
 
+SPEC = "ema-pullback-calibration-v0"
+COST_MODEL = "costs-v1"
+
+
+def _rows(results, data_dir, sink):
+    """One row per (pair, target): the unit this script actually scores.
+
+    A pair is scored against four targets and the pooled figure is a sum over
+    pairs, so the searchable unit is the cell, not the pool. Recording only the
+    pool would understate N for the same reason the walk-forward recording only
+    its selected cell would.
+    """
+    rows = []
+    for pair, r in sorted(results.items()):
+        if "error" in r:
+            continue
+        path = Path(data_dir) / f"{pair}_m15_bars.csv"
+        digest = file_sha256(path) if path.is_file() else None
+        for target, cell in sorted(r["by_target"].items()):
+            # An evaluated cell that produced no trades is still an evaluated
+            # cell: dropping it would understate the search N. Record it with
+            # zero setups and zero expectancy, which is the truthful value.
+            expectancy = cell.get("expectancy_r")
+            trades = cell.get("trades") or 0
+            rows.append(cell_search_row(
+                dataset_id=f"{pair}_m15",
+                params=(("pair", pair), ("target_r", target),
+                        ("start_hour", "8")),
+                setups=trades,
+                expectancy_r=Decimal(str(expectancy)) if expectancy is not None
+                else Decimal("0"),
+                data_sha256=digest,
+                note=(f"stop/target distribution scan, {target}R target; "
+                      f"akaike-free hit-rate calibration, not a gate result"),
+                spec_sha256=SPEC, rule="ema_pullback", sink=sink))
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", default=str(DEFAULT_DATA))
     parser.add_argument("--json", default="")
+    parser.add_argument("--ledger",
+                        default=str(ROOT / "docs" / "evidence" / "trials.jsonl"),
+                        help="the append-only trial ledger each scanned cell "
+                             "is recorded to (B-2)")
+    parser.add_argument("--no-ledger", action="store_true",
+                        help="score without recording; prints the unrecorded "
+                             "header with the reason")
     args = parser.parse_args()
+
+    # B-8: validate the ledger path before loading or evaluating any data, so a
+    # forbidden path fails without having read a bar.
+    sink = None
+    if not args.no_ledger:
+        sink = LedgerSink(args.ledger)
+        sink.refuse_under_test(why="pass --ledger with a temporary path")
+
     results = calibrate(args.data)
     total = pooled(results)
+
+    if sink is None:
+        print(non_trial_header(NonTrial(
+            "--no-ledger: scanning a parameter set over FX bars is a search, "
+            "and this run passed --no-ledger, so no row was written")))
+    else:
+        rows = _rows(results, args.data, sink)
+        for row in rows:
+            sink.append(row)
+        print(f"RECORDED: {len(rows)} scanned cells appended to {args.ledger}")
+    print()
     print(render(results, total))
     if args.json:
         Path(args.json).write_text(

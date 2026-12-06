@@ -75,7 +75,8 @@ def test_the_fast_simulation_agrees_with_the_scan_based_rule():
     entry, exit_, ema_period = 55, 20, 200
 
     fast = _simulate(bars, entry_lookback=entry, exit_lookback=exit_,
-                     ema_period=ema_period, rt_cost=rt)
+                     ema_period=ema_period, rt_cost=rt,
+                     on_evaluation=lambda *_a: None)
 
     # The reference: the same loop, but asking `scan` for every signal.
     reference = []
@@ -127,7 +128,8 @@ def test_the_walk_forward_never_scores_a_train_window():
     """Every fold's test window must start at or after its train window ends."""
     bars = _bars(limit=None)
     rt = round_trip_cost(entry_is_maker=True, exit_is_maker=True)
-    folds, pooled = run(bars, rt_cost=rt, test_days=180, min_train_days=365)
+    folds, pooled = run(bars, rt_cost=rt, test_days=180, min_train_days=365,
+                        on_cell_evaluation=lambda *_a, **_k: None)
     assert folds
     for fold in folds:
         assert fold.train_end <= fold.test_start
@@ -139,8 +141,10 @@ def test_the_walk_forward_never_scores_a_train_window():
 def test_the_walk_forward_is_deterministic():
     bars = _bars(limit=None)
     rt = round_trip_cost(entry_is_maker=True, exit_is_maker=True)
-    first, pooled_a = run(bars, rt_cost=rt, test_days=180, min_train_days=365)
-    second, pooled_b = run(bars, rt_cost=rt, test_days=180, min_train_days=365)
+    first, pooled_a = run(bars, rt_cost=rt, test_days=180, min_train_days=365,
+                          on_cell_evaluation=lambda *_a, **_k: None)
+    second, pooled_b = run(bars, rt_cost=rt, test_days=180, min_train_days=365,
+                          on_cell_evaluation=lambda *_a, **_k: None)
     assert pooled_a == pooled_b
     assert [f.chosen.params() for f in first] == [f.chosen.params() for f in second]
 
@@ -149,7 +153,8 @@ def test_the_walk_forward_is_deterministic():
 def test_the_summary_counts_only_out_of_sample_trades():
     bars = _bars(limit=None)
     rt = round_trip_cost(entry_is_maker=True, exit_is_maker=True)
-    folds, pooled = run(bars, rt_cost=rt, test_days=180, min_train_days=365)
+    folds, pooled = run(bars, rt_cost=rt, test_days=180, min_train_days=365,
+                        on_cell_evaluation=lambda *_a, **_k: None)
     summary = summarise(folds, pooled)
     assert summary["folds"] == len(folds)
     assert summary["pooled_trades"] == len(pooled)
@@ -175,7 +180,7 @@ def test_the_base_cell_reproduces_the_baseline_trade_count():
     bars = _bars(limit=None)
     rt = round_trip_cost(entry_is_maker=True, exit_is_maker=True)
     rs = _simulate(bars, entry_lookback=55, exit_lookback=20, ema_period=200,
-                   rt_cost=rt)
+                   rt_cost=rt, on_evaluation=lambda *_a: None)
     assert len(rs) == 149
     mean = sum(rs, Decimal("0")) / len(rs)
     assert f"{mean:+.3f}" == "+0.221"

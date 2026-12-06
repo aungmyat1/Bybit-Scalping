@@ -34,6 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from bybit_ai_exec.accounting import NonTrial, non_trial_header  # noqa: E402
 from bybit_ai_exec.costs import (  # noqa: E402
     check_stop_viability,
     round_trip_cost,
@@ -352,6 +353,11 @@ def main():
     ledger = None if args.no_ledger else Ledger(args.ledger)
     rows, rt_cost = run(ledger=ledger, committed_sha=committed.sha256())
     text = render(rows, rt_cost, committed.sha256())
+    if args.no_ledger:
+        text = (non_trial_header(NonTrial(
+            "--no-ledger: this V0 screen is not recorded, so the cells it "
+            "scores are not trials the deflation can see")) + ""
+            "\n\n" + text)
     print(text)
     MEMO_PATH.write_text(text + "\n", encoding="utf-8")
     print(f"wrote {MEMO_PATH}")

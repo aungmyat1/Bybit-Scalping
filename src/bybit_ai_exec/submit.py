@@ -150,14 +150,40 @@ class DuplicateSubmissionError(SubmitError):
     """The plan's orderLinkId is already recorded: it was submitted before."""
 
 
+class MissingJournalError(SubmitError):
+    """The order path has no journal, so it cannot deduplicate and cannot record."""
+
+
+def require_journal(journal, plan):
+    """Refuse a journal-less order path before anything else can run.
+
+    This is the precondition, not a gate: without a journal the order path can
+    neither deduplicate before the POST nor record after it. It is checked at
+    the top of `submit()` so the DRY_RUN return, the staged checks and every
+    client call are all unreachable when the journal is absent, and again in
+    `check_not_already_submitted` so a direct call to the duplicate guard fails
+    closed too.
+
+    The workflow's own journal-less refusal is not a substitute: it fires only
+    after the exchange has accepted, which is too late.
+    """
+    if journal is None:
+        raise MissingJournalError(
+            "submit requires a journal; without one the duplicate-submission "
+            f"guard cannot look up orderLinkId {plan.order_link_id} and an "
+            "unrecorded order becomes an orphan")
+    return True
+
+
 def check_not_already_submitted(plan, journal):
     """Refuse a plan whose orderLinkId the journal already holds.
 
     Runs before any exchange call. With no journal there is nothing to look
-    up; that case is left to the workflow, which refuses a journal-less order
-    (unchanged behaviour).
+    up, so the duplicate guard would fail open; that is a refusal, not a
+    skip.
     """
-    if journal is not None and journal.get_by_order_link_id(plan.order_link_id) is not None:
+    require_journal(journal, plan)
+    if journal.get_by_order_link_id(plan.order_link_id) is not None:
         raise DuplicateSubmissionError(
             f"duplicate submission refused: orderLinkId {plan.order_link_id} "
             "is already in the journal")
@@ -183,10 +209,12 @@ def submit(*, plan, review_result, confirmation, client, journal,
 
     The order of operations is the safety property:
 
-    1. `ticket.confirm` re-checks the literal string and the plan fingerprint.
-    2. `DRY_RUN` short-circuits before the workflow is even constructed.
-    3. `workflow.prepare` runs the four staged checks.
-    4. `workflow.execute` re-runs the three final checks and submits.
+    1. The journal precondition: a journal-less order path refuses first, so
+       neither the DRY_RUN return nor any client call is reachable.
+    2. `ticket.confirm` re-checks the literal string and the plan fingerprint.
+    3. `DRY_RUN` short-circuits before the workflow is even constructed.
+    4. `workflow.prepare` runs the four staged checks.
+    5. `workflow.execute` re-runs the three final checks and submits.
 
     A failure at any step raises; nothing is caught and downgraded.
 
@@ -200,6 +228,13 @@ def submit(*, plan, review_result, confirmation, client, journal,
     """
     if not isinstance(plan, OrderPlan):
         raise SubmitError("plan must be an OrderPlan")
+
+    # Precondition (T-T1c): no journal means no deduplication and no record.
+    # It runs before Gate 0 and before the DRY_RUN return, so no argument
+    # combination reaches a client call without a journal. Checking it here as
+    # well as in the duplicate guard is deliberate: the two refusal paths are
+    # independent, so removing one does not open the other.
+    require_journal(journal, plan)
 
     # Gate 0: the shared order-path checks. Every path that can reach the
     # exchange runs these, and they run before the CONFIRM gate so a refusal

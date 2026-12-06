@@ -242,7 +242,7 @@ def test_non_ascii_digit_max_age_refuses_cleanly(wire, capsys):
     assert "TICKET_MAX_AGE_SECONDS" in capsys.readouterr().err
 
 
-def test_submit_without_max_age_refuses_before_order_calls():
+def test_submit_without_max_age_refuses_before_order_calls(tmp_path):
     """submit() itself fails closed when no maximum age is passed."""
     from test_submit import path_inputs, plan_and_review, CREATED
 
@@ -251,7 +251,8 @@ def test_submit_without_max_age_refuses_before_order_calls():
     with pytest.raises(submit.SubmitError, match="TICKET_MAX_AGE_SECONDS"):
         submit.submit(
             plan=plan, review_result=shown, confirmation="CONFIRM",
-            client=client, journal=None, session_check=lambda p: True,
+            client=client, journal=Journal(tmp_path / "expiry.db"),
+            session_check=lambda p: True,
             bias_check=lambda p: True, setup_check=lambda p: True,
             risk_check=lambda p: True, final_risk_checks=(),
             validator=lambda p: True, dry_run=False,

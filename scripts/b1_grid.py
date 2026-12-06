@@ -108,7 +108,8 @@ def simulate_cell(bars, cell, rt, *, cache=None, data_sha256=None,
         rt_cost=rt, records=True, consumer=consumer, cache=cache,
         data_sha256=data_sha256, window_sha256=window_sha256,
         scan_origin=W.reference_scan_origin(entry, ema),
-        final_bar_entry=False)
+        final_bar_entry=False,
+        on_evaluation=lambda *_args: None)
 
 
 def main():

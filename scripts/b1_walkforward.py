@@ -18,6 +18,13 @@ Usage:
 """
 from __future__ import annotations
 
+from bybit_ai_exec.accounting import (  # noqa: E402
+    UNRECORDED_HEADER,
+    LedgerSink,
+    NonTrial,
+    non_trial_header,
+    unrecorded_header,
+)
 import argparse
 import sys
 from decimal import Decimal
@@ -28,7 +35,9 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from bybit_ai_exec.b1_walkforward import (  # noqa: E402
+    SPEC_SHA256,
     aligned_block_returns,
+    cell_evaluation_row,
     run,
     summarise,
 )
@@ -39,6 +48,12 @@ from bybit_ai_exec.edgelab.descriptive import describe  # noqa: E402
 from bybit_ai_exec.edgelab.stage_config import load_config as stage_config  # noqa: E402
 
 DEFAULT_DATA = ROOT / "data" / "BTCUSDT_240m_bars.csv"
+
+
+def _sha256(path):
+    """Content hash of the bars file, for the recorded rows (T-E1)."""
+    from bybit_ai_exec.accounting import file_sha256
+    return file_sha256(path)
 
 
 def render(folds, summary, v4, pbo, data_path, test_days, min_train_days):
@@ -126,18 +141,96 @@ def main():
     parser.add_argument("--min-train-days", type=int, default=365)
     parser.add_argument("--blocks", type=int, default=10,
                         help="CSCV blocks for the PBO estimate")
+    parser.add_argument("--ledger",
+                        default=str(ROOT / "docs" / "evidence" / "trials.jsonl"),
+                        help="the append-only trial ledger each cell "
+                             "evaluation is recorded to (B-2)")
+    parser.add_argument("--no-ledger", action="store_true",
+                        help="score without recording; prints UNRECORDED with "
+                             "the reason instead of claiming a record")
     args = parser.parse_args()
+
+    # B-8: validate the ledger path before loading or evaluating any data.
+    sink = None if args.no_ledger else LedgerSink(args.ledger)
+    if sink is not None:
+        sink.refuse_under_test(why="pass --ledger with a temporary path")
 
     bars = load_bars(args.data)
     rt = round_trip_cost(entry_is_maker=True, exit_is_maker=True)
+    data_sha256 = _sha256(args.data)
+    dataset_id = Path(args.data).stem
+
+    # B-2: the hook runs only when recording. With `--no-ledger` the selection
+    # is unchanged -- `on_cell_evaluation=None` leaves the evaluation loop
+    # exactly as it was before the hook existed -- and the report says so
+    # rather than printing a header that implies a write happened.
+    recorded = []
+
+    def on_eval(entry, exit_, ema, trades, mean_r, *, series=(),
+                fold_label, train_start, train_end, train_window_sha256):
+        row = cell_evaluation_row(
+            entry=entry, exit_=exit_, ema=ema, trades=trades, mean_r=mean_r,
+            series=series, fold_label=fold_label, train_start=train_start,
+            train_end=train_end, train_window_sha256=train_window_sha256,
+            dataset_id=dataset_id, data_sha256=data_sha256,
+            symbol_label=dataset_id.split("_")[0], sink=sink)
+        sink.append(row)
+        recorded.append(row)
 
     folds, pooled = run(bars, rt_cost=rt, test_days=args.test_days,
-                        min_train_days=args.min_train_days)
+                        min_train_days=args.min_train_days,
+                        data_sha256=data_sha256,
+                        on_cell_evaluation=(on_eval if sink is not None
+                                            else lambda *_args, **_kwargs: None))
     summary = summarise(folds, pooled)
     v4 = v4_walk_forward(summary["pooled_mean_r"], summary["fold_totals"])
 
-    cells = aligned_block_returns(bars, rt_cost=rt, blocks=args.blocks)
+    # B-2: the PBO is a second pass over the same 27 cells, so it is recorded
+    # too. Without this the run scored 27 cells the ledger never saw.
+    pbo_seen = []
+
+    def on_pbo(entry, exit_, ema, trades, block_means, *, trade_rs=()):
+        pbo_seen.append((entry, exit_, ema, trades, block_means, trade_rs))
+
+    cells = aligned_block_returns(
+        bars, rt_cost=rt, blocks=args.blocks,
+        data_sha256=data_sha256,
+        on_pbo_evaluation=(on_pbo if sink is not None
+                           else lambda *_args, **_kwargs: None))
     pbo = pbo_cscv(cells)
+    if sink is not None:
+        from bybit_ai_exec.report import trade_moments
+        for entry, exit_, ema, trades, block_means, trade_rs in pbo_seen:
+            values = list(trade_rs)
+            moments = trade_moments(values) if values else None
+            non_empty = [m for m in block_means if m != 0]
+            sink.append(sink.row(
+                dataset_id=dataset_id,
+                spec_sha256=SPEC_SHA256,
+                cost_model_version="costs-v1",
+                rule="trend_following",
+                # The block configuration is evaluation-defining: a different
+                # block count is a different PBO estimate, so it belongs in the
+                # identity rather than only in prose.
+                params=(("ema_period", str(ema)),
+                        ("entry_lookback", str(entry)),
+                        ("exit_lookback", str(exit_)),
+                        ("pass", "pbo"),
+                        ("blocks", str(args.blocks))),
+                setups=len(values),
+                # The recorded population's mean trade R, NOT the block mean.
+                expectancy_r=(sum(values, Decimal("0")) / Decimal(len(values))
+                              if values else Decimal("0")),
+                sharpe_r=(None if moments is None else moments["sharpe"]),
+                data_sha256=data_sha256,
+                note=(f"{dataset_id.split('_')[0]} PBO/CSCV pass over "
+                      f"{args.blocks} blocks; block statistics are separate "
+                      f"from the trade population: trade mean "
+                      f"{(sum(values, Decimal('0')) / Decimal(len(values))) if values else 0}, "
+                      f"mean of non-empty block means "
+                      f"{(sum(non_empty, Decimal('0')) / Decimal(len(non_empty))) if non_empty else 0}, "
+                      f"nonzero blocks {len(non_empty)}/{len(block_means)}. The "
+                      f"same 27 cells re-scored for the PBO estimate")))
 
     text = render(folds, summary, v4, pbo, args.data, args.test_days,
                   args.min_train_days)
@@ -154,7 +247,25 @@ def main():
     out = args.out or str(
         ROOT / "docs" / "evidence" / "walk-forward"
         / f"WALK_FORWARD_B1_{Path(args.data).stem.split('_')[0]}.md")
-    Path(out).write_text(text + "\n", encoding="utf-8")
+
+    # Compute the header before writing anything: formatting a variable that is
+    # assigned later is the exact defect the Checker caught in the V2 path.
+    if sink is None:
+        header = non_trial_header(NonTrial(
+            "--no-ledger: re-selecting 27 cells per train window is a search, "
+            "and this run passed --no-ledger, so no row was written and the "
+            "selection is not in the trial history"))
+    elif recorded:
+        header = (f"RECORDED: {len(recorded)} selector cells + "
+                  f"{len(pbo_seen)} PBO cells appended to {args.ledger}")
+    else:
+        header = (f"{UNRECORDED_HEADER} - 0 cells reached the hook, so nothing "
+                  f"was appended to {args.ledger}")
+    # The header goes into the saved report too, so the artifact records
+    # whether the run was counted (B-2).
+    Path(out).write_text(header + "\n\n" + text + "\n", encoding="utf-8")
+    print(header)
+    print()
     print(text)
     print(f"wrote {out}")
     return 0

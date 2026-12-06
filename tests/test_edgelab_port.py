@@ -26,6 +26,24 @@ RT = round_trip_cost(entry_is_maker=True, exit_is_maker=True)
 REAL = ROOT / "data" / "BTCUSDT_240m_bars.csv"
 
 
+@pytest.fixture(autouse=True)
+def collecting_funnel_accounting(monkeypatch):
+    """Parity tests collect/no-write rather than using an unaccounted call."""
+    original_run = funnel.run_funnel
+    original_diagnose = funnel.diagnose
+
+    def run_with_accounting(*args, **kwargs):
+        kwargs.setdefault("on_evaluation", lambda *_args: None)
+        return original_run(*args, **kwargs)
+
+    def diagnose_with_accounting(*args, **kwargs):
+        kwargs.setdefault("on_evaluation", lambda *_args: None)
+        return original_diagnose(*args, **kwargs)
+
+    monkeypatch.setattr(funnel, "run_funnel", run_with_accounting)
+    monkeypatch.setattr(funnel, "diagnose", diagnose_with_accounting)
+
+
 def _bars(n=1500, seed=3):
     rng = random.Random(seed)
     price = Decimal("100")

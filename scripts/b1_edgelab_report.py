@@ -8,6 +8,12 @@ Usage:
 """
 from __future__ import annotations
 
+from bybit_ai_exec.accounting import (  # noqa: E402
+    NonTrial,
+    LedgerSink,
+    cell_search_row,
+    non_trial_header,
+)
 import argparse
 import hashlib
 import sys
@@ -99,7 +105,8 @@ def build(bars, spec_sha, *, cache=None, data_sha256=None, window_sha256=None):
     # cache is a memo: a hit appends nothing and changes no number.
     ref = _reference_trades(bars, rt, cache=cache, data_sha256=data_sha256,
                             window_sha256=window_sha256)
-    cands, trades = funnel.run_funnel(bars, rt_cost=rt)
+    cands, trades = funnel.run_funnel(
+        bars, rt_cost=rt, on_evaluation=lambda *_args: None)
     # `cache` and `data_sha256` are accepted for interface symmetry with the
     # other workloads. The two simulations here are 0.1 s each on the full H4
     # series, so caching them would cost more than it saves; the expensive part
@@ -116,7 +123,8 @@ def build(bars, spec_sha, *, cache=None, data_sha256=None, window_sha256=None):
     economics = funnel.phase_rule_economics(cands, trades)
     outcome = funnel.outcome_metrics(cands, trades)
     config = funnel.load_config(FUNNEL_CONFIG)
-    labels = funnel.diagnose(selection, config=config)
+    labels = funnel.diagnose(selection, config=config,
+                             on_evaluation=lambda *_args: None)
     return (rt, ref, cands, trades, same, res, relaxed, selection, economics,
             outcome, config, labels)
 
@@ -132,10 +140,14 @@ def render(bars, spec_sha, rt, ref, cands, trades, same, res, relaxed,
       "modules (`src/bybit_ai_exec/edgelab/`). Method: "
       "[EDGELAB_PORT.md](../03-methodology/EDGELAB_PORT.md).")
     a("")
-    a("**This is a diagnosis, not a trial and not a gate result.** No ledger row "
-      "was appended, no spec, threshold or gate constant was changed, and B1 "
-      "stays `INSUFFICIENT_EVIDENCE` / `DEV_SCREENED`. Every number below is "
-      "from history that has already been read many times (SEEN).")
+    a("**This is a diagnosis, not a gate result.** With ledger recording "
+      "enabled, the run records one row for the 55/20/200 reference-funnel "
+      "population; it does not create candidate rows for the reference/funnel "
+      "parity replay, causality attacks or robustness modes. No spec, "
+      "threshold or gate constant was changed, and B1 stays "
+      "`INSUFFICIENT_EVIDENCE` / `DEV_SCREENED`. Every number below is from "
+      "history already read many times (SEEN), so it is not out-of-sample "
+      "evidence.")
     a("")
     a(f"- Spec: `specs/b1-btcusdt-h4-v1.json` sha256 `{spec_sha}`")
     a(f"- Bars: {len(bars)} H4, {bars[0].open_utc:%Y-%m-%d} to "
@@ -326,13 +338,36 @@ def render(bars, spec_sha, rt, ref, cands, trades, same, res, relaxed,
     return "\n".join(L)
 
 
+def _d(trades):
+    """Mean net R of the funnel trades, or zero when it traded none."""
+    if not trades:
+        return Decimal("0")
+    return sum((t["r"] for t in trades), Decimal("0")) / Decimal(
+        len(trades))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default=str(ROOT / "data" / "BTCUSDT_240m_bars.csv"))
     ap.add_argument("--out", default=str(ROOT / "docs" / "evidence" / "B1_EDGELAB_DIAGNOSIS.md"))
     ap.add_argument("--cache-dir", default=str(ROOT / "var" / "runcache"))
     ap.add_argument("--no-cache", action="store_true")
+    ap.add_argument("--ledger",
+                    default=str(ROOT / "docs" / "evidence" / "trials.jsonl"),
+                    help="the append-only trial ledger the funnel evaluation is "
+                         "recorded to (B-2)")
+    ap.add_argument("--no-ledger", action="store_true",
+                    help="evaluate without recording; prints NON_TRIAL with "
+                         "the reason in the report header")
     args = ap.parse_args()
+
+    # B-2/B-8: validate the output paths before loading or evaluating anything,
+    # so a forbidden ledger path fails without having read a bar.
+    sink = None
+    if not args.no_ledger:
+        sink = LedgerSink(args.ledger)
+        sink.refuse_under_test(why="pass --ledger with a temporary path")
+
     bars = load_bars(args.data)
     spec_sha = hashlib.sha256(SPEC.read_bytes()).hexdigest()
     # T-E3: the report's two simulations are deterministic functions of the
@@ -346,7 +381,60 @@ def main():
     built = build(bars, spec_sha, cache=cache, data_sha256=data_sha,
                   window_sha256=window_sha)
     text = render(bars, spec_sha, *built)
+
+    # One row for the funnel evaluation this report performs.
+    if sink is None:
+        header = non_trial_header(NonTrial(
+            "--no-ledger: this report re-runs backtest_trend.backtest and "
+            "funnel.run_funnel, so it is a rule evaluation; the run passed "
+            "--no-ledger and no row was written"))
+        written = 0
+    else:
+        # The parameters must be the ones actually replayed. `funnel` uses
+        # ETRY/EXIT/EMA 55/20/200 by its own defaults; the earlier 40/10/150
+        # were nominal grid labels and did not describe this run at all.
+        from bybit_ai_exec.report import trade_moments
+        moments = trade_moments([t["r"] for t in built[3]]) if built[3] else None
+        counterfactual_count = sum(
+            1 for candidate in built[2]
+            if candidate.reason == "AGAINST_EMA")
+        row = cell_search_row(
+            dataset_id=Path(args.data).stem,
+            params=(("spec", spec_sha[:16]),
+                    ("entry_lookback", str(funnel.ENTRY_LOOKBACK)),
+                    ("exit_lookback", str(funnel.EXIT_LOOKBACK)),
+                    ("ema_period", str(funnel.EMA_PERIOD)),
+                    ("recent_n", str(RECENT_N))),
+            setups=len(built[3]),
+            expectancy_r=_d(built[3]),
+            sharpe_r=(None if moments is None else moments["sharpe"]),
+            data_sha256=data_sha,
+            note=("B1 edgelab diagnosis: one row for the whole diagnosis. "
+                  "Evaluation units inside it: (a) the reference backtest on "
+                  "the base cell, compared trade-by-trade with (b) the funnel "
+                  "replay at 55/20/200; (c) the causality attacks over sampled "
+                  "bars; (d) default robustness; (e) relaxed robustness. "
+                  f"The EMA rejection population contains "
+                  f"{counterfactual_count} explicit AGAINST_EMA "
+                  "counterfactual outcomes, which are excluded from the "
+                  "18-trade population and named here rather than invented as "
+                  "trades. Reference/funnel is a same-data parity replay; "
+                  "default/relaxed robustness score the same reference trades "
+                  "under two modes; causality attacks are separate signal "
+                  "perturbations. These descriptive populations add no "
+                  "candidate trials. Report-only, not a gate result"),
+            spec_sha256=spec_sha[:32], rule="trend_following", sink=sink)
+        sink.append(row)
+        written = 1
+        header = (f"RECORDED: {written} funnel evaluation appended to "
+                  f"{args.ledger}")
+
+    # The header goes into the saved report as well as the console, so a reader
+    # of the artifact cannot mistake it for an unrecorded or non-trial run.
+    text = header + "\n\n" + text
     Path(args.out).write_text(text, encoding="utf-8")
+    print(header)
+    print()
     print(text)
     # T-E3/Checker check 8: report the cache usage per consumer, so "the report
     # ignores the cache" is visible rather than inferred from a stopwatch.

@@ -26,6 +26,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from bybit_ai_exec import seal as _seal  # noqa: E402
+from bybit_ai_exec.accounting import (  # noqa: E402
+    UNRECORDED_HEADER,
+    LedgerSink,
+    NonTrial,
+    non_trial_header,
+    cell_search_row,
+    file_sha256,
+)
 from bybit_ai_exec.report import wilson_interval  # noqa: E402
 from bybit_ai_exec.strategy.opening_range_fade import (  # noqa: E402
     Bar,
@@ -385,33 +393,126 @@ def render_sweep(rows):
     return "\n".join(lines)
 
 
+def _report(sink, written, ledger_path, no_ledger, why):
+    """Say what was emitted and where, or why nothing was."""
+    if sink is None:
+        print(non_trial_header(NonTrial(
+            "--no-ledger: " + why + ", and this run passed "
+            "--no-ledger, so no row was written")))
+    elif written:
+        print(f"RECORDED: {written} scanned cells appended to "
+              f"{ledger_path}")
+    else:
+        print(f"{UNRECORDED_HEADER} - nothing was appended to "
+              f"{ledger_path}")
+    print()
+
+
+SPEC = "opening-range-fade-calibration-v0"
+
+
+def _rows(results, data_dir, sink, start_hour, range_bars, label):
+    """One row per (pair, target) inside one swept variant.
+
+    `sweep_variants` runs 3 windows x 3 range lengths, each of which is a
+    separate search over the same pairs; recording only the pooled figure would
+    hide that from the deflation.
+    """
+    rows = []
+    for pair, r in sorted(results.items()):
+        if "error" in r:
+            continue
+        path = Path(data_dir) / f"{pair}_m15_bars.csv"
+        digest = file_sha256(path) if path.is_file() else None
+        for target, cell in sorted(r["by_target"].items()):
+            # An evaluated cell that produced no trades is still an
+            # evaluated cell; dropping it would understate the search N.
+            expectancy = cell.get("expectancy_r")
+            trades = cell.get("trades") or 0
+            rows.append(cell_search_row(
+                dataset_id=f"{pair}_m15",
+                params=(("pair", pair), ("target_r", target),
+                        ("window", label), ("start_hour", str(start_hour)),
+                        ("range_bars", str(range_bars))),
+                setups=trades,
+                expectancy_r=Decimal(str(expectancy)) if expectancy
+                is not None else Decimal("0"),
+                data_sha256=digest,
+                note=(f"opening-range fade calibration, {target}R target, "
+                      f"window {label}/{start_hour}:00, range {range_bars} bars"),
+                spec_sha256=SPEC, rule="opening_range_fade", sink=sink))
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", default=str(DEFAULT_DATA))
     parser.add_argument("--json", default="")
     parser.add_argument("--sweep", action="store_true",
                         help="score every session window and range length")
+    parser.add_argument("--ledger",
+                        default=str(ROOT / "docs" / "evidence" / "trials.jsonl"),
+                        help="the append-only trial ledger each scanned cell "
+                             "is recorded to (B-2)")
+    parser.add_argument("--no-ledger", action="store_true",
+                        help="score without recording; prints the unrecorded "
+                             "header with the reason")
     args = parser.parse_args()
 
+    sink = None
+    if not args.no_ledger:
+        sink = LedgerSink(args.ledger)
+        sink.refuse_under_test(why="pass --ledger with a temporary path")
+
     if args.sweep:
-        rows = sweep_variants(args.data)
-        text = render_sweep(rows)
+        windows = {"asian_00": 0, "london_08": 8, "ny_overlap_13": 13}
+        ranges = (1, 2, 4)
+        out = []
+        written = 0
+        for window_name, hour in windows.items():
+            for range_bars in ranges:
+                results = calibrate(args.data, PAIRS, start_hour=hour,
+                                    range_bars=range_bars)
+                total = pooled(results)
+                if sink is not None:
+                    for row in _rows(results, args.data, sink, hour,
+                                     range_bars, window_name):
+                        sink.append(row)
+                        written += 1
+                out.append({
+                    "window": window_name,
+                    "start_hour": hour,
+                    "range_bars": range_bars,
+                    "setups": sum(r.get("setups", 0)
+                                  for r in results.values()),
+                    "by_target": total,
+                })
+        _report(sink, written, args.ledger, args.no_ledger,
+                "sweeping session window x range length x target is a search")
+        text = render_sweep(out)
         print(text)
         if args.json:
-            Path(args.json).write_text(json.dumps(rows, indent=2),
+            Path(args.json).write_text(json.dumps(out, indent=2),
                                        encoding="utf-8")
             print(f"wrote {args.json}")
         return 0
 
     results = calibrate(args.data)
     total = pooled(results)
+    written = 0
+    if sink is not None:
+        for row in _rows(results, args.data, sink, SESSION_START_HOUR,
+                         RANGE_BARS, "default"):
+            sink.append(row)
+            written += 1
+    _report(sink, written, args.ledger, args.no_ledger,
+            "scanning a parameter set over FX bars is a search")
     text = render(results, total)
     print(text)
     if args.json:
         Path(args.json).write_text(
             json.dumps({"pairs": results, "pooled": total}, indent=2),
-            encoding="utf-8",
-        )
+            encoding="utf-8")
         print(f"wrote {args.json}")
     return 0
 

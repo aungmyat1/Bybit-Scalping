@@ -195,13 +195,14 @@ def test_a_clean_order_passes_every_check():
 # -- structural: every order path runs the same checks --------------------
 
 
-def test_submit_refuses_without_the_shared_check_inputs():
+def test_submit_refuses_without_the_shared_check_inputs(tmp_path):
     """A path that cannot supply the inputs cannot enforce the checks.
 
     This is the assertion that would have caught the original defect: the
     confirm path called `submit` without an environment or a full Limits, so
     the demo lock, the pin, the allowlist and the daily cap were all skipped.
     """
+    from bybit_ai_exec.journal import Journal
     from bybit_ai_exec.submit import SubmitError, submit
     from bybit_ai_exec.workflow import OrderPlan
 
@@ -211,9 +212,9 @@ def test_submit_refuses_without_the_shared_check_inputs():
         leverage=1, created_utc=CREATED)
     with pytest.raises(SubmitError, match="requires the resolved environment"):
         submit(plan=plan, review_result=None, confirmation="CONFIRM",
-               client=None, journal=None, session_check=None,
-               bias_check=None, setup_check=None, risk_check=None,
-               final_risk_checks=(), validator=None)
+               client=None, journal=Journal(tmp_path / "orderpath.db"),
+               session_check=None, bias_check=None, setup_check=None,
+               risk_check=None, final_risk_checks=(), validator=None)
 
 
 def test_every_module_that_calls_submit_also_calls_the_shared_checks():
