@@ -168,7 +168,7 @@ def _session_of(moment, releases=()):
     return classify(moment, releases=releases).kind.value
 
 
-def _atr_buckets(bars, period):
+def _atr_buckets(bars, period, *, causal=False):
     """Tercile bucket per bar: 'low' | 'mid' | 'high', or 'warmup'."""
     series = atr_series(bars, period)
     defined = sorted(v for v in series if v is not None)
@@ -185,9 +185,20 @@ def _atr_buckets(bars, period):
             return ATR_REGIMES[1]
         return ATR_REGIMES[2]
 
+    history = []
     for index, value in enumerate(series):
         if value is not None:
-            out[index] = bucket(value)
+            if causal:
+                # Entry is at this bar's close. Only ATR observations available
+                # by that close may determine its percentile label.
+                import bisect
+                bisect.insort(history, value)
+                lo = history[len(history) // 3]
+                hi = history[2 * len(history) // 3]
+                out[index] = ("low" if value <= lo else
+                              "mid" if value <= hi else "high")
+            else:
+                out[index] = bucket(value)
     return out
 
 
@@ -211,18 +222,21 @@ def _funding_bucket(moment, funding_hours, proximity_minutes):
 def dimension_values(bars, *, data_class, dimensions,
                      atr_period=DEFAULT_ATR_PERIOD,
                      funding_hours=DEFAULT_FUNDING_HOURS,
-                     proximity_minutes=DEFAULT_PROXIMITY_MINUTES, releases=()):
+                     proximity_minutes=DEFAULT_PROXIMITY_MINUTES, releases=(),
+                     causal_atr=False):
     """The value of every declared dimension at every bar index.
 
     The guard runs first, so a refused population is never iterated.
     """
     refuse_holdout(data_class)
+    bars = refuse_sealed(bars, context="funnel window membership")
     unknown = set(dimensions) - set(ALL_DIMENSIONS)
     if unknown:
         raise Stage1Error(f"unknown dimensions: {sorted(unknown)}")
     if not dimensions:
         raise Stage1Error("at least one dimension is required")
-    atr = _atr_buckets(bars, atr_period) if "atr_regime" in dimensions else None
+    atr = (_atr_buckets(bars, atr_period, causal=causal_atr)
+           if "atr_regime" in dimensions else None)
     funding = (funding_hours, proximity_minutes)
     rows = []
     for index, bar in enumerate(bars):
@@ -258,7 +272,8 @@ def score_windows(bars, *, data_class, cost, setup_fn,
                   atr_period=DEFAULT_ATR_PERIOD,
                   funding_hours=DEFAULT_FUNDING_HOURS,
                   proximity_minutes=DEFAULT_PROXIMITY_MINUTES,
-                  n_definition=None, releases=()):
+                  n_definition=None, releases=(), trade_records=None,
+                  causal_atr=False):
     """Score every window cell. Deterministic; safe to cache on the inputs.
 
     `setup_fn(bars, index) -> bool` is the setup detector. It is required and
@@ -282,7 +297,25 @@ def score_windows(bars, *, data_class, cost, setup_fn,
     keys = dimension_values(bars, data_class=data_class, dimensions=dimensions,
                             atr_period=atr_period,
                             funding_hours=funding_hours,
-                            proximity_minutes=proximity_minutes, releases=releases)
+                            proximity_minutes=proximity_minutes, releases=releases,
+                            causal_atr=causal_atr)
+    trade_counts = {}
+    if trade_records is not None:
+        seen = set()
+        for trade in trade_records:
+            index = trade["entry_index"]
+            end = trade["exit_index"]
+            if (type(index) is not int or type(end) is not int
+                    or not 0 <= index <= end < len(bars)):
+                raise Stage1Error("trade indices outside scored bars")
+            if (trade["entry_utc"] != bars[index].open_utc
+                    or trade["exit_utc"] != bars[end].open_utc
+                    or trade["bars_held"] != end - index):
+                raise Stage1Error("trade timestamps/duration disagree with bars")
+            if index in seen:
+                raise Stage1Error("duplicate trade entry")
+            seen.add(index)
+            trade_counts[keys[index]] = trade_counts.get(keys[index], 0) + 1
     buckets = {}
     for index, bar in enumerate(bars):
         cell = buckets.setdefault(keys[index], {"ranges": [], "closes": [],
@@ -306,11 +339,13 @@ def score_windows(bars, *, data_class, cost, setup_fn,
         density = (Decimal(cell["setups"]) * 100 / cell["bars"]
                    if cell["bars"] else None)
         counts = {"bars": cell["bars"], "setups": cell["setups"],
-                  "trades": None}
+                  "trades": (trade_counts.get(key, 0)
+                             if trade_records is not None else None)}
         n = counts[n_definition] if n_definition else None
         out.append(WindowCell(
             key=key, dimensions=dimensions,
-            bars_n=cell["bars"], setups_n=cell["setups"], trades_n=None,
+            bars_n=cell["bars"], setups_n=cell["setups"],
+            trades_n=counts["trades"],
             n=n, n_definition=n_definition,
             setup_density_pct=density, median_range=median_range,
             reference_price=reference, cost_in_price=cost_in_price,

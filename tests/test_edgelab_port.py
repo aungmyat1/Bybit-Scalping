@@ -193,7 +193,8 @@ def test_report_build_does_not_touch_ledger(tmp_path):
     ledger = ROOT / "docs" / "evidence" / "trials.jsonl"
     before = ledger.read_bytes() if ledger.exists() else None
     bars = _bars()
-    built = rep.build(bars, "0" * 64)
+    built = rep.build(bars, "0" * 64,
+                      on_evaluation=lambda *_a, **_k: None)
     text = rep.render(bars, "0" * 64, *built)
     assert "REPORT-ONLY" in text
     assert "NON-EDGELAB" in text
@@ -418,7 +419,8 @@ def test_the_report_renders_the_new_sections_without_moving_the_totals():
     import b1_edgelab_report as rep
 
     bars = _bars()
-    built = rep.build(bars, "0" * 64)
+    built = rep.build(bars, "0" * 64,
+                      on_evaluation=lambda *_a, **_k: None)
     text = rep.render(bars, "0" * 64, *built)
     for heading in ("## 2a. Selection effect", "## 2b. Per phase and rule",
                     "## 2c. OUTCOME: exits", "## 2d. Diagnostic labels"):
@@ -435,7 +437,8 @@ def test_the_report_labels_every_rule_and_never_claims_a_verdict():
     import b1_edgelab_report as rep
 
     bars = _bars()
-    built = rep.build(bars, "0" * 64)
+    built = rep.build(bars, "0" * 64,
+                      on_evaluation=lambda *_a, **_k: None)
     text = rep.render(bars, "0" * 64, *built)
     labels = built[-1]
     assert {row["rule"] for row in labels} == set(funnel.RULE_IDS.values()) | {

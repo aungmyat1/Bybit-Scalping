@@ -195,6 +195,10 @@ def run_funnel(bars, *, rt_cost, entry_lookback=ENTRY_LOOKBACK,
         trades.append({
             "side": side, "r": r, "stop_frac": risk / entry,
             "bars_held": j - index, "entry_utc": bars[index].open_utc,
+            # The setup identifier: the entry bar's index. It is stable for a
+            # given bars series, so membership in a population can be checked
+            # without comparing R values, which can coincide by chance.
+            "setup_id": index,
             "exit_type": exit_type, "cost_r": cost_r,
         })
         # Bars index+1..j are spent inside the trade: logged, never scanned.

@@ -25,11 +25,13 @@ ledger` are different sentences on purpose, and a test asserts they differ.
 
 <!-- generated from the registries; do not hand-edit -->
 
+<!-- generated from the registries; do not hand-edit -->
+
 ### Script entry points
 
 | Script | State | Reason |
 |---|---|---|
-| `b1_edgelab_report.py` | counted | `build` re-runs `backtest_trend.backtest` and `funnel.run_funnel` over the bars to diagnose the rule, so it evaluates; it is not assembly from existing ledger rows |
+| `b1_edgelab_report.py` | counted | the EdgeLab diagnosis CLI. It appends one ledger row per searched cell: the 55/20/200 reference cell AND the EMA-gate-off counterfactual, which is a distinct evaluated variant over the rejected setups (kept separate from the taken trades and never pooled). The reference row uses the ESTABLISHED identity fields (`spec_sha256='b1-trend-following-v1'`, params entry/exit/EMA only), the same ones `b1_grid.py` and `backtest_trend.py` write, so an identical evaluation reuses the historical identity instead of manufacturing a new trial. Its remaining evaluation events are labelled `NON_TRIAL: not counted` with their relationship and do not raise N: the funnel replay (identity reused), the two robustness passes (the same R series re-scored), the causality attacks and the diagnosis labels (diagnostic). The saved report reconciles every population from the actual run and measures the identities actually added. --no-ledger prints the exact non-trial header and writes no row |
 | `b1_grid.py` | counted | B1 27-cell grid: one ledger row per cell, deduplicated by identity |
 | `b1_mt5_parity.py` | non_trial | MT5 engineering parity under D25/D28/D29; every result is ENGINEERING_ONLY and never feeds a gate or the ledger |
 | `b1_signal_scan.py` | non_trial | operational forward signal scan (D40); its output is the signal log, never research or selection |
@@ -37,6 +39,7 @@ ledger` are different sentences on purpose, and a test asserts they differ.
 | `backtest_trend.py` | counted | B1 baseline: one ledger row per run, --no-ledger prints the non-trial header instead |
 | `calibrate_ema_pullback.py` | counted | scans a parameter set over FX bars to produce a stop/target distribution, one row per (pair, target) cell. The CLI records to its --ledger (default the tracked ledger) and prints RECORDED; --no-ledger prints NON_TRIAL: not counted with the reason |
 | `calibrate_opening_range.py` | counted | sweeps 3 session windows x 3 range lengths, each scored against 4 targets. The CLI records one row per (variant, pair, target) cell to its --ledger (default the tracked ledger) and prints RECORDED; --no-ledger prints NON_TRIAL: not counted with the reason |
+| `fd1b_development.py` | counted | FD-1b BTC H4 B1 full-cell and entry-window populations; every evaluated population including empty cells uses LedgerSink and identity reconciliation on copied ledger and copied provenance. New identities go to an external proposal, never the real ledger |
 | `funnel_stages.py` | counted | FD-1a/1b funnel stages score a window and rank pairs for development. That is a search, so it is counted; writes go to a ScratchLedger by default, so the scratch rows are never the tracked ledger and the run states where they went against the tracked ledger rather than claiming to be a non-trial |
 | `mt5_monte_carlo.py` | non_trial | MT5 engineering diagnostic under D28/D29; ENGINEERING_ONLY |
 | `reality_check.py` | counted | `collect` sweeps session windows x range lengths x targets over every pair, then `reality_check` selects the maximum observed expectancy and bootstraps it. That is a search and a selection |
@@ -52,11 +55,15 @@ ledger` are different sentences on purpose, and a test asserts they differ.
 
 | Entry point | State | Reason |
 |---|---|---|
+| `b1_edgelab_report.build` | counted | the EdgeLab diagnosis. It re-simulates the 55/20/200 base cell, replays the frozen rule, runs the A1/A2/A3 causality attacks, re-scores the reference trades under both robustness modes, evaluates the EMA-rejected breakouts with the alignment gate off, and computes the per-rule diagnosis. It emits every event through `on_evaluation(unit, setups=, values=, mode=, treatment=, relationship=, note=, extra=)`. Two events are `treatment='trial'`: the reference cell and the EMA-gate-off counterfactual, a distinct evaluated variant. The rest are explicitly non-trial. A hookless call is refused before the first bar is scored |
 | `b1_walkforward._choose_cell` | counted | the 27-cell selection itself; scores all 27 per fold |
 | `b1_walkforward._simulate` | counted | the single-cell simulation every caller above is built on. Reaching it directly evaluates one grid cell |
 | `b1_walkforward.aligned_block_returns` | counted | re-simulates all 27 cells with consumer='pbo' to build the CSCV block returns: a second full pass over the same grid, so a search. `scripts/b1_walkforward.py` records all 27 through `on_pbo_evaluation`, carrying the block count in the trial identity and the trade-series mean as `expectancy_r`. A hook-less direct call is the caller's unrecorded measurement |
 | `b1_walkforward.run` | counted | re-selects 27 cells per train window and emits every one through `on_cell_evaluation`. A hook IS the accounting: with one, every cell is reported and the caller writes rows; without one the call is the caller's unrecorded measurement, and `require_accounting` exists to refuse that at the boundary a caller controls |
 | `costs.round_trip_cost` | non_trial | a cost model, not a search |
+| `edgelab.fd1b.evaluate` | counted | FD-1b evaluates frozen B1 parameter cells and causal entry-window populations; a required on_population hook receives each exact-schema Trial, including zero-trade cells. Descriptive replays are not additional trials |
+| `edgelab.fd1b_wfe.evaluate` | counted | D45 evaluates all fixed-cell IS/test populations, including empty ones, through on_population; fold plan is persisted first; no selection |
+| `edgelab.fd1b_wfe.simulate_window` | counted | one flat-start, causally warmed chronological population; requires on_evaluation, returns completed trades and unresolved setup IDs |
 | `edgelab.funnel.diagnose` | counted | scores a candidate against the frozen B1 rule and returns a diagnosis; it is a rule evaluation over data |
 | `edgelab.funnel.run_funnel` | counted | replays the frozen B1 rule over bars and returns candidates and trades, which `b1_edgelab_report.build` scores |
 | `edgelab.stage1.classify` | non_trial | a re-export of `windows.classify`: it labels a moment by weekend/macro window kind. It reads no bars and scores no cell |

@@ -266,6 +266,11 @@ def rows_to_jsonl(rows) -> str:
 # reads like an excuse ("internal helper") is what the card forbids, so each one
 # names *what* is scored and *why* it is not a candidate trial.
 ENTRY_POINTS = {
+    "fd1b_development.py": (
+        "counted", "FD-1b BTC H4 B1 full-cell and entry-window populations; "
+        "every evaluated population including empty cells uses LedgerSink and "
+        "identity reconciliation on copied ledger and copied provenance. New "
+        "identities go to an external proposal, never the real ledger"),
     "backtest_trend.py": (
         "counted", "B1 baseline: one ledger row per run, --no-ledger prints "
         "the non-trial header instead"),
@@ -307,9 +312,22 @@ ENTRY_POINTS = {
         "non_trial", "parity evidence generator: it re-runs an existing grid in "
         "a scratch directory to compare engines, and appends nothing anywhere"),
     "b1_edgelab_report.py": (
-        "counted", "`build` re-runs `backtest_trend.backtest` and "
-        "`funnel.run_funnel` over the bars to diagnose the rule, so it "
-        "evaluates; it is not assembly from existing ledger rows"),
+        "counted", "the EdgeLab diagnosis CLI. It appends one ledger row per "
+        "searched cell: the 55/20/200 reference cell AND the EMA-gate-off "
+        "counterfactual, which is a distinct evaluated variant over the "
+        "rejected setups (kept separate from the taken trades and never "
+        "pooled). The reference row uses the ESTABLISHED identity fields "
+        "(`spec_sha256='b1-trend-following-v1'`, params entry/exit/EMA only), "
+        "the same ones `b1_grid.py` and `backtest_trend.py` write, so an "
+        "identical evaluation reuses the historical identity instead of "
+        "manufacturing a new trial. Its remaining evaluation events are "
+        "labelled `NON_TRIAL: not counted` with their relationship and do not "
+        "raise N: the funnel replay (identity reused), the two robustness "
+        "passes (the same R series re-scored), the causality attacks and the "
+        "diagnosis labels (diagnostic). The saved report reconciles every "
+        "population from the actual run and measures the identities actually "
+        "added. --no-ledger prints the exact non-trial header and writes no "
+        "row"),
     "reality_check.py": (
         "counted", "`collect` sweeps session windows x range lengths x targets "
         "over every pair, then `reality_check` selects the maximum observed "
@@ -351,6 +369,17 @@ ENTRY_POINTS = {
 # caller reaching them from a notebook, a REPL or a future script inherits the
 # same obligation as a script does.
 LIBRARY_ENTRY_POINTS = {
+    "edgelab.fd1b_wfe.evaluate": (
+        "counted", "D45 evaluates all fixed-cell IS/test populations, including "
+        "empty ones, through on_population; fold plan is persisted first; no selection"),
+    "edgelab.fd1b_wfe.simulate_window": (
+        "counted", "one flat-start, causally warmed chronological population; "
+        "requires on_evaluation, returns completed trades and unresolved setup IDs"),
+    "edgelab.fd1b.evaluate": (
+        "counted", "FD-1b evaluates frozen B1 parameter cells and causal "
+        "entry-window populations; a required on_population hook receives "
+        "each exact-schema Trial, including zero-trade cells. Descriptive "
+        "replays are not additional trials"),
     "b1_walkforward.run": (
         "counted", "re-selects 27 cells per train window and emits every one "
         "through `on_cell_evaluation`. A hook IS the accounting: with one, every "
@@ -369,6 +398,17 @@ LIBRARY_ENTRY_POINTS = {
     "b1_walkforward._simulate": (
         "counted", "the single-cell simulation every caller above is built on. "
         "Reaching it directly evaluates one grid cell"),
+    "b1_edgelab_report.build": (
+        "counted", "the EdgeLab diagnosis. It re-simulates the 55/20/200 base "
+        "cell, replays the frozen rule, runs the A1/A2/A3 causality attacks, "
+        "re-scores the reference trades under both robustness modes, evaluates "
+        "the EMA-rejected breakouts with the alignment gate off, and computes "
+        "the per-rule diagnosis. It emits every event through "
+        "`on_evaluation(unit, setups=, values=, mode=, treatment=, "
+        "relationship=, note=, extra=)`. Two events are `treatment='trial'`: "
+        "the reference cell and the EMA-gate-off counterfactual, a distinct "
+        "evaluated variant. The rest are explicitly non-trial. A hookless call "
+        "is refused before the first bar is scored"),
     "edgelab.stage1.score_windows": (
         "counted", "FD-1a stage 1 scores every window against the dimensions "
         "and cost. It returns a cell table rather than appending rows: the "

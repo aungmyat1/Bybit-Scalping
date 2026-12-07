@@ -17,6 +17,12 @@ the docs refers to the role, not the tool.
 
 Last changed: 2026-12-02 (initial assignment; Maker confirmed as main worker and researcher).
 
+Card-specific owner reassignment, 2026-12-07: for **FD-1b only**, Maker is
+**Codex** (previously DeepSeek), and independent Checker is **Claude**
+(previously Codex). The registry above and historical assignments remain
+applicable to other cards. Codex must not check or approve its implementation.
+See [D43](DECISIONS.md#d43---2026-12-07-fd-1b-role-reassignment).
+
 ## 2. What each role does and does not do
 
 **Owner**

@@ -249,6 +249,12 @@ def test_nothing_in_the_repository_calls_the_verification_hook():
 # listed here with its reason. Importing an approved loader is not enough:
 # Codex round 1 showed a script can import it and still read the file directly.
 ALLOWLIST = {
+    "acquire_fd1b_history.py": "bounded historical acquisition; every request "
+                             "ends before seal cutoff; timestamps checked before "
+                             "OHLC use, raw responses retained, no strategy scan",
+    "fd1b_development.py": "bars only via fd1b.load_development: verifies 01A "
+                            "identity, rejects sealed manifests/timestamps before "
+                            "OHLC, then calls refuse_sealed; evaluate rechecks seal",
     "stop_distribution.py": "sealed loader: load_bars calls seal.withhold_sealed",
     "calibrate_opening_range.py": "sealed loader: load_bars calls "
                                   "seal.withhold_sealed (FX M15, outside the set)",

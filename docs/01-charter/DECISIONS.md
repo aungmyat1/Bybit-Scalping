@@ -74,3 +74,41 @@ with the owner's wording ("Plan and protect verification evidence as early as
 possible. Before verification is authorized, demonstrate that it was not used to
 develop or select the candidate."), "accept", and then "accept" again in response to
 this clarification. D30's approval provenance is **VERIFIED**. OD-5 stays deferred.
+
+
+## D42 - 2026-12-06: Card B disposition and FD-1b go
+
+Owner instruction in this session: "Accept the documented ledger recovery as an exception, with the breach retained in the record. Approve the exact 270-row proposal identified in the decision brief and authorize its controlled append. Go FD-1b under D41 Card C."
+
+The historical 121 -> 123 append/restoration breach is accepted as a documented exception, not retroactive compliance; missing original chronology remains missing. The exact proposal SHA-256 `d5d056eaece66b7f6609ff5ae887acf9edc161e4ca0467e8133c39374829dfe5` was approved and appended once. Original rows remain byte-identical; provenance unchanged. Counts: 121 -> 391 rows, overall N 49 -> 319, trend N 29 -> 299. See [append receipt](../evidence/D41_APPROVED_APPEND.md).
+
+FD-1b is authorized under existing Card C C-1 through C-6, BTCUSDT H4 B1 only. Maker remains DeepSeek; Checker remains Codex. No role reassignment, refresh, forward test, T-X9, order, commit or push authorization is implied. The 270-row approval does not approve unseen additional proposal rows; Card C accounting must distinguish this approved selector history from new evaluated cells and propose any additional real-ledger rows for review before appending them.
+
+## D43 - 2026-12-07: FD-1b role reassignment
+
+Owner instruction in the attached FD-1b request: for FD-1b only, Codex is
+Maker (was DeepSeek), Claude is independent Checker (was Codex). This
+supersedes the historical assignment for this card only. Budget: one Maker
+run, one separate Claude Checker round, with narrow rework if necessary.
+Codex cannot check or approve its work. D41 Card C and D42 scope remain;
+unseen additional ledger rows require exact-row owner approval. No refresh,
+network, sealed-bar read, order, commit or push is authorized. The historical
+ledger breach remains recorded and is not retroactively compliant.
+
+
+## D44 - 2026-12-07: FD-1b provenance search, regression permission and WFE proposal
+
+Owner instruction in this session: "Authorize a scoped task to locate authentic existing BTC H4 01A data/provenance; propose acquisition only if recovery is impossible. Permit unchanged legacy stored-fixture regression tests solely for validation. Prepare a concrete development-only WFE protocol for review before running it. Preserve all seal protections; no downloads, additional ledger appends, forward testing or T-X9 authorization."
+
+The bounded metadata/history search found no authentic recoverable BTC H4 01A artifact; see [recovery findings and acquisition proposal](../evidence/FD1B_DATA_RECOVERY.md). No universal claim about uninspected owner backups is made. The [WFE protocol](../06-plans/FD1B_WFE_PROTOCOL.md) is prepared, NOT approved or run. Regression permission does not admit legacy fixtures as real-run 01A data and cannot override seal restrictions. No gate/spec change, network acquisition, additional ledger append, forward test, T-X9, commit or push is authorized.
+
+The owner's intervening instruction that Claude is unavailable and a separate Codex session may check FD-1b is retained: Codex Maker and a separate independent Codex Checker session for this card; the Maker must never approve its own work. This supplements D43's historical role assignment, not a global role change.
+
+
+## D45 - 2026-12-07: bounded acquisition and development WFE approved
+
+Owner instruction: "Approve the bounded historical acquisition described above, after synthetic preflight checking, and approve the proposed FD-1b WFE protocol. Preserve seal protections; no additional ledger appends, forward testing or T-X9."
+
+Approved one public, unauthenticated BTCUSDT H4 linear historical acquisition, 2020-07-12 04:00 UTC inclusive to 2026-12-07 00:00 UTC exclusive, with maximum 20 pages/60 total attempts. See [acquisition card](../06-plans/cards/FD1B_DATA_ADMISSION.md). Synthetic preflight must pass before acquisition; additionally the requested final H4 bar must actually be closed before acquisition begins. No silent shortening of the approved span. Raw pages and authentic 01A provenance must be retained, and independent admission is required before research use. No real-ledger append, legacy-manifest rewrite, trading or T-X9 authorization.
+
+Approved [WFE protocol](../06-plans/FD1B_WFE_PROTOCOL.md), original SHA-256 `452587803d5adfd07e892131e1905fe3dc06a7ef64eb52a99b9e5a4050f69518`. Fixed-cell development diagnostics only; synthetic implementation checks and separate independent review before real WFE, authentic admission first. No best-cell selection, new gates or protected verification claim. Prior "proposed" status is superseded by this dated approval, not by altered historical text.

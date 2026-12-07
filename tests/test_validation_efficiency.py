@@ -933,12 +933,17 @@ def test_the_real_ledger_replay_leaves_every_statistic_unchanged(tmp_path):
 
 
 def test_the_real_ledger_has_provenance_for_every_trend_trial():
-    """The 29 trend trials are the ones the provenance file was built for."""
+    """All 29 legacy trend identities require historical provenance.
+
+    Content-identified evaluations carry their own data hash; deriving legacy
+    aliases for them would invent historical provenance (see Trial.key).
+    """
     led = Ledger(ROOT / "docs" / "evidence" / "trials.jsonl")
     records = led.provenance()
     assert len(records) == 29
     trend_keys = {t.legacy_key() for t in led.entries()
-                  if t.rule == "trend_following"}
+                  if t.rule == "trend_following" and t.data_sha256 is None}
+    assert len(trend_keys) == 29
     assert trend_keys <= set(records), "a trend trial has no provenance record"
     for record in records.values():
         assert len(record["data_sha256"]) == 64
@@ -1105,7 +1110,8 @@ def test_the_grid_and_the_report_share_one_cache_entry(tmp_path):
                           window_sha256=window)
     assert cache.stats()["misses"] == 1
     built = rep.build(bars, "0" * 64, cache=cache, data_sha256=sha,
-                      window_sha256=window)
+                          window_sha256=window,
+                          on_evaluation=lambda *_a, **_k: None)
     ref = built[1]
     assert len(ref) == len(records)
     assert [t["r"] for t in ref] == [row["r"] for row in records]
@@ -1121,9 +1127,11 @@ def test_the_report_matches_an_uncached_build(tmp_path):
     cache = runcache.RunCache(tmp_path / "cache")
     sha = "a" * 64
     window = runcache.window_digest(bars)
-    uncached = rep.build(bars, "0" * 64)
+    uncached = rep.build(bars, "0" * 64,
+                             on_evaluation=lambda *_a, **_k: None)
     cached = rep.build(bars, "0" * 64, cache=cache, data_sha256=sha,
-                       window_sha256=window)
+                           window_sha256=window,
+                           on_evaluation=lambda *_a, **_k: None)
     assert [t["r"] for t in uncached[1]] == [t["r"] for t in cached[1]]
     assert uncached[4] == cached[4]  # the `same` flag
     assert uncached[5].pooled == cached[5].pooled

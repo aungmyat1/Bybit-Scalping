@@ -130,6 +130,7 @@ def test_scripts_are_registered_or_explicitly_non_evaluating():
     scripts = {p.name for p in (ROOT / "scripts").glob("*.py")}
     non_evaluating = {
         "build_m5_from_binance.py", "fetch_bars.py", "fetch_funding.py",
+        "acquire_fd1b_history.py",
         "check_docs.py", "measure_costs.py", "kill_drill.py",
         "process_kill_drill.py", "process_kill_drill_live.py",
         "readiness.py", "refresh_bars.py", "sweep_events.py",
@@ -169,29 +170,48 @@ def test_every_recording_cli_refuses_the_tracked_ledger_under_test():
     assert not offenders, f"recording CLIs without the test guard: {offenders}"
 
 
-def test_library_entry_points_are_registered():
+def _resolve_entry_point(key):
+    """Resolve a registry key to the callable it names.
+
+    Keys are either package paths (`b1_walkforward.run` inside
+    `bybit_ai_exec`) or a script module plus function (`b1_edgelab_report.build`,
+    imported from `scripts/`). Both spellings are real import paths in this
+    tree, so the resolver must accept both rather than forcing one convention.
+    """
     import importlib
 
+    parts = key.split(".")
+    candidates = [parts[:i] for i in range(len(parts) - 1, 0, -1)]
+    last = None
+    for prefix in candidates:
+        joined = ".".join(prefix)
+        for module_name in (f"bybit_ai_exec.{joined}", joined):
+            try:
+                module = importlib.import_module(module_name)
+            except ImportError:
+                last = None
+                continue
+            obj = module
+            try:
+                for name in parts[len(prefix):]:
+                    obj = getattr(obj, name)
+            except AttributeError:
+                last = f"{module_name} has no {parts[len(prefix):]}"
+                continue
+            if callable(obj):
+                return obj
+            last = f"{key}: not callable"
+    raise AssertionError(last or f"{key}: no module resolves this entry point")
+
+
+def test_library_entry_points_are_registered():
     assert LIBRARY_ENTRY_POINTS, "the library inventory must not be empty"
     bad = []
     for key in LIBRARY_ENTRY_POINTS:
-        parts = key.split(".")
-        obj, rest = None, parts
-        for i in range(len(parts) - 1, 0, -1):
-            try:
-                obj = importlib.import_module(
-                    ".".join(["bybit_ai_exec"] + parts[:i]))
-                rest = parts[i:]
-                break
-            except ImportError:
-                continue
         try:
-            for name in rest:
-                obj = getattr(obj, name)
-            if not callable(obj):
-                bad.append(f"{key}: not callable")
-        except (AttributeError, TypeError) as exc:
-            bad.append(f"{key}: {exc}")
+            _resolve_entry_point(key)
+        except AssertionError as exc:
+            bad.append(str(exc))
     assert not bad, bad
 
 
