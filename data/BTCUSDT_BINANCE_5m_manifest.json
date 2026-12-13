@@ -1,0 +1,247 @@
+{
+  "label": "BINANCE SPOT PROXY FOR BYBIT PERPETUAL",
+  "source_id": "BTCUSDT-BINANCE",
+  "scope": "BTC research and counts only; VT costs; final validation on VT",
+  "source_path": "C:\\Users\\aungp\\AppData\\Roaming\\MetaQuotes\\Terminal\\9BB124B7D418C7FB69DF2865535BA9BF\\MQL5\\Files\\P1144985\\ext_binance_btcusdt_1m_20261105",
+  "admission_csv": "C:\\Users\\aungp\\AppData\\Local\\Temp\\claude\\b544cc8555925dc4\\b36c1f89-c523-48e5-af8c-0da4aa26e2f4\\scratchpad\\ext\\mt5-1144985\\claude\\data_admission\\data_admission.csv",
+  "months_used": [
+    "2024-01",
+    "2024-02",
+    "2024-03",
+    "2024-04",
+    "2024-05",
+    "2024-06",
+    "2024-07",
+    "2024-08",
+    "2024-09",
+    "2024-10",
+    "2024-11",
+    "2024-12",
+    "2025-01",
+    "2025-02",
+    "2025-03",
+    "2025-04",
+    "2025-05",
+    "2025-06",
+    "2025-07",
+    "2025-08",
+    "2025-09",
+    "2025-10",
+    "2025-11",
+    "2025-12",
+    "2026-01",
+    "2026-02",
+    "2026-03"
+  ],
+  "per_month": {
+    "2024-01": {
+      "sha256": "40b78258091a468f8756843f207f5913eafc1d6e756c40a78711320d93fa5e75",
+      "verified": true,
+      "rows": 44640,
+      "unit": "ms",
+      "header": null
+    },
+    "2024-02": {
+      "sha256": "431132e0db8b9fe6e5c93c8e9ba3ae37dbcfa0edcdd57618b1b78ac18d14be79",
+      "verified": true,
+      "rows": 41760,
+      "unit": "ms",
+      "header": null
+    },
+    "2024-03": {
+      "sha256": "a9af86295eae839f1d072643c67eed7fcc47bb1d82c12ef312d041eec9511e7b",
+      "verified": true,
+      "rows": 44640,
+      "unit": "ms",
+      "header": null
+    },
+    "2024-04": {
+      "sha256": "753040cbfaa72bf9b1fdc6253a3b521a9a174a664dfd0929a556be327b016bc6",
+      "verified": true,
+      "rows": 43200,
+      "unit": "ms",
+      "header": null
+    },
+    "2024-05": {
+      "sha256": "0f709143f66a09acc430d24a5f27f9accd52689c23ce10f2c0b6ea26997bfa8a",
+      "verified": true,
+      "rows": 44640,
+      "unit": "ms",
+      "header": null
+    },
+    "2024-06": {
+      "sha256": "90f4fc3f55918787848c71f4cd0f2f1a5851bbffaf6392e76e9ab555b7479d2b",
+      "verified": true,
+      "rows": 43200,
+      "unit": "ms",
+      "header": null
+    },
+    "2024-07": {
+      "sha256": "9cfd749fd2027a0c6f261bed607b49dd1256369fb41b784934544a3676f8162e",
+      "verified": true,
+      "rows": 44640,
+      "unit": "ms",
+      "header": null
+    },
+    "2024-08": {
+      "sha256": "6a1cac2a5482132dc5a030534aa028e2becc560877f2b93b7add90194f576c42",
+      "verified": true,
+      "rows": 44640,
+      "unit": "ms",
+      "header": null
+    },
+    "2024-09": {
+      "sha256": "1e30f6091b05eeb7b0449735d749354b81ab429ab1449bae82a21e316db8eac3",
+      "verified": true,
+      "rows": 43200,
+      "unit": "ms",
+      "header": null
+    },
+    "2024-10": {
+      "sha256": "13f7f9f9bed652fd152422246cfbcaefa6223692c5c37fb3ca4e72f45501e607",
+      "verified": true,
+      "rows": 44640,
+      "unit": "ms",
+      "header": null
+    },
+    "2024-11": {
+      "sha256": "c30a63bd0e8a77f2d18a2a019272b907f29a84fd5378796cf9333b041edcb12b",
+      "verified": true,
+      "rows": 43200,
+      "unit": "ms",
+      "header": null
+    },
+    "2024-12": {
+      "sha256": "58fef0b7c7abce7a0201efd04ed3732f236f607f3fcecf228fb8384cad1ae2c1",
+      "verified": true,
+      "rows": 44640,
+      "unit": "ms",
+      "header": null
+    },
+    "2025-01": {
+      "sha256": "8d028b2f91aad57d6b693d44449c93f9c4b7044f55f298c8a3ac40ab676dafac",
+      "verified": true,
+      "rows": 44640,
+      "unit": "us",
+      "header": null
+    },
+    "2025-02": {
+      "sha256": "26b3795072983a66bdbe8327e0d5e71069bdd5ca831d4da3850ba68ef7a991ef",
+      "verified": true,
+      "rows": 40320,
+      "unit": "us",
+      "header": null
+    },
+    "2025-03": {
+      "sha256": "e333601b6c721434f3cdd6670ffde2371bef7946572864c49ba6431a690ab1ca",
+      "verified": true,
+      "rows": 44640,
+      "unit": "us",
+      "header": null
+    },
+    "2025-04": {
+      "sha256": "4103d48887f9f5ec04144b190314ec31db9e3094674e5d53a3436b338854848f",
+      "verified": true,
+      "rows": 43200,
+      "unit": "us",
+      "header": null
+    },
+    "2025-05": {
+      "sha256": "7f95bf97e3ccfbb55cd002f124a54dc1726ced7cfd54e6fd200e59845ca95d5c",
+      "verified": true,
+      "rows": 44640,
+      "unit": "us",
+      "header": null
+    },
+    "2025-06": {
+      "sha256": "f95f6169e253d38fb321c87984c827878634250cdcc3ff84fc3507f036bcabbd",
+      "verified": true,
+      "rows": 43200,
+      "unit": "us",
+      "header": null
+    },
+    "2025-07": {
+      "sha256": "3377e023fe252418cfaf46c9e23b3f0d1e56fb2fd89b4191fc66262b947a0ee2",
+      "verified": true,
+      "rows": 44640,
+      "unit": "us",
+      "header": null
+    },
+    "2025-08": {
+      "sha256": "11da1c7db8949cbdcbb757531756eda55f2a3d663cfac671c5d1a8a87911318f",
+      "verified": true,
+      "rows": 44640,
+      "unit": "us",
+      "header": null
+    },
+    "2025-09": {
+      "sha256": "52bb4a4a52afbcc0af77e3eb92c114bf810982ca63bf02f8fe15062e59c5f44b",
+      "verified": true,
+      "rows": 43200,
+      "unit": "us",
+      "header": null
+    },
+    "2025-10": {
+      "sha256": "985d878cacbfdde85c9e0da2e8830ab913fe01bfdcde6e488563d8194df11f6b",
+      "verified": true,
+      "rows": 44640,
+      "unit": "us",
+      "header": null
+    },
+    "2025-11": {
+      "sha256": "c54159d1216ab07f040a96d6678748e8746ac4200cba373fb6b758f2cdd1e5e5",
+      "verified": true,
+      "rows": 43200,
+      "unit": "us",
+      "header": null
+    },
+    "2025-12": {
+      "sha256": "7b47647352b01356dcd678a1438efb8baac03ed798785ed2179d428aab0cca9b",
+      "verified": true,
+      "rows": 44640,
+      "unit": "us",
+      "header": null
+    },
+    "2026-01": {
+      "sha256": "d28b369da32a6ea84ba0af517b1847ab67b2fcc1e0e111c1b24d56ae07240cb9",
+      "verified": true,
+      "rows": 44640,
+      "unit": "us",
+      "header": null
+    },
+    "2026-02": {
+      "sha256": "cee2e913ed07e02834e2387c65ca430fe3576f620588bad8a02229238f385407",
+      "verified": true,
+      "rows": 40320,
+      "unit": "us",
+      "header": null
+    },
+    "2026-03": {
+      "sha256": "a2c1e689d39aa7877e218f436f15162e9a4436778a377d32e9d9b81b081381cd",
+      "verified": true,
+      "rows": 44640,
+      "unit": "us",
+      "header": null
+    }
+  },
+  "timestamp_units": [
+    "ms",
+    "us"
+  ],
+  "unit_switch": "ms through 2024-12; us from 2025-01 (detected by magnitude)",
+  "dev_cutoff_exclusive_utc": "2026-04-01T00:00:00+00:00",
+  "cutoff_note": "agent-chosen exploratory cut-off; owner has not selected MT5 DEV/VAL/HOLD dates",
+  "later_zips_opened": false,
+  "rows_1m": 1182240,
+  "missing_1m_minutes": 0,
+  "m5_bars": 236448,
+  "incomplete_m5_buckets_dropped": 0,
+  "m5_gap_events": 0,
+  "m5_missing_bars": 0,
+  "first_bar_utc": "2024-01-01T00:00:00+00:00",
+  "last_bar_utc": "2026-03-31T23:55:00+00:00",
+  "csv": "BTCUSDT_BINANCE_5m_bars.csv",
+  "csv_sha256": "21396909801b383f0fdcf2078ddce107526ec79523ddbab1728b2690bb4fe34c",
+  "script_version": "build_m5_from_binance v1",
+  "aggregation": "UTC, only complete 5-minute buckets (5 of 5 minutes present)"
+}

@@ -1,0 +1,99 @@
+{
+  "source": "ag-edgelab config/governance/candidate_ledger.json",
+  "source_version": "CONSOLIDATION_R1_CANDIDATE_LEDGER_V1",
+  "source_sha256": "cfd6ade5ec8ee48886be6ea1e065b7d9e5f722bfc3084ef4818964cfac426a90",
+  "candidates": [
+    {
+      "candidate_id": "TARGET_POLICY_C3_V1",
+      "status": "REJECTED_OOS",
+      "edge_status": "NO_EDGE",
+      "lifecycle": "OOS_REJECTED",
+      "refused": true
+    },
+    {
+      "candidate_id": "SESSION_TRADE_V2_v2.0.0_e1ffe9f1e5cc",
+      "status": "REJECTED_OOS",
+      "edge_status": "NO_EDGE",
+      "lifecycle": "OOS_REJECTED",
+      "refused": true
+    },
+    {
+      "candidate_id": "ST_MTF_CONTROL_SHIFT_V1@1.0.0",
+      "status": "DEV_REJECTED",
+      "edge_status": "INSUFFICIENT_EVIDENCE",
+      "lifecycle": "DEV_REJECTED",
+      "refused": true
+    },
+    {
+      "candidate_id": "ST_SESSION_SWEEP_CONTINUATION_V1@1.0.1 (SSC GEN001)",
+      "status": "VERIFICATION_RECORD_ONLY",
+      "edge_status": "NO_EDGE",
+      "lifecycle": "ARCHIVED",
+      "refused": true
+    },
+    {
+      "candidate_id": "ST_LIQUIDITY_SWEEP_RETEST_V1 (BTC sweep retest v2)",
+      "status": "VERIFICATION_RECORD_ONLY",
+      "edge_status": "INSUFFICIENT_EVIDENCE",
+      "lifecycle": "ARCHIVED",
+      "refused": true
+    },
+    {
+      "candidate_id": "ST_CRYPTO_MTF_SMC_V1 (synthetic research lane)",
+      "status": "RESEARCH_LAB_ONLY",
+      "edge_status": "INSUFFICIENT_EVIDENCE",
+      "lifecycle": "RESEARCH_CANDIDATE",
+      "refused": false
+    },
+    {
+      "candidate_id": "DEV_SCREEN_LANES: BTC breakout / BTC H4-H1 / BTC spot / FX Asian sweep / FX cycle2 breakout / FX trend pullback (SSC) / FX LNY",
+      "status": "ARCHIVED_DEV_SCREENS",
+      "edge_status": "UNVERIFIED",
+      "lifecycle": "ARCHIVED",
+      "refused": true
+    },
+    {
+      "candidate_id": "ST_ASIAN_LIQUIDITY_DISPLACEMENT_V1@1.0.0-research",
+      "status": "DEV_REJECTED",
+      "edge_status": "INSUFFICIENT_EVIDENCE",
+      "lifecycle": "DEV_REJECTED",
+      "refused": true
+    },
+    {
+      "candidate_id": "GEN2_ALD_V1_MULTIYEAR_DEV_R1",
+      "status": "MULTIYEAR_DEV_INSUFFICIENT_SAMPLE",
+      "edge_status": "INSUFFICIENT_EVIDENCE",
+      "lifecycle": "DEV_REJECTED",
+      "refused": true
+    },
+    {
+      "candidate_id": "ST_ASIAN_LIQUIDITY_DISPLACEMENT_V2@2.0.0-research",
+      "status": "V2_DEV_SAMPLE_SUFFICIENT_PRE_OOS_FAILED",
+      "edge_status": "NO_EDGE",
+      "lifecycle": "DEV_REJECTED",
+      "refused": true
+    },
+    {
+      "candidate_id": "ST_ASIAN_LIQUIDITY_DISPLACEMENT_V2@2.1.0-research",
+      "status": "BLOCKED_CONTRACT_AMBIGUITY",
+      "edge_status": "UNVERIFIED",
+      "lifecycle": "RESEARCH_CANDIDATE",
+      "refused": false
+    }
+  ],
+  "consumed_windows": [
+    {
+      "candidate_id": "TARGET_POLICY_C3_V1",
+      "from": "2017-09-01",
+      "to": "2017-12-01",
+      "role": "CONSUMED"
+    },
+    {
+      "candidate_id": "SESSION_TRADE_V2_v2.0.0_e1ffe9f1e5cc",
+      "from": "2017-09-01",
+      "to": "2017-12-01",
+      "role": "CONSUMED"
+    }
+  ],
+  "note": "Snapshot taken 2026-12-02 for T-X1. Re-take with snapshot_edgelab_ledger() when the ledger changes; the source is read-only."
+}

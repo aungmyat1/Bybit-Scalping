@@ -1,0 +1,28 @@
+{
+  "candidate_id": "m1-large-smc-crypto-v1",
+  "cost_model_version": "costs-v1",
+  "dataset_id": "bybit-linear-m5-btcusdt-ethusdt",
+  "grid": [
+    {
+      "gate": "V0",
+      "symbol": "BTCUSDT",
+      "timeframe": "M5"
+    },
+    {
+      "gate": "V0",
+      "symbol": "ETHUSDT",
+      "timeframe": "M5"
+    }
+  ],
+  "hypothesis": "After an H1-aligned sweep of an M5 swing, a change of character marks the sweep as failed, and the trade has positive net expectancy after costs on Bybit BTCUSDT and ETHUSDT. NOT_VERIFIED; the first question is whether the contract's own stops are wide enough to carry the cost.",
+  "kill_criteria": [
+    "stop at the first non-pass gate, V0 first: V0 fails when round-trip cost at the median stop exceeds 0.15R on the maker path (gates.v0_feasibility)",
+    "fewer than 50% of events clear the 0.533% maker floor: closed at V0, no later gate is run for that cell",
+    "a failed cell is closed, not re-tuned: any change to a rule, window or parameter is a new registration with its own trial count",
+    "no outcomes (P&L, hit rate) are computed at V0, so none can be used to pick or drop a cell"
+  ],
+  "rules": "TRANSCRIPTION of ST_LARGE_SMC_V1 v1.1.3 (contract status CANDIDATE_PENDING_OWNER_CONFIRM, economic_status NOT_EVALUATED; this registration edge_status NOT_VERIFIED). Timeframes: D1 context, H1 bias and point of interest, M5 sweep and CHOCH trigger. Swings: strict fractal, k=2, known k bars late. Bias: direction of the latest close-confirmed H1 break; D1 is context only and is not applied. Sweep: wick beyond a known M5 swing and close back inside. CHOCH: within 12 M5 bars of the sweep, a close beyond the latest known opposing M5 swing. Entry: CHOCH bar close. Stop: anchor = sweep candle extreme; buffer = max(1.5 * pip, 0.35 * ATR14 M5 Wilder through the CHOCH bar); pip = 10 * point; long stop = anchor minus buffer, short stop = anchor plus buffer plus live spread. Target (for the RR stratum only): minimum reward-to-risk 2.0; primary tier is external M5 liquidity, fallback is the nearest confirmed H1 swing beyond the anchor. POI: H1 order block or fair value gap, at most 7 days old for crypto, band 0.5 * ATR14(H1). V0 PRIMARY POPULATION (fixed now): events with H1 bias, sweep, CHOCH and a stop computed (all contract trigger rules implemented). REPORTED STRATA, not gates: near an H1 FVG; RR>=2 against the H1 fallback target. INTERPRETATIONS AND GAPS: the structure authority text was not available (close-break reading used); 'near POI' is read as the sweep wick touching an H1 FVG widened by the band; AG_ORDER_BLOCK_V1 and AG_ENTRY_DISPLACEMENT_V1 are not defined in the contract text, so order blocks and the displacement test are NOT implemented (event set is partial on both counts); the primary external-liquidity target tier needs the engine's target model and is NOT implemented; the 5-point tie tolerance is not applied; point = Bybit tick size (BTCUSDT 0.1, ETHUSDT 0.01), equal to the contract's fallback point, so pip = 1.0 and 0.1. DEVIATIONS FOR BYBIT (named, not silent): D-A venue: the contracts were written for VT Markets MT5 CFDs (BTCUSD/ETHUSD); this registration reads Bybit linear USDT perpetual BTCUSDT/ETHUSDT M5 bars, so prices, session gaps and tick size differ. D-B costs: Bybit VIP0 maker/taker fees plus the modelled slippage in costs-v1 replace broker spread and commission (commission terms are OPEN in the MT5 programme). D-C spread: bars carry no bid/ask, so any live-spread term in a stop is 0. D-D funding and the CFD swap are not modelled at V0. D-E scope: the contracts forbid BTCUSDT/ETHUSDT identities for the CFD contract (M3) and forbid sizing; this is a research transcription for a cost screen only, not a claim that the CFD contract applies to the perpetual. Stop rule adaptation: the contract's SHORT stop adds live spread, which is 0 here (D-C). TRIAL BUDGET (fixed before any run): 2 V0 trials, one per symbol (BTCUSDT, ETHUSDT), no parameter search.",
+  "sha256": "221b6fadfab40008463ad13620f5a44e371a5b68c25b0072e8b55a8fadaf8fe3",
+  "spec_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "why_the_edge_should_exist": "Resting stops cluster beyond prior extremes; a sweep takes that liquidity and a structure shift marks where the move failed. This is the contract's stated rationale, not evidence: edge_status NOT_VERIFIED and the plan expects most M5 sweep cells to fail V0 by arithmetic."
+}

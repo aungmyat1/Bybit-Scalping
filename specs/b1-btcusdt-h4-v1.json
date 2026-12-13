@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "spec_id": "b1-btcusdt-h4-v1",
+  "strategy": "trend_following",
+  "category": "linear",
+  "symbol": "BTCUSDT",
+  "timeframe": "H4",
+  "params": {
+    "entry_lookback": "55",
+    "exit_lookback": "20",
+    "ema_period": "200"
+  },
+  "cost": {
+    "min_stop_frac": "0.006",
+    "max_cost_r": "0.15",
+    "entry_is_maker": true,
+    "exit_is_maker": true
+  },
+  "windows": [
+    "h4_bar_close"
+  ],
+  "data_start_utc": "2020-07-12T04:00:00Z",
+  "freeze_utc": "2026-12-01T20:40:03Z",
+  "freeze_utc_note": "PROVISIONAL: this is the hash time of this file, not an approval time. PROPOSED (D14), not approved by the owner: owner approval of the thresholds in docs/06-plans/B1_FORWARD_PREREGISTRATION.md re-stamps freeze_utc to the approval time and re-hashes this spec. Signals on bars that opened at or before the FINAL freeze_utc are not forward evidence.",
+  "cost_model_version": "costs-v1",
+  "cost_round_trip_maker_frac": "0.0008",
+  "edge_status": "INSUFFICIENT_EVIDENCE",
+  "edge_claim": "NOT_VERIFIED",
+  "verification_lifecycle": "DEV_SCREENED",
+  "lifecycle_note": "Research candidate that has been dev-screened (V0, V1, V3, V4, PBO pass; V2 fails narrowly at 94.6% vs 95%; V5-V7 not run). Not approved. No edge is claimed. Demo only.",
+  "is_new_backtest_trial": false,
+  "trial_note": "Freezing this spec is not a new backtest trial. Forward results are evidence, not trials in the ledger.",
+  "rules": {
+    "source": "src/bybit_ai_exec/strategy/trend_following.py (scan, donchian, ema, exit_signal); scripts/backtest_trend.py (backtest)",
+    "bars": "Closed H4 bars only, UTC bar opens 00,04,08,12,16,20. A signal is evaluated once, on the last closed bar.",
+    "signal_long": "scan: close of the signal bar > highest high of the prior 55 bars (donchian(bars,55), signal bar excluded), AND close > EMA(200) of closes (ema(), seeded with the first value, alpha=2/(200+1)).",
+    "signal_short": "scan: close of the signal bar < lowest low of the prior 55 bars (signal bar excluded), AND close < EMA(200).",
+    "filter": "EMA(200) against-trend breakouts are not signals (require_filter=True).",
+    "min_history_bars": "scan() needs max(55, 200) + 2 = 202 bars (trend_following.scan). The backtest, and this scanner, take no signal before bar index 210 = max(entry_lookback, ema_period) + 10 (scripts/backtest_trend.py), so indicators are never mostly EMA seed. 202 is the code's hard minimum; 210 is the first scanned index and governs.",
+    "ema_history": "ema() seeds from the first value it is given. The backtest passes every bar from the first row of data/BTCUSDT_240m_bars.csv (2020-07-12T04:00:00Z) through the signal bar (bars[:index+1]). The forward scan passes the same: all closed bars from that first row through the signal bar, never a trimmed or rolling window. A bars file that starts later changes the EMA and is not this spec.",
+    "entry_reference": "Signal bar close (TrendSetup.entry = close).",
+    "stop": "Opposite side of the 55-bar channel (lower for long, upper for short), fixed at entry, from scan. Stop touch (long: bar low <= stop; short: bar high >= stop) exits at the stop price.",
+    "exit": "Trailing, backtest(): after entry, on each later bar, if stop touched exit at stop; else if long and close < prior-20-bar low, or short and close > prior-20-bar high (donchian(bars[:i+1],20), signal-evaluation bar excluded), exit at that bar close. A bar that does both resolves to the stop. No fixed target.",
+    "positions": "One position at a time per symbol; the next signal is eligible from the bar after the exit bar (backtest_trend.py: after an exit at index i the next scan is index i+1).",
+    "skipped_in_position": "PROJECT-ADDED logging rule. Every signal is logged. A B1-C signal is flagged skipped_in_position=true when an earlier B1-C paper trade has not exited on a bar strictly before the signal bar's decision, i.e. a signal on the exit bar itself is skipped (as in backtest_trend.py). A skipped signal is not a B1-C trade and is not counted in either variant's trade set (B1-L uses the same signal set); its outcomes are still logged for information. A skipped signal never makes a later signal skipped; only taken trades occupy the position.",
+    "open_at_data_end": "Backtest: a trade open at the end of the data is marked at the last close, never dropped. Forward scanner and report: a trade with no exit yet is counted as open and listed as open; it is not marked to market and is not in the closed-trade mean.",
+    "r_definition": "R = (signed move / stop distance) - round_trip_cost / (stop distance / entry price).",
+    "stop_filter": "None in the rule. cost.min_stop_frac is the spec-schema feasibility floor only (check_viability_floor), not a trade filter."
+  },
+  "variants": [
+    {
+      "name": "B1-C",
+      "role": "reference; separate trial",
+      "order_semantics": "Entry at the signal bar close price (backtest semantics, assumed filled), maker fees both sides, exits as in rules.exit. Used for paper comparison with the baseline of 149 trades and +0.221R mean net R.",
+      "cost": "maker round trip 0.080% of notional (costs-v1), charged once per trade",
+      "fill_failure": "none modelled; paper entry is always taken"
+    },
+    {
+      "name": "B1-L",
+      "role": "LIMIT-first execution variant; separate trial; not the baseline",
+      "order_semantics": "LIMIT order at the signal bar close price, valid for the next closed H4 bar only (the bar that opens at the signal bar close time). STRICT touch rule (project decision, OWNER-CONFIRMED choice; the owner may still reverse it before the first forward signal): FILLED only if the bar trades strictly through the price (long and short: low < price < high), maker entry. A bar that merely touches the price (low == price or high == price) is MISSED, and its OUTCOME carries touch_only=true (analysis flag only; the registered rule stays strict). Otherwise the signal is MISSED, expires, and is logged with hypothetical_net_r (its hypothetical B1-C outcome). Stop and exit rules unchanged; entry fill bar counts as the first bar after entry for the stop and exit checks.",
+      "cost": "maker entry; exit cost per rule exit type, reported separately; fees measured from Demo fills are reported as a separate row, not substituted",
+      "fill_failure": "MISSED signals are counted and reported, never dropped"
+    }
+  ],
+  "data_requirements": {
+    "bars": "BTCUSDT linear H4 closed bars, at least 210 bars (first scanned index) and, for the EMA, all bars from 2020-07-12T04:00:00Z through the signal bar (see rules.ema_history), contiguous (no gaps), UTC-aligned; file format as data/BTCUSDT_240m_bars.csv with manifest verification (scripts/verify_data.py).",
+    "missing_data": "A gap, stale or unverifiable bar file makes the scan BLOCKED for that bar (logged, not skipped silently)."
+  },
+  "scan_cadence": "Every closed H4 bar, six per day, at UTC bar opens 00,04,08,12,16,20 (evaluated after the bar closes). Every eligible signal is logged whether or not a trade is taken.",
+  "forward_start_rule": "The first H4 bar whose open time is strictly after freeze_utc is the first bar whose close can generate a forward signal. Signals on bars opening at or before freeze_utc are not forward evidence. PROPOSED (D14), not approved by the owner: freeze_utc is re-stamped to the owner's approval time and this spec re-hashed at approval; only then does the forward clock start.",
+  "project_added_fields": [
+    "B1-L fill rule (LIMIT at the signal close, valid for the next closed bar only, strict low < price < high, else MISSED): no counterpart in scripts/backtest_trend.py or the B1 source",
+    "SKIPPED_IN_POSITION / skipped_in_position flag (rules.skipped_in_position): no counterpart in scripts/backtest_trend.py or the B1 source; the one-position rule itself is from the backtest, the flag is a logging device",
+    "B1-L uses the same non-skipped signal set as B1-C",
+    "cap and extension rule below"
+  ],
+  "cap_rule": "PROPOSED (D14), not approved by the owner: 24-month calendar cap from forward start. At the cap with fewer than 20 closed B1-C trades the result is INCONCLUSIVE; the owner may extend ONCE by up to 12 months, and that extension must be recorded in docs/01-charter/DECISIONS.md BEFORE the owner reads any outcome. No other extension.",
+  "no_tuning_clause": "Any edit to any rule, parameter, symbol, variant definition or cost value is a new spec with a new spec_id and a new trial. This spec is never edited; a changed hash is invalidation, not an update.",
+  "symbols": "BTCUSDT only. ETHUSDT and SOLUSDT are separate future specs.",
+  "evidence_rules": "docs/06-plans/B1_FORWARD_PREREGISTRATION.md (PROPOSED until owner approval)",
+  "baseline": {
+    "trades": 149,
+    "mean_net_r": "+0.221",
+    "walk_forward_mean_net_r": "+0.152",
+    "recent_61_trades_mean_net_r": "-0.006",
+    "source": "docs/evidence/BACKTEST_TREND_BTC_FULL.md; docs/evidence/walk-forward/WALK_FORWARD_B1_BTCUSDT.md"
+  }
+}

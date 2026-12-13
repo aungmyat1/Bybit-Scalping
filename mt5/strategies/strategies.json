@@ -1,0 +1,3560 @@
+{
+  "schema": "BYBIT_MT5_STRATEGY_DB_V1",
+  "decision": "D25 (T-X1): procedure and tooling only; no Tester run by an agent. Readiness is computed from requirements; nothing here is an approval.",
+  "sources": {
+    "mt5-1144985": {
+      "note": "owner's MT5 programme clone, read-only"
+    },
+    "ag-edgelab": {
+      "note": "owner's EdgeLab clone, read-only",
+      "candidate_ledger_sha256": "cfd6ade5ec8ee48886be6ea1e065b7d9e5f722bfc3084ef4818964cfac426a90"
+    },
+    "data_admission_sha256": "22028cfa372176e63f422705531e9a11c01b641ca69bf685670d64488ac3bf54"
+  },
+  "candidates": [
+    {
+      "id": "ASW5R-V120-EURUSD-M15",
+      "name": "AG ASW 5R Asian range sweep",
+      "family": "session_sweep",
+      "version": "1.2.0",
+      "source_contract": {
+        "repo": "mt5-1144985",
+        "path": "Strategies/ObjectiveB/ag-contracts/ST_ASIAN_SWEEP_5R_V1_2_0.yaml",
+        "sha256": "c96221e69ad10bd016d072688c3cf791caaac9afe4bdb74be289cc50f5b34770"
+      },
+      "instruments": [
+        "EURUSD"
+      ],
+      "timeframe": "M15",
+      "mt5_ea": {
+        "repo": "mt5-1144985",
+        "path": "MQL5/Experts/P1144985/P1144985_AsianSweep5R.mq5",
+        "sha256": "edff6c01dc9b41238c2e547ec643ea1f59157c2315fc8e64109b156ed52b6058",
+        "note": "contract-to-EA correspondence not verified by this repo"
+      },
+      "magic": {
+        "value": null,
+        "reason": "mt5-1144985 AGENTS.md identity rule defines no strategy code for ASW 5R"
+      },
+      "status": {
+        "contract_status": {
+          "value": "LOGIC_FREEZE",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_ASIAN_SWEEP_5R_V1_2_0.yaml"
+        },
+        "edge_status": {
+          "value": "NOT_VERIFIED",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_ASIAN_SWEEP_5R_V1_2_0.yaml"
+        },
+        "mt5_gate_unit": {
+          "value": null,
+          "reason": "no unit in engineering/backtest_package",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "not in candidate_ledger.json; nearest analogue 'FX Asian sweep' DEV screen is ARCHIVED_DEV_SCREENS/UNVERIFIED (a different rule)",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "this_repo_verdict": {
+          "value": "NOT_RUN",
+          "source": "docs/04-strategies/THREE_METHODS_DECISION.md (M2 x EURUSD)"
+        },
+        "card_registry": {
+          "value": "C4 TEST",
+          "source": "mt5-1144985:claude/handoff/strategy-cards/REGISTRY-v4.md (DRAFT)"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2026-01-01",
+          "to": "2026-09-30",
+          "role": "EXPOSED_OR_DISPUTED_DO_NOT_TREAT_AS_HOLDOUT",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2026-11-01",
+          "to": "2028-10-31",
+          "role": "PROPOSED_PROTECTED_NO_ACCESS",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2017-01-01",
+          "to": "2017-12-01",
+          "role": "ANALOGUE_STV2_DEV_AND_OOS (HistData, different rule; context only)",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 73"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "EURUSD-VIP",
+        "verdict": "ADMIT",
+        "row_id": "EURUSD-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "contract-to-EA parity of P1144985_AsianSweep5R.mq5 against v1.2.0 not verified",
+        "split exits need ChatExec v0.22 per REGISTRY-v4 (live path; Tester EA behaviour unverified)"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "compiled_ex5_hash_matching_source: MISSING",
+        "inputs_set_values: MISSING",
+        "tester_model_real_ticks: OWNER",
+        "dev_val_hold_windows_unexposed: OWNER",
+        "cost_model_labelled_MODEL: MISSING",
+        "money_per_r: OWNER",
+        "market_state_definition: MISSING",
+        "python_parity_reference: MISSING",
+        "owner_dev_authorization: OWNER",
+        "unit_in_mt5_backtest_registry: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "rule_text",
+          "state": "HAVE",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_ASIAN_SWEEP_5R_V1_2_0.yaml v1.2.0"
+        },
+        {
+          "item": "ea_source_and_sha256",
+          "state": "HAVE",
+          "source": "MQL5/Experts/P1144985/P1144985_AsianSweep5R.mq5",
+          "sha256": "edff6c01dc9b41238c2e547ec643ea1f59157c2315fc8e64109b156ed52b6058"
+        },
+        {
+          "item": "compiled_ex5_hash_matching_source",
+          "state": "MISSING",
+          "source": "no .ex5 built from the listed .mq5 is hashed in a frozen record in this repo"
+        },
+        {
+          "item": "inputs_set_values",
+          "state": "MISSING",
+          "source": "no Tester .set preset for this unit in mt5-1144985 engineering/backtest_package"
+        },
+        {
+          "item": "symbol_and_broker_server",
+          "state": "HAVE",
+          "source": "VT Markets EURUSD-VIP (data_admission.csv)"
+        },
+        {
+          "item": "timeframe",
+          "state": "HAVE",
+          "source": "M15"
+        },
+        {
+          "item": "tester_model_real_ticks",
+          "state": "OWNER",
+          "source": "run_matrix.csv model must be 4 (every tick based on real ticks); real-tick history must exist in the owner's terminal for the window; MT5 still synthesises fills between ticks"
+        },
+        {
+          "item": "d0_data_admission",
+          "state": "HAVE",
+          "source": "mt5-1144985:claude/data_admission/data_admission.csv row EURUSD-VIP verdict ADMIT"
+        },
+        {
+          "item": "dev_val_hold_windows_unexposed",
+          "state": "OWNER",
+          "source": "DEV/VAL/HOLD dates not selected (data_admission.csv scope, owner L296); mt5/backtest/run_segments.csv has no rows for this candidate"
+        },
+        {
+          "item": "cost_model_labelled_MODEL",
+          "state": "MISSING",
+          "source": "commission OPEN in data_admission.csv (no written account-specific terms); no cost model version for VT symbols in this repo"
+        },
+        {
+          "item": "money_per_r",
+          "state": "OWNER",
+          "source": "owner-handled (risk management is the owner's); needed by mt5_backtest.to_edgelab_trades"
+        },
+        {
+          "item": "server_utc_offset",
+          "state": "HAVE",
+          "source": "data_admission.csv time_basis: server clock C2, UTC+2, UTC+3 in US DST"
+        },
+        {
+          "item": "market_state_definition",
+          "state": "MISSING",
+          "source": "no market-state (regime) definition for MT5 runs exists in this repo; to_edgelab_trades(regime_of=...) needs one"
+        },
+        {
+          "item": "python_parity_reference",
+          "state": "MISSING",
+          "source": "specs/m2-asian-sweep-fx-v1.json is a TRANSCRIPTION of the contract, not an executable reference"
+        },
+        {
+          "item": "owner_dev_authorization",
+          "state": "OWNER",
+          "source": "D25: agents never launch the Tester; mt5/backtest/gate_status.json mt5_launch_allowed=false"
+        },
+        {
+          "item": "unit_in_mt5_backtest_registry",
+          "state": "MISSING",
+          "source": "mt5/backtest/registry.json has only unit B1"
+        }
+      ],
+      "requirements_doc": "mt5/strategies/requirements/ASW5R-V120-EURUSD-M15.md",
+      "registry_unit": null
+    },
+    {
+      "id": "ASW5R-V120-GBPUSD-M15",
+      "name": "AG ASW 5R Asian range sweep",
+      "family": "session_sweep",
+      "version": "1.2.0",
+      "source_contract": {
+        "repo": "mt5-1144985",
+        "path": "Strategies/ObjectiveB/ag-contracts/ST_ASIAN_SWEEP_5R_V1_2_0.yaml",
+        "sha256": "c96221e69ad10bd016d072688c3cf791caaac9afe4bdb74be289cc50f5b34770"
+      },
+      "instruments": [
+        "GBPUSD"
+      ],
+      "timeframe": "M15",
+      "mt5_ea": {
+        "repo": "mt5-1144985",
+        "path": "MQL5/Experts/P1144985/P1144985_AsianSweep5R.mq5",
+        "sha256": "edff6c01dc9b41238c2e547ec643ea1f59157c2315fc8e64109b156ed52b6058",
+        "note": "contract-to-EA correspondence not verified by this repo"
+      },
+      "magic": {
+        "value": null,
+        "reason": "mt5-1144985 AGENTS.md identity rule defines no strategy code for ASW 5R"
+      },
+      "status": {
+        "contract_status": {
+          "value": "LOGIC_FREEZE",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_ASIAN_SWEEP_5R_V1_2_0.yaml"
+        },
+        "edge_status": {
+          "value": "NOT_VERIFIED",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_ASIAN_SWEEP_5R_V1_2_0.yaml"
+        },
+        "mt5_gate_unit": {
+          "value": null,
+          "reason": "no unit in engineering/backtest_package",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "not in candidate_ledger.json; nearest analogue 'FX Asian sweep' DEV screen is ARCHIVED_DEV_SCREENS/UNVERIFIED (a different rule)",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "this_repo_verdict": {
+          "value": "NOT_RUN",
+          "source": "docs/04-strategies/THREE_METHODS_DECISION.md (M2 x GBPUSD)"
+        },
+        "card_registry": {
+          "value": "C4 TEST",
+          "source": "mt5-1144985:claude/handoff/strategy-cards/REGISTRY-v4.md (DRAFT)"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2026-01-01",
+          "to": "2026-09-30",
+          "role": "EXPOSED_OR_DISPUTED_DO_NOT_TREAT_AS_HOLDOUT",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2026-11-01",
+          "to": "2028-10-31",
+          "role": "PROPOSED_PROTECTED_NO_ACCESS",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2017-01-01",
+          "to": "2017-12-01",
+          "role": "ANALOGUE_STV2_DEV_AND_OOS (HistData, different rule; context only)",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 73"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "GBPUSD-VIP",
+        "verdict": "ADMIT",
+        "row_id": "GBPUSD-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "contract-to-EA parity of P1144985_AsianSweep5R.mq5 against v1.2.0 not verified",
+        "split exits need ChatExec v0.22 per REGISTRY-v4 (live path; Tester EA behaviour unverified)"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "compiled_ex5_hash_matching_source: MISSING",
+        "inputs_set_values: MISSING",
+        "tester_model_real_ticks: OWNER",
+        "dev_val_hold_windows_unexposed: OWNER",
+        "cost_model_labelled_MODEL: MISSING",
+        "money_per_r: OWNER",
+        "market_state_definition: MISSING",
+        "python_parity_reference: MISSING",
+        "owner_dev_authorization: OWNER",
+        "unit_in_mt5_backtest_registry: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "rule_text",
+          "state": "HAVE",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_ASIAN_SWEEP_5R_V1_2_0.yaml v1.2.0"
+        },
+        {
+          "item": "ea_source_and_sha256",
+          "state": "HAVE",
+          "source": "MQL5/Experts/P1144985/P1144985_AsianSweep5R.mq5",
+          "sha256": "edff6c01dc9b41238c2e547ec643ea1f59157c2315fc8e64109b156ed52b6058"
+        },
+        {
+          "item": "compiled_ex5_hash_matching_source",
+          "state": "MISSING",
+          "source": "no .ex5 built from the listed .mq5 is hashed in a frozen record in this repo"
+        },
+        {
+          "item": "inputs_set_values",
+          "state": "MISSING",
+          "source": "no Tester .set preset for this unit in mt5-1144985 engineering/backtest_package"
+        },
+        {
+          "item": "symbol_and_broker_server",
+          "state": "HAVE",
+          "source": "VT Markets GBPUSD-VIP (data_admission.csv)"
+        },
+        {
+          "item": "timeframe",
+          "state": "HAVE",
+          "source": "M15"
+        },
+        {
+          "item": "tester_model_real_ticks",
+          "state": "OWNER",
+          "source": "run_matrix.csv model must be 4 (every tick based on real ticks); real-tick history must exist in the owner's terminal for the window; MT5 still synthesises fills between ticks"
+        },
+        {
+          "item": "d0_data_admission",
+          "state": "HAVE",
+          "source": "mt5-1144985:claude/data_admission/data_admission.csv row GBPUSD-VIP verdict ADMIT"
+        },
+        {
+          "item": "dev_val_hold_windows_unexposed",
+          "state": "OWNER",
+          "source": "DEV/VAL/HOLD dates not selected (data_admission.csv scope, owner L296); mt5/backtest/run_segments.csv has no rows for this candidate"
+        },
+        {
+          "item": "cost_model_labelled_MODEL",
+          "state": "MISSING",
+          "source": "commission OPEN in data_admission.csv (no written account-specific terms); no cost model version for VT symbols in this repo"
+        },
+        {
+          "item": "money_per_r",
+          "state": "OWNER",
+          "source": "owner-handled (risk management is the owner's); needed by mt5_backtest.to_edgelab_trades"
+        },
+        {
+          "item": "server_utc_offset",
+          "state": "HAVE",
+          "source": "data_admission.csv time_basis: server clock C2, UTC+2, UTC+3 in US DST"
+        },
+        {
+          "item": "market_state_definition",
+          "state": "MISSING",
+          "source": "no market-state (regime) definition for MT5 runs exists in this repo; to_edgelab_trades(regime_of=...) needs one"
+        },
+        {
+          "item": "python_parity_reference",
+          "state": "MISSING",
+          "source": "specs/m2-asian-sweep-fx-v1.json is a TRANSCRIPTION of the contract, not an executable reference"
+        },
+        {
+          "item": "owner_dev_authorization",
+          "state": "OWNER",
+          "source": "D25: agents never launch the Tester; mt5/backtest/gate_status.json mt5_launch_allowed=false"
+        },
+        {
+          "item": "unit_in_mt5_backtest_registry",
+          "state": "MISSING",
+          "source": "mt5/backtest/registry.json has only unit B1"
+        }
+      ],
+      "requirements_doc": "mt5/strategies/requirements/ASW5R-V120-GBPUSD-M15.md",
+      "registry_unit": null
+    },
+    {
+      "id": "ASW5R-V120-USDJPY-M15",
+      "name": "AG ASW 5R Asian range sweep",
+      "family": "session_sweep",
+      "version": "1.2.0",
+      "source_contract": {
+        "repo": "mt5-1144985",
+        "path": "Strategies/ObjectiveB/ag-contracts/ST_ASIAN_SWEEP_5R_V1_2_0.yaml",
+        "sha256": "c96221e69ad10bd016d072688c3cf791caaac9afe4bdb74be289cc50f5b34770"
+      },
+      "instruments": [
+        "USDJPY"
+      ],
+      "timeframe": "M15",
+      "mt5_ea": {
+        "repo": "mt5-1144985",
+        "path": "MQL5/Experts/P1144985/P1144985_AsianSweep5R.mq5",
+        "sha256": "edff6c01dc9b41238c2e547ec643ea1f59157c2315fc8e64109b156ed52b6058",
+        "note": "contract-to-EA correspondence not verified by this repo"
+      },
+      "magic": {
+        "value": null,
+        "reason": "mt5-1144985 AGENTS.md identity rule defines no strategy code for ASW 5R"
+      },
+      "status": {
+        "contract_status": {
+          "value": "LOGIC_FREEZE",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_ASIAN_SWEEP_5R_V1_2_0.yaml"
+        },
+        "edge_status": {
+          "value": "NOT_VERIFIED",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_ASIAN_SWEEP_5R_V1_2_0.yaml"
+        },
+        "mt5_gate_unit": {
+          "value": null,
+          "reason": "no unit in engineering/backtest_package",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "not in candidate_ledger.json; nearest analogue 'FX Asian sweep' DEV screen is ARCHIVED_DEV_SCREENS/UNVERIFIED (a different rule)",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "this_repo_verdict": {
+          "value": "NOT_RUN",
+          "source": "docs/04-strategies/THREE_METHODS_DECISION.md (M2 x USDJPY)"
+        },
+        "card_registry": {
+          "value": "C4 TEST",
+          "source": "mt5-1144985:claude/handoff/strategy-cards/REGISTRY-v4.md (DRAFT)"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2026-01-01",
+          "to": "2026-09-30",
+          "role": "EXPOSED_OR_DISPUTED_DO_NOT_TREAT_AS_HOLDOUT",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2026-11-01",
+          "to": "2028-10-31",
+          "role": "PROPOSED_PROTECTED_NO_ACCESS",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2017-01-01",
+          "to": "2017-12-01",
+          "role": "ANALOGUE_STV2_DEV_AND_OOS (HistData, different rule; context only)",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 73"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "USDJPY-VIP",
+        "verdict": "ADMIT",
+        "row_id": "USDJPY-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "contract-to-EA parity of P1144985_AsianSweep5R.mq5 against v1.2.0 not verified",
+        "split exits need ChatExec v0.22 per REGISTRY-v4 (live path; Tester EA behaviour unverified)"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "compiled_ex5_hash_matching_source: MISSING",
+        "inputs_set_values: MISSING",
+        "tester_model_real_ticks: OWNER",
+        "dev_val_hold_windows_unexposed: OWNER",
+        "cost_model_labelled_MODEL: MISSING",
+        "money_per_r: OWNER",
+        "market_state_definition: MISSING",
+        "python_parity_reference: MISSING",
+        "owner_dev_authorization: OWNER",
+        "unit_in_mt5_backtest_registry: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "rule_text",
+          "state": "HAVE",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_ASIAN_SWEEP_5R_V1_2_0.yaml v1.2.0"
+        },
+        {
+          "item": "ea_source_and_sha256",
+          "state": "HAVE",
+          "source": "MQL5/Experts/P1144985/P1144985_AsianSweep5R.mq5",
+          "sha256": "edff6c01dc9b41238c2e547ec643ea1f59157c2315fc8e64109b156ed52b6058"
+        },
+        {
+          "item": "compiled_ex5_hash_matching_source",
+          "state": "MISSING",
+          "source": "no .ex5 built from the listed .mq5 is hashed in a frozen record in this repo"
+        },
+        {
+          "item": "inputs_set_values",
+          "state": "MISSING",
+          "source": "no Tester .set preset for this unit in mt5-1144985 engineering/backtest_package"
+        },
+        {
+          "item": "symbol_and_broker_server",
+          "state": "HAVE",
+          "source": "VT Markets USDJPY-VIP (data_admission.csv)"
+        },
+        {
+          "item": "timeframe",
+          "state": "HAVE",
+          "source": "M15"
+        },
+        {
+          "item": "tester_model_real_ticks",
+          "state": "OWNER",
+          "source": "run_matrix.csv model must be 4 (every tick based on real ticks); real-tick history must exist in the owner's terminal for the window; MT5 still synthesises fills between ticks"
+        },
+        {
+          "item": "d0_data_admission",
+          "state": "HAVE",
+          "source": "mt5-1144985:claude/data_admission/data_admission.csv row USDJPY-VIP verdict ADMIT"
+        },
+        {
+          "item": "dev_val_hold_windows_unexposed",
+          "state": "OWNER",
+          "source": "DEV/VAL/HOLD dates not selected (data_admission.csv scope, owner L296); mt5/backtest/run_segments.csv has no rows for this candidate"
+        },
+        {
+          "item": "cost_model_labelled_MODEL",
+          "state": "MISSING",
+          "source": "commission OPEN in data_admission.csv (no written account-specific terms); no cost model version for VT symbols in this repo"
+        },
+        {
+          "item": "money_per_r",
+          "state": "OWNER",
+          "source": "owner-handled (risk management is the owner's); needed by mt5_backtest.to_edgelab_trades"
+        },
+        {
+          "item": "server_utc_offset",
+          "state": "HAVE",
+          "source": "data_admission.csv time_basis: server clock C2, UTC+2, UTC+3 in US DST"
+        },
+        {
+          "item": "market_state_definition",
+          "state": "MISSING",
+          "source": "no market-state (regime) definition for MT5 runs exists in this repo; to_edgelab_trades(regime_of=...) needs one"
+        },
+        {
+          "item": "python_parity_reference",
+          "state": "MISSING",
+          "source": "specs/m2-asian-sweep-fx-v1.json is a TRANSCRIPTION of the contract, not an executable reference"
+        },
+        {
+          "item": "owner_dev_authorization",
+          "state": "OWNER",
+          "source": "D25: agents never launch the Tester; mt5/backtest/gate_status.json mt5_launch_allowed=false"
+        },
+        {
+          "item": "unit_in_mt5_backtest_registry",
+          "state": "MISSING",
+          "source": "mt5/backtest/registry.json has only unit B1"
+        }
+      ],
+      "requirements_doc": "mt5/strategies/requirements/ASW5R-V120-USDJPY-M15.md",
+      "registry_unit": null
+    },
+    {
+      "id": "ASW5R-V120-XAUUSD-M15",
+      "name": "AG ASW 5R Asian range sweep",
+      "family": "session_sweep",
+      "version": "1.2.0",
+      "source_contract": {
+        "repo": "mt5-1144985",
+        "path": "Strategies/ObjectiveB/ag-contracts/ST_ASIAN_SWEEP_5R_V1_2_0.yaml",
+        "sha256": "c96221e69ad10bd016d072688c3cf791caaac9afe4bdb74be289cc50f5b34770"
+      },
+      "instruments": [
+        "XAUUSD"
+      ],
+      "timeframe": "M15",
+      "mt5_ea": {
+        "repo": "mt5-1144985",
+        "path": "MQL5/Experts/P1144985/P1144985_AsianSweep5R.mq5",
+        "sha256": "edff6c01dc9b41238c2e547ec643ea1f59157c2315fc8e64109b156ed52b6058",
+        "note": "contract-to-EA correspondence not verified by this repo"
+      },
+      "magic": {
+        "value": null,
+        "reason": "mt5-1144985 AGENTS.md identity rule defines no strategy code for ASW 5R"
+      },
+      "status": {
+        "contract_status": {
+          "value": "LOGIC_FREEZE",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_ASIAN_SWEEP_5R_V1_2_0.yaml"
+        },
+        "edge_status": {
+          "value": "NOT_VERIFIED",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_ASIAN_SWEEP_5R_V1_2_0.yaml"
+        },
+        "mt5_gate_unit": {
+          "value": null,
+          "reason": "no unit in engineering/backtest_package",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "not in candidate_ledger.json; nearest analogue 'FX Asian sweep' DEV screen is ARCHIVED_DEV_SCREENS/UNVERIFIED (a different rule)",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "this_repo_verdict": {
+          "value": "NOT_RUN",
+          "source": "docs/04-strategies/THREE_METHODS_DECISION.md (M2 x XAUUSD)"
+        },
+        "card_registry": {
+          "value": "C4 TEST",
+          "source": "mt5-1144985:claude/handoff/strategy-cards/REGISTRY-v4.md (DRAFT)"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2026-01-01",
+          "to": "2026-09-30",
+          "role": "EXPOSED_OR_DISPUTED_DO_NOT_TREAT_AS_HOLDOUT",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2026-11-01",
+          "to": "2028-10-31",
+          "role": "PROPOSED_PROTECTED_NO_ACCESS",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2017-01-01",
+          "to": "2017-12-01",
+          "role": "ANALOGUE_STV2_DEV_AND_OOS (HistData, different rule; context only)",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 73"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "XAUUSD-VIP",
+        "verdict": "ADMIT",
+        "row_id": "XAUUSD-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "contract-to-EA parity of P1144985_AsianSweep5R.mq5 against v1.2.0 not verified",
+        "split exits need ChatExec v0.22 per REGISTRY-v4 (live path; Tester EA behaviour unverified)"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "compiled_ex5_hash_matching_source: MISSING",
+        "inputs_set_values: MISSING",
+        "tester_model_real_ticks: OWNER",
+        "dev_val_hold_windows_unexposed: OWNER",
+        "cost_model_labelled_MODEL: MISSING",
+        "money_per_r: OWNER",
+        "market_state_definition: MISSING",
+        "python_parity_reference: MISSING",
+        "owner_dev_authorization: OWNER",
+        "unit_in_mt5_backtest_registry: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "rule_text",
+          "state": "HAVE",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_ASIAN_SWEEP_5R_V1_2_0.yaml v1.2.0"
+        },
+        {
+          "item": "ea_source_and_sha256",
+          "state": "HAVE",
+          "source": "MQL5/Experts/P1144985/P1144985_AsianSweep5R.mq5",
+          "sha256": "edff6c01dc9b41238c2e547ec643ea1f59157c2315fc8e64109b156ed52b6058"
+        },
+        {
+          "item": "compiled_ex5_hash_matching_source",
+          "state": "MISSING",
+          "source": "no .ex5 built from the listed .mq5 is hashed in a frozen record in this repo"
+        },
+        {
+          "item": "inputs_set_values",
+          "state": "MISSING",
+          "source": "no Tester .set preset for this unit in mt5-1144985 engineering/backtest_package"
+        },
+        {
+          "item": "symbol_and_broker_server",
+          "state": "HAVE",
+          "source": "VT Markets XAUUSD-VIP (data_admission.csv)"
+        },
+        {
+          "item": "timeframe",
+          "state": "HAVE",
+          "source": "M15"
+        },
+        {
+          "item": "tester_model_real_ticks",
+          "state": "OWNER",
+          "source": "run_matrix.csv model must be 4 (every tick based on real ticks); real-tick history must exist in the owner's terminal for the window; MT5 still synthesises fills between ticks"
+        },
+        {
+          "item": "d0_data_admission",
+          "state": "HAVE",
+          "source": "mt5-1144985:claude/data_admission/data_admission.csv row XAUUSD-VIP verdict ADMIT"
+        },
+        {
+          "item": "dev_val_hold_windows_unexposed",
+          "state": "OWNER",
+          "source": "DEV/VAL/HOLD dates not selected (data_admission.csv scope, owner L296); mt5/backtest/run_segments.csv has no rows for this candidate"
+        },
+        {
+          "item": "cost_model_labelled_MODEL",
+          "state": "MISSING",
+          "source": "commission OPEN in data_admission.csv (no written account-specific terms); no cost model version for VT symbols in this repo"
+        },
+        {
+          "item": "money_per_r",
+          "state": "OWNER",
+          "source": "owner-handled (risk management is the owner's); needed by mt5_backtest.to_edgelab_trades"
+        },
+        {
+          "item": "server_utc_offset",
+          "state": "HAVE",
+          "source": "data_admission.csv time_basis: server clock C2, UTC+2, UTC+3 in US DST"
+        },
+        {
+          "item": "market_state_definition",
+          "state": "MISSING",
+          "source": "no market-state (regime) definition for MT5 runs exists in this repo; to_edgelab_trades(regime_of=...) needs one"
+        },
+        {
+          "item": "python_parity_reference",
+          "state": "MISSING",
+          "source": "specs/m2-asian-sweep-fx-v1.json is a TRANSCRIPTION of the contract, not an executable reference"
+        },
+        {
+          "item": "owner_dev_authorization",
+          "state": "OWNER",
+          "source": "D25: agents never launch the Tester; mt5/backtest/gate_status.json mt5_launch_allowed=false"
+        },
+        {
+          "item": "unit_in_mt5_backtest_registry",
+          "state": "MISSING",
+          "source": "mt5/backtest/registry.json has only unit B1"
+        }
+      ],
+      "requirements_doc": "mt5/strategies/requirements/ASW5R-V120-XAUUSD-M15.md",
+      "registry_unit": null
+    },
+    {
+      "id": "ASW5R-V113-SUPERSEDED",
+      "name": "AG ASW 5R Asian range sweep (v1.1.3)",
+      "family": "session_sweep",
+      "version": "1.1.3",
+      "source_contract": {
+        "repo": "mt5-1144985",
+        "path": "Strategies/ObjectiveB/ag-contracts/ST_ASIAN_SWEEP_5R_V1_1_1_3.yaml",
+        "sha256": "143c1848abdad3ef669c48e581131114927e470be3b1957b57b175b44752e545"
+      },
+      "instruments": [
+        "EURUSD",
+        "GBPUSD",
+        "USDJPY",
+        "AUDUSD",
+        "XAUUSD"
+      ],
+      "timeframe": "M15",
+      "mt5_ea": null,
+      "magic": {
+        "value": null,
+        "reason": "no strategy code for ASW 5R"
+      },
+      "status": {
+        "contract_status": {
+          "value": "CANDIDATE_PENDING_OWNER_CONFIRM",
+          "source": "ST_ASIAN_SWEEP_5R_V1_1_1_3.yaml"
+        }
+      },
+      "exposure": [],
+      "data_admission": null,
+      "unresolved_semantics": [],
+      "closed": true,
+      "readiness": "CLOSED",
+      "blockers": [
+        "SUPERSEDED by v1.2.0 (LOGIC_FREEZE); do not test"
+      ],
+      "requirements": [],
+      "requirements_doc": null,
+      "registry_unit": null
+    },
+    {
+      "id": "S1_FX_EURUSD-M5",
+      "name": "FX SweepRetest (engineering package unit)",
+      "family": "sweep_retest",
+      "version": null,
+      "source_contract": null,
+      "instruments": [
+        "EURUSD"
+      ],
+      "timeframe": "M5",
+      "mt5_ea": {
+        "repo": "mt5-1144985",
+        "path": "MQL5/Experts/P1144985/P1144985_SweepRetest.mq5",
+        "sha256": "285f4fa12b179e431eab36360a996101f998ad75347e7f35b987f8f3367c40b6",
+        "note": "matches engineering/backtest_package/registry.json source_hashes"
+      },
+      "magic": {
+        "value": 114498511,
+        "source": "mt5-1144985:engineering/backtest_package/registry.json and mt5-1144985:AGENTS.md (Magic = 114498500 + strategy*10 + symbol; strategy 1=FX 2=CRYPTO 3=LSMC 4=EMA_PULLBACK 5=CHAT; symbol 1=EURUSD 2=GBPUSD 3=USDJPY 4=BTCUSD 5=ETHUSD 6=XAUUSD)"
+      },
+      "status": {
+        "contract_status": {
+          "value": null,
+          "reason": "no ag-contract for FX SweepRetest in Strategies/ObjectiveB/ag-contracts"
+        },
+        "edge_status": {
+          "value": null,
+          "reason": "no contract",
+          "source": null
+        },
+        "mt5_gate_unit": {
+          "value": "BLOCKED_D0",
+          "unit": "S1_FX_EURUSD",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "no FX SweepRetest row; BTC sweep retest v2 is a different symbol",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "this_repo_verdict": {
+          "value": null,
+          "reason": "not in THREE_METHODS matrix"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2026-01-01",
+          "to": "2026-09-30",
+          "role": "EXPOSED_OR_DISPUTED_DO_NOT_TREAT_AS_HOLDOUT",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2026-11-01",
+          "to": "2028-10-31",
+          "role": "PROPOSED_PROTECTED_NO_ACCESS",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "EURUSD-VIP",
+        "verdict": "ADMIT",
+        "row_id": "EURUSD-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "rule text for FX SweepRetest not found in the sources; EA is the only definition"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "rule_text: MISSING",
+        "compiled_ex5_hash_matching_source: MISSING",
+        "tester_model_real_ticks: OWNER",
+        "dev_val_hold_windows_unexposed: OWNER",
+        "cost_model_labelled_MODEL: MISSING",
+        "money_per_r: OWNER",
+        "market_state_definition: MISSING",
+        "python_parity_reference: MISSING",
+        "owner_dev_authorization: OWNER",
+        "unit_in_mt5_backtest_registry: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "rule_text",
+          "state": "MISSING",
+          "source": "no contract file; EA source only"
+        },
+        {
+          "item": "ea_source_and_sha256",
+          "state": "HAVE",
+          "source": "MQL5/Experts/P1144985/P1144985_SweepRetest.mq5",
+          "sha256": "285f4fa12b179e431eab36360a996101f998ad75347e7f35b987f8f3367c40b6"
+        },
+        {
+          "item": "compiled_ex5_hash_matching_source",
+          "state": "MISSING",
+          "source": "no .ex5 built from the listed .mq5 is hashed in a frozen record in this repo"
+        },
+        {
+          "item": "inputs_set_values",
+          "state": "HAVE",
+          "source": "mt5-1144985:engineering/backtest_package (source_preset FX_SweepRetest_EURUSD_M5_Tester.set)"
+        },
+        {
+          "item": "symbol_and_broker_server",
+          "state": "HAVE",
+          "source": "VT Markets EURUSD-VIP (data_admission.csv)"
+        },
+        {
+          "item": "timeframe",
+          "state": "HAVE",
+          "source": "M5"
+        },
+        {
+          "item": "tester_model_real_ticks",
+          "state": "OWNER",
+          "source": "run_matrix.csv model must be 4 (every tick based on real ticks); real-tick history must exist in the owner's terminal for the window; MT5 still synthesises fills between ticks"
+        },
+        {
+          "item": "d0_data_admission",
+          "state": "HAVE",
+          "source": "mt5-1144985:claude/data_admission/data_admission.csv row EURUSD-VIP verdict ADMIT"
+        },
+        {
+          "item": "dev_val_hold_windows_unexposed",
+          "state": "OWNER",
+          "source": "DEV/VAL/HOLD dates not selected (data_admission.csv scope, owner L296); mt5/backtest/run_segments.csv has no rows for this candidate"
+        },
+        {
+          "item": "cost_model_labelled_MODEL",
+          "state": "MISSING",
+          "source": "commission OPEN in data_admission.csv (no written account-specific terms); no cost model version for VT symbols in this repo"
+        },
+        {
+          "item": "money_per_r",
+          "state": "OWNER",
+          "source": "owner-handled (risk management is the owner's); needed by mt5_backtest.to_edgelab_trades"
+        },
+        {
+          "item": "server_utc_offset",
+          "state": "HAVE",
+          "source": "data_admission.csv time_basis: server clock C2, UTC+2, UTC+3 in US DST"
+        },
+        {
+          "item": "market_state_definition",
+          "state": "MISSING",
+          "source": "no market-state (regime) definition for MT5 runs exists in this repo; to_edgelab_trades(regime_of=...) needs one"
+        },
+        {
+          "item": "python_parity_reference",
+          "state": "MISSING",
+          "source": "no Python reference implementation of this rule in this repo"
+        },
+        {
+          "item": "owner_dev_authorization",
+          "state": "OWNER",
+          "source": "D25: agents never launch the Tester; mt5/backtest/gate_status.json mt5_launch_allowed=false"
+        },
+        {
+          "item": "unit_in_mt5_backtest_registry",
+          "state": "MISSING",
+          "source": "mt5/backtest/registry.json has only unit B1"
+        }
+      ],
+      "requirements_doc": "mt5/strategies/requirements/S1_FX_EURUSD-M5.md",
+      "registry_unit": null
+    },
+    {
+      "id": "S1_FX_GBPUSD-M5",
+      "name": "FX SweepRetest (engineering package unit)",
+      "family": "sweep_retest",
+      "version": null,
+      "source_contract": null,
+      "instruments": [
+        "GBPUSD"
+      ],
+      "timeframe": "M5",
+      "mt5_ea": {
+        "repo": "mt5-1144985",
+        "path": "MQL5/Experts/P1144985/P1144985_SweepRetest.mq5",
+        "sha256": "285f4fa12b179e431eab36360a996101f998ad75347e7f35b987f8f3367c40b6",
+        "note": "matches engineering/backtest_package/registry.json source_hashes"
+      },
+      "magic": {
+        "value": 114498512,
+        "source": "mt5-1144985:engineering/backtest_package/registry.json and mt5-1144985:AGENTS.md (Magic = 114498500 + strategy*10 + symbol; strategy 1=FX 2=CRYPTO 3=LSMC 4=EMA_PULLBACK 5=CHAT; symbol 1=EURUSD 2=GBPUSD 3=USDJPY 4=BTCUSD 5=ETHUSD 6=XAUUSD)"
+      },
+      "status": {
+        "contract_status": {
+          "value": null,
+          "reason": "no ag-contract for FX SweepRetest in Strategies/ObjectiveB/ag-contracts"
+        },
+        "edge_status": {
+          "value": null,
+          "reason": "no contract",
+          "source": null
+        },
+        "mt5_gate_unit": {
+          "value": "BLOCKED_D0",
+          "unit": "S1_FX_GBPUSD",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "no FX SweepRetest row; BTC sweep retest v2 is a different symbol",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "this_repo_verdict": {
+          "value": null,
+          "reason": "not in THREE_METHODS matrix"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2026-01-01",
+          "to": "2026-09-30",
+          "role": "EXPOSED_OR_DISPUTED_DO_NOT_TREAT_AS_HOLDOUT",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2026-11-01",
+          "to": "2028-10-31",
+          "role": "PROPOSED_PROTECTED_NO_ACCESS",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "GBPUSD-VIP",
+        "verdict": "ADMIT",
+        "row_id": "GBPUSD-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "rule text for FX SweepRetest not found in the sources; EA is the only definition"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "rule_text: MISSING",
+        "compiled_ex5_hash_matching_source: MISSING",
+        "tester_model_real_ticks: OWNER",
+        "dev_val_hold_windows_unexposed: OWNER",
+        "cost_model_labelled_MODEL: MISSING",
+        "money_per_r: OWNER",
+        "market_state_definition: MISSING",
+        "python_parity_reference: MISSING",
+        "owner_dev_authorization: OWNER",
+        "unit_in_mt5_backtest_registry: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "rule_text",
+          "state": "MISSING",
+          "source": "no contract file; EA source only"
+        },
+        {
+          "item": "ea_source_and_sha256",
+          "state": "HAVE",
+          "source": "MQL5/Experts/P1144985/P1144985_SweepRetest.mq5",
+          "sha256": "285f4fa12b179e431eab36360a996101f998ad75347e7f35b987f8f3367c40b6"
+        },
+        {
+          "item": "compiled_ex5_hash_matching_source",
+          "state": "MISSING",
+          "source": "no .ex5 built from the listed .mq5 is hashed in a frozen record in this repo"
+        },
+        {
+          "item": "inputs_set_values",
+          "state": "HAVE",
+          "source": "mt5-1144985:engineering/backtest_package (source_preset FX_SweepRetest_GBPUSD_M5_Tester.set)"
+        },
+        {
+          "item": "symbol_and_broker_server",
+          "state": "HAVE",
+          "source": "VT Markets GBPUSD-VIP (data_admission.csv)"
+        },
+        {
+          "item": "timeframe",
+          "state": "HAVE",
+          "source": "M5"
+        },
+        {
+          "item": "tester_model_real_ticks",
+          "state": "OWNER",
+          "source": "run_matrix.csv model must be 4 (every tick based on real ticks); real-tick history must exist in the owner's terminal for the window; MT5 still synthesises fills between ticks"
+        },
+        {
+          "item": "d0_data_admission",
+          "state": "HAVE",
+          "source": "mt5-1144985:claude/data_admission/data_admission.csv row GBPUSD-VIP verdict ADMIT"
+        },
+        {
+          "item": "dev_val_hold_windows_unexposed",
+          "state": "OWNER",
+          "source": "DEV/VAL/HOLD dates not selected (data_admission.csv scope, owner L296); mt5/backtest/run_segments.csv has no rows for this candidate"
+        },
+        {
+          "item": "cost_model_labelled_MODEL",
+          "state": "MISSING",
+          "source": "commission OPEN in data_admission.csv (no written account-specific terms); no cost model version for VT symbols in this repo"
+        },
+        {
+          "item": "money_per_r",
+          "state": "OWNER",
+          "source": "owner-handled (risk management is the owner's); needed by mt5_backtest.to_edgelab_trades"
+        },
+        {
+          "item": "server_utc_offset",
+          "state": "HAVE",
+          "source": "data_admission.csv time_basis: server clock C2, UTC+2, UTC+3 in US DST"
+        },
+        {
+          "item": "market_state_definition",
+          "state": "MISSING",
+          "source": "no market-state (regime) definition for MT5 runs exists in this repo; to_edgelab_trades(regime_of=...) needs one"
+        },
+        {
+          "item": "python_parity_reference",
+          "state": "MISSING",
+          "source": "no Python reference implementation of this rule in this repo"
+        },
+        {
+          "item": "owner_dev_authorization",
+          "state": "OWNER",
+          "source": "D25: agents never launch the Tester; mt5/backtest/gate_status.json mt5_launch_allowed=false"
+        },
+        {
+          "item": "unit_in_mt5_backtest_registry",
+          "state": "MISSING",
+          "source": "mt5/backtest/registry.json has only unit B1"
+        }
+      ],
+      "requirements_doc": "mt5/strategies/requirements/S1_FX_GBPUSD-M5.md",
+      "registry_unit": null
+    },
+    {
+      "id": "S1_FX_USDJPY-M5",
+      "name": "FX SweepRetest (engineering package unit)",
+      "family": "sweep_retest",
+      "version": null,
+      "source_contract": null,
+      "instruments": [
+        "USDJPY"
+      ],
+      "timeframe": "M5",
+      "mt5_ea": {
+        "repo": "mt5-1144985",
+        "path": "MQL5/Experts/P1144985/P1144985_SweepRetest.mq5",
+        "sha256": "285f4fa12b179e431eab36360a996101f998ad75347e7f35b987f8f3367c40b6",
+        "note": "matches engineering/backtest_package/registry.json source_hashes"
+      },
+      "magic": {
+        "value": 114498513,
+        "source": "mt5-1144985:engineering/backtest_package/registry.json and mt5-1144985:AGENTS.md (Magic = 114498500 + strategy*10 + symbol; strategy 1=FX 2=CRYPTO 3=LSMC 4=EMA_PULLBACK 5=CHAT; symbol 1=EURUSD 2=GBPUSD 3=USDJPY 4=BTCUSD 5=ETHUSD 6=XAUUSD)"
+      },
+      "status": {
+        "contract_status": {
+          "value": null,
+          "reason": "no ag-contract for FX SweepRetest in Strategies/ObjectiveB/ag-contracts"
+        },
+        "edge_status": {
+          "value": null,
+          "reason": "no contract",
+          "source": null
+        },
+        "mt5_gate_unit": {
+          "value": "BLOCKED_D0",
+          "unit": "S1_FX_USDJPY",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "no FX SweepRetest row; BTC sweep retest v2 is a different symbol",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "this_repo_verdict": {
+          "value": null,
+          "reason": "not in THREE_METHODS matrix"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2026-01-01",
+          "to": "2026-09-30",
+          "role": "EXPOSED_OR_DISPUTED_DO_NOT_TREAT_AS_HOLDOUT",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2026-11-01",
+          "to": "2028-10-31",
+          "role": "PROPOSED_PROTECTED_NO_ACCESS",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "USDJPY-VIP",
+        "verdict": "ADMIT",
+        "row_id": "USDJPY-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "rule text for FX SweepRetest not found in the sources; EA is the only definition"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "rule_text: MISSING",
+        "compiled_ex5_hash_matching_source: MISSING",
+        "tester_model_real_ticks: OWNER",
+        "dev_val_hold_windows_unexposed: OWNER",
+        "cost_model_labelled_MODEL: MISSING",
+        "money_per_r: OWNER",
+        "market_state_definition: MISSING",
+        "python_parity_reference: MISSING",
+        "owner_dev_authorization: OWNER",
+        "unit_in_mt5_backtest_registry: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "rule_text",
+          "state": "MISSING",
+          "source": "no contract file; EA source only"
+        },
+        {
+          "item": "ea_source_and_sha256",
+          "state": "HAVE",
+          "source": "MQL5/Experts/P1144985/P1144985_SweepRetest.mq5",
+          "sha256": "285f4fa12b179e431eab36360a996101f998ad75347e7f35b987f8f3367c40b6"
+        },
+        {
+          "item": "compiled_ex5_hash_matching_source",
+          "state": "MISSING",
+          "source": "no .ex5 built from the listed .mq5 is hashed in a frozen record in this repo"
+        },
+        {
+          "item": "inputs_set_values",
+          "state": "HAVE",
+          "source": "mt5-1144985:engineering/backtest_package (source_preset FX_SweepRetest_USDJPY_M5_Tester.set)"
+        },
+        {
+          "item": "symbol_and_broker_server",
+          "state": "HAVE",
+          "source": "VT Markets USDJPY-VIP (data_admission.csv)"
+        },
+        {
+          "item": "timeframe",
+          "state": "HAVE",
+          "source": "M5"
+        },
+        {
+          "item": "tester_model_real_ticks",
+          "state": "OWNER",
+          "source": "run_matrix.csv model must be 4 (every tick based on real ticks); real-tick history must exist in the owner's terminal for the window; MT5 still synthesises fills between ticks"
+        },
+        {
+          "item": "d0_data_admission",
+          "state": "HAVE",
+          "source": "mt5-1144985:claude/data_admission/data_admission.csv row USDJPY-VIP verdict ADMIT"
+        },
+        {
+          "item": "dev_val_hold_windows_unexposed",
+          "state": "OWNER",
+          "source": "DEV/VAL/HOLD dates not selected (data_admission.csv scope, owner L296); mt5/backtest/run_segments.csv has no rows for this candidate"
+        },
+        {
+          "item": "cost_model_labelled_MODEL",
+          "state": "MISSING",
+          "source": "commission OPEN in data_admission.csv (no written account-specific terms); no cost model version for VT symbols in this repo"
+        },
+        {
+          "item": "money_per_r",
+          "state": "OWNER",
+          "source": "owner-handled (risk management is the owner's); needed by mt5_backtest.to_edgelab_trades"
+        },
+        {
+          "item": "server_utc_offset",
+          "state": "HAVE",
+          "source": "data_admission.csv time_basis: server clock C2, UTC+2, UTC+3 in US DST"
+        },
+        {
+          "item": "market_state_definition",
+          "state": "MISSING",
+          "source": "no market-state (regime) definition for MT5 runs exists in this repo; to_edgelab_trades(regime_of=...) needs one"
+        },
+        {
+          "item": "python_parity_reference",
+          "state": "MISSING",
+          "source": "no Python reference implementation of this rule in this repo"
+        },
+        {
+          "item": "owner_dev_authorization",
+          "state": "OWNER",
+          "source": "D25: agents never launch the Tester; mt5/backtest/gate_status.json mt5_launch_allowed=false"
+        },
+        {
+          "item": "unit_in_mt5_backtest_registry",
+          "state": "MISSING",
+          "source": "mt5/backtest/registry.json has only unit B1"
+        }
+      ],
+      "requirements_doc": "mt5/strategies/requirements/S1_FX_USDJPY-M5.md",
+      "registry_unit": null
+    },
+    {
+      "id": "S2_CRYPTO_BTCUSD-M5",
+      "name": "Crypto CFD sweep retest (engineering package unit)",
+      "family": "sweep_retest",
+      "version": "1.1.0",
+      "source_contract": {
+        "repo": "mt5-1144985",
+        "path": "Strategies/ObjectiveB/ag-contracts/ST_CRYPTO_CFD_SWEEP_RETEST_V1_1_0.yaml",
+        "sha256": "6daa590b9a8bf0ba3427c718b12c2f23d414aaca9973cf5fd2b32694b1fca90b"
+      },
+      "instruments": [
+        "BTCUSD"
+      ],
+      "timeframe": "M5",
+      "mt5_ea": {
+        "repo": "mt5-1144985",
+        "path": "MQL5/Experts/P1144985/P1144985_SweepRetest.mq5",
+        "sha256": "285f4fa12b179e431eab36360a996101f998ad75347e7f35b987f8f3367c40b6",
+        "note": "matches engineering/backtest_package/registry.json source_hashes"
+      },
+      "magic": {
+        "value": 114498524,
+        "source": "mt5-1144985:engineering/backtest_package/registry.json and mt5-1144985:AGENTS.md (Magic = 114498500 + strategy*10 + symbol; strategy 1=FX 2=CRYPTO 3=LSMC 4=EMA_PULLBACK 5=CHAT; symbol 1=EURUSD 2=GBPUSD 3=USDJPY 4=BTCUSD 5=ETHUSD 6=XAUUSD)"
+      },
+      "status": {
+        "contract_status": {
+          "value": "RESEARCH_ONLY_CONTRACT",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_CRYPTO_CFD_SWEEP_RETEST_V1_1_0.yaml"
+        },
+        "edge_status": {
+          "value": "NOT_VERIFIED",
+          "reason": null,
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_CRYPTO_CFD_SWEEP_RETEST_V1_1_0.yaml"
+        },
+        "mt5_gate_unit": {
+          "value": "BLOCKED_D0",
+          "unit": "S2_CRYPTO_BTCUSD",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        },
+        "edgelab_verdict": {
+          "value": "VERIFICATION_RECORD_ONLY / INSUFFICIENT_EVIDENCE (ST_LIQUIDITY_SWEEP_RETEST_V1, BTC sweep retest v2; refused)",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "this_repo_verdict": {
+          "value": "INSUFFICIENT_EVIDENCE (M3 x BTC, Bybit data, V0 only)",
+          "source": "docs/04-strategies/THREE_METHODS_DECISION.md"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2026-01-01",
+          "to": "2026-09-30",
+          "role": "EXPOSED_OR_DISPUTED_DO_NOT_TREAT_AS_HOLDOUT",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2026-11-01",
+          "to": "2028-10-31",
+          "role": "PROPOSED_PROTECTED_NO_ACCESS",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "BTCUSD",
+        "verdict": "REJECT",
+        "row_id": "BTCUSD",
+        "scope": "D0 REJECT 2026-11-05 (DATA_FAIL, 2.6448% unexplained gaps; no ticks 2025-11-08/09); reopen only with written VT crypto schedule or a new export passing D0",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "contract risk policy RISK_POLICY_AMBIGUOUS",
+        "contract is RESEARCH_ONLY_UNREGISTERED",
+        "EA (SweepRetest) to contract parity not verified"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "compiled_ex5_hash_matching_source: MISSING",
+        "tester_model_real_ticks: OWNER",
+        "d0_data_admission: MISSING",
+        "dev_val_hold_windows_unexposed: OWNER",
+        "cost_model_labelled_MODEL: MISSING",
+        "money_per_r: OWNER",
+        "market_state_definition: MISSING",
+        "python_parity_reference: MISSING",
+        "owner_dev_authorization: OWNER",
+        "unit_in_mt5_backtest_registry: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "rule_text",
+          "state": "HAVE",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_CRYPTO_CFD_SWEEP_RETEST_V1_1_0.yaml v1.1.0"
+        },
+        {
+          "item": "ea_source_and_sha256",
+          "state": "HAVE",
+          "source": "MQL5/Experts/P1144985/P1144985_SweepRetest.mq5",
+          "sha256": "285f4fa12b179e431eab36360a996101f998ad75347e7f35b987f8f3367c40b6"
+        },
+        {
+          "item": "compiled_ex5_hash_matching_source",
+          "state": "MISSING",
+          "source": "no .ex5 built from the listed .mq5 is hashed in a frozen record in this repo"
+        },
+        {
+          "item": "inputs_set_values",
+          "state": "HAVE",
+          "source": "mt5-1144985:engineering/backtest_package (source_preset CRYPTO_SweepRetest_BTCUSD_M5_Tester.set)"
+        },
+        {
+          "item": "symbol_and_broker_server",
+          "state": "HAVE",
+          "source": "VT Markets BTCUSD (data_admission.csv)"
+        },
+        {
+          "item": "timeframe",
+          "state": "HAVE",
+          "source": "M5"
+        },
+        {
+          "item": "tester_model_real_ticks",
+          "state": "OWNER",
+          "source": "run_matrix.csv model must be 4 (every tick based on real ticks); real-tick history must exist in the owner's terminal for the window; MT5 still synthesises fills between ticks"
+        },
+        {
+          "item": "d0_data_admission",
+          "state": "MISSING",
+          "source": "mt5-1144985:claude/data_admission/data_admission.csv row BTCUSD verdict REJECT"
+        },
+        {
+          "item": "dev_val_hold_windows_unexposed",
+          "state": "OWNER",
+          "source": "DEV/VAL/HOLD dates not selected (data_admission.csv scope, owner L296); mt5/backtest/run_segments.csv has no rows for this candidate"
+        },
+        {
+          "item": "cost_model_labelled_MODEL",
+          "state": "MISSING",
+          "source": "commission OPEN in data_admission.csv (no written account-specific terms); no cost model version for VT symbols in this repo"
+        },
+        {
+          "item": "money_per_r",
+          "state": "OWNER",
+          "source": "owner-handled (risk management is the owner's); needed by mt5_backtest.to_edgelab_trades"
+        },
+        {
+          "item": "server_utc_offset",
+          "state": "HAVE",
+          "source": "data_admission.csv time_basis: server clock C2, UTC+2, UTC+3 in US DST"
+        },
+        {
+          "item": "market_state_definition",
+          "state": "MISSING",
+          "source": "no market-state (regime) definition for MT5 runs exists in this repo; to_edgelab_trades(regime_of=...) needs one"
+        },
+        {
+          "item": "python_parity_reference",
+          "state": "MISSING",
+          "source": "no Python reference implementation of this rule in this repo"
+        },
+        {
+          "item": "owner_dev_authorization",
+          "state": "OWNER",
+          "source": "D25: agents never launch the Tester; mt5/backtest/gate_status.json mt5_launch_allowed=false"
+        },
+        {
+          "item": "unit_in_mt5_backtest_registry",
+          "state": "MISSING",
+          "source": "mt5/backtest/registry.json has only unit B1"
+        }
+      ],
+      "requirements_doc": "mt5/strategies/requirements/S2_CRYPTO_BTCUSD-M5.md",
+      "registry_unit": null
+    },
+    {
+      "id": "S2_CRYPTO_ETHUSD-M5",
+      "name": "Crypto CFD sweep retest (engineering package unit)",
+      "family": "sweep_retest",
+      "version": "1.1.0",
+      "source_contract": {
+        "repo": "mt5-1144985",
+        "path": "Strategies/ObjectiveB/ag-contracts/ST_CRYPTO_CFD_SWEEP_RETEST_V1_1_0.yaml",
+        "sha256": "6daa590b9a8bf0ba3427c718b12c2f23d414aaca9973cf5fd2b32694b1fca90b"
+      },
+      "instruments": [
+        "ETHUSD"
+      ],
+      "timeframe": "M5",
+      "mt5_ea": {
+        "repo": "mt5-1144985",
+        "path": "MQL5/Experts/P1144985/P1144985_SweepRetest.mq5",
+        "sha256": "285f4fa12b179e431eab36360a996101f998ad75347e7f35b987f8f3367c40b6",
+        "note": "matches engineering/backtest_package/registry.json source_hashes"
+      },
+      "magic": {
+        "value": 114498525,
+        "source": "mt5-1144985:engineering/backtest_package/registry.json and mt5-1144985:AGENTS.md (Magic = 114498500 + strategy*10 + symbol; strategy 1=FX 2=CRYPTO 3=LSMC 4=EMA_PULLBACK 5=CHAT; symbol 1=EURUSD 2=GBPUSD 3=USDJPY 4=BTCUSD 5=ETHUSD 6=XAUUSD)"
+      },
+      "status": {
+        "contract_status": {
+          "value": "RESEARCH_ONLY_CONTRACT",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_CRYPTO_CFD_SWEEP_RETEST_V1_1_0.yaml"
+        },
+        "edge_status": {
+          "value": "NOT_VERIFIED",
+          "reason": null,
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_CRYPTO_CFD_SWEEP_RETEST_V1_1_0.yaml"
+        },
+        "mt5_gate_unit": {
+          "value": "BLOCKED_D0",
+          "unit": "S2_CRYPTO_ETHUSD",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        },
+        "edgelab_verdict": {
+          "value": "VERIFICATION_RECORD_ONLY / INSUFFICIENT_EVIDENCE (ST_LIQUIDITY_SWEEP_RETEST_V1, BTC sweep retest v2; refused)",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "this_repo_verdict": {
+          "value": "BLOCKED (M3 x ETH)",
+          "source": "docs/04-strategies/THREE_METHODS_DECISION.md"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2026-01-01",
+          "to": "2026-09-30",
+          "role": "EXPOSED_OR_DISPUTED_DO_NOT_TREAT_AS_HOLDOUT",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2026-11-01",
+          "to": "2028-10-31",
+          "role": "PROPOSED_PROTECTED_NO_ACCESS",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "ETHUSD",
+        "verdict": "EXCLUDED",
+        "row_id": "ETHUSD",
+        "scope": "Header-only export; excluded by owner 2026-11-03 until re-export and qualification",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "contract risk policy RISK_POLICY_AMBIGUOUS",
+        "contract is RESEARCH_ONLY_UNREGISTERED",
+        "EA (SweepRetest) to contract parity not verified"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "compiled_ex5_hash_matching_source: MISSING",
+        "tester_model_real_ticks: OWNER",
+        "d0_data_admission: MISSING",
+        "dev_val_hold_windows_unexposed: OWNER",
+        "cost_model_labelled_MODEL: MISSING",
+        "money_per_r: OWNER",
+        "market_state_definition: MISSING",
+        "python_parity_reference: MISSING",
+        "owner_dev_authorization: OWNER",
+        "unit_in_mt5_backtest_registry: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "rule_text",
+          "state": "HAVE",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_CRYPTO_CFD_SWEEP_RETEST_V1_1_0.yaml v1.1.0"
+        },
+        {
+          "item": "ea_source_and_sha256",
+          "state": "HAVE",
+          "source": "MQL5/Experts/P1144985/P1144985_SweepRetest.mq5",
+          "sha256": "285f4fa12b179e431eab36360a996101f998ad75347e7f35b987f8f3367c40b6"
+        },
+        {
+          "item": "compiled_ex5_hash_matching_source",
+          "state": "MISSING",
+          "source": "no .ex5 built from the listed .mq5 is hashed in a frozen record in this repo"
+        },
+        {
+          "item": "inputs_set_values",
+          "state": "HAVE",
+          "source": "mt5-1144985:engineering/backtest_package (source_preset CRYPTO_SweepRetest_ETHUSD_M5_Tester.set)"
+        },
+        {
+          "item": "symbol_and_broker_server",
+          "state": "HAVE",
+          "source": "VT Markets ETHUSD (data_admission.csv)"
+        },
+        {
+          "item": "timeframe",
+          "state": "HAVE",
+          "source": "M5"
+        },
+        {
+          "item": "tester_model_real_ticks",
+          "state": "OWNER",
+          "source": "run_matrix.csv model must be 4 (every tick based on real ticks); real-tick history must exist in the owner's terminal for the window; MT5 still synthesises fills between ticks"
+        },
+        {
+          "item": "d0_data_admission",
+          "state": "MISSING",
+          "source": "mt5-1144985:claude/data_admission/data_admission.csv row ETHUSD verdict EXCLUDED"
+        },
+        {
+          "item": "dev_val_hold_windows_unexposed",
+          "state": "OWNER",
+          "source": "DEV/VAL/HOLD dates not selected (data_admission.csv scope, owner L296); mt5/backtest/run_segments.csv has no rows for this candidate"
+        },
+        {
+          "item": "cost_model_labelled_MODEL",
+          "state": "MISSING",
+          "source": "commission OPEN in data_admission.csv (no written account-specific terms); no cost model version for VT symbols in this repo"
+        },
+        {
+          "item": "money_per_r",
+          "state": "OWNER",
+          "source": "owner-handled (risk management is the owner's); needed by mt5_backtest.to_edgelab_trades"
+        },
+        {
+          "item": "server_utc_offset",
+          "state": "HAVE",
+          "source": "data_admission.csv time_basis: server clock C2, UTC+2, UTC+3 in US DST"
+        },
+        {
+          "item": "market_state_definition",
+          "state": "MISSING",
+          "source": "no market-state (regime) definition for MT5 runs exists in this repo; to_edgelab_trades(regime_of=...) needs one"
+        },
+        {
+          "item": "python_parity_reference",
+          "state": "MISSING",
+          "source": "no Python reference implementation of this rule in this repo"
+        },
+        {
+          "item": "owner_dev_authorization",
+          "state": "OWNER",
+          "source": "D25: agents never launch the Tester; mt5/backtest/gate_status.json mt5_launch_allowed=false"
+        },
+        {
+          "item": "unit_in_mt5_backtest_registry",
+          "state": "MISSING",
+          "source": "mt5/backtest/registry.json has only unit B1"
+        }
+      ],
+      "requirements_doc": "mt5/strategies/requirements/S2_CRYPTO_ETHUSD-M5.md",
+      "registry_unit": null
+    },
+    {
+      "id": "S3_LSMC_EURUSD-M5",
+      "name": "LSMC Large SMC (engineering package unit)",
+      "family": "large_smc",
+      "version": "1.1.3",
+      "source_contract": {
+        "repo": "mt5-1144985",
+        "path": "Strategies/ObjectiveB/ag-contracts/ST_LARGE_SMC_V1_1_1_3.yaml",
+        "sha256": "e5f04912695967fdc95178e0f862d9c2af47f56529f8c97b1a8a104198f1aa7b"
+      },
+      "instruments": [
+        "EURUSD"
+      ],
+      "timeframe": "M5",
+      "mt5_ea": {
+        "repo": "mt5-1144985",
+        "path": "MQL5/Experts/P1144985/P1144985_LSMC.mq5",
+        "sha256": "180b66adef5490dc0c284758c5168a4dee01e9c1dbd36967fcb780aabc8b2e73",
+        "note": "DRIFT: engineering/backtest_package/registry.json records 4badb0db7e70...; v1.31 frozen binary is P1144985_LSMC_v131.ex5 ebfdf603fc52e56071f1246ae7b5c97f2234c744f5734c9bbae1c4778d279934"
+      },
+      "magic": {
+        "value": 114498531,
+        "source": "mt5-1144985:engineering/backtest_package/registry.json and mt5-1144985:AGENTS.md (Magic = 114498500 + strategy*10 + symbol; strategy 1=FX 2=CRYPTO 3=LSMC 4=EMA_PULLBACK 5=CHAT; symbol 1=EURUSD 2=GBPUSD 3=USDJPY 4=BTCUSD 5=ETHUSD 6=XAUUSD)"
+      },
+      "status": {
+        "contract_status": {
+          "value": "CANDIDATE_PENDING_OWNER_CONFIRM",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_LARGE_SMC_V1_1_1_3.yaml"
+        },
+        "edge_status": {
+          "value": "NOT_VERIFIED",
+          "reason": null,
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_LARGE_SMC_V1_1_1_3.yaml"
+        },
+        "mt5_gate_unit": {
+          "value": "D0_ADMITTED_DEV",
+          "unit": "S3_LSMC_EURUSD",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "no LSMC row in candidate_ledger.json",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "this_repo_verdict": {
+          "value": "INSUFFICIENT_EVIDENCE",
+          "source": "docs/04-strategies/THREE_METHODS_DECISION.md (LSMC x EURUSD)"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2026-01-01",
+          "to": "2026-09-30",
+          "role": "EXPOSED_OR_DISPUTED_DO_NOT_TREAT_AS_HOLDOUT",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2026-11-01",
+          "to": "2028-10-31",
+          "role": "PROPOSED_PROTECTED_NO_ACCESS",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2025-01-02",
+          "to": "2025-09-29",
+          "role": "DEV_USED (LSMC v1.31 / LSMC-TD runs)",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 77"
+        },
+        {
+          "from": "2025-10-01",
+          "to": "2026-02-28",
+          "role": "VAL_SEALED",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 315"
+        },
+        {
+          "from": "2026-03-01",
+          "to": "2026-09-01",
+          "role": "HOLD_SEALED",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 315"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "EURUSD-VIP",
+        "verdict": "ADMIT",
+        "row_id": "EURUSD-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "EA source hash drift against package registry (see mt5_ea.note)"
+      ],
+      "closed": true,
+      "readiness": "CLOSED",
+      "blockers": [
+        "CLOSED: v1.31 generation closed INSUFFICIENT_FEASIBILITY (3 positions on DEV vs count gate 300); v1.31 frozen; a re-run needs a new registration"
+      ],
+      "requirements": [],
+      "requirements_doc": null,
+      "registry_unit": null
+    },
+    {
+      "id": "S3_LSMC_GBPUSD-M5",
+      "name": "LSMC Large SMC (engineering package unit)",
+      "family": "large_smc",
+      "version": "1.1.3",
+      "source_contract": {
+        "repo": "mt5-1144985",
+        "path": "Strategies/ObjectiveB/ag-contracts/ST_LARGE_SMC_V1_1_1_3.yaml",
+        "sha256": "e5f04912695967fdc95178e0f862d9c2af47f56529f8c97b1a8a104198f1aa7b"
+      },
+      "instruments": [
+        "GBPUSD"
+      ],
+      "timeframe": "M5",
+      "mt5_ea": {
+        "repo": "mt5-1144985",
+        "path": "MQL5/Experts/P1144985/P1144985_LSMC.mq5",
+        "sha256": "180b66adef5490dc0c284758c5168a4dee01e9c1dbd36967fcb780aabc8b2e73",
+        "note": "DRIFT: engineering/backtest_package/registry.json records 4badb0db7e70...; v1.31 frozen binary is P1144985_LSMC_v131.ex5 ebfdf603fc52e56071f1246ae7b5c97f2234c744f5734c9bbae1c4778d279934"
+      },
+      "magic": {
+        "value": 114498532,
+        "source": "mt5-1144985:engineering/backtest_package/registry.json and mt5-1144985:AGENTS.md (Magic = 114498500 + strategy*10 + symbol; strategy 1=FX 2=CRYPTO 3=LSMC 4=EMA_PULLBACK 5=CHAT; symbol 1=EURUSD 2=GBPUSD 3=USDJPY 4=BTCUSD 5=ETHUSD 6=XAUUSD)"
+      },
+      "status": {
+        "contract_status": {
+          "value": "CANDIDATE_PENDING_OWNER_CONFIRM",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_LARGE_SMC_V1_1_1_3.yaml"
+        },
+        "edge_status": {
+          "value": "NOT_VERIFIED",
+          "reason": null,
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_LARGE_SMC_V1_1_1_3.yaml"
+        },
+        "mt5_gate_unit": {
+          "value": "BLOCKED_D0",
+          "unit": "S3_LSMC_GBPUSD",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "no LSMC row in candidate_ledger.json",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "this_repo_verdict": {
+          "value": "BLOCKED",
+          "source": "docs/04-strategies/THREE_METHODS_DECISION.md (LSMC x GBPUSD)"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2026-01-01",
+          "to": "2026-09-30",
+          "role": "EXPOSED_OR_DISPUTED_DO_NOT_TREAT_AS_HOLDOUT",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2026-11-01",
+          "to": "2028-10-31",
+          "role": "PROPOSED_PROTECTED_NO_ACCESS",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2025-01-02",
+          "to": "2025-09-29",
+          "role": "DEV_USED (LSMC v1.31 / LSMC-TD runs)",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 77"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "GBPUSD-VIP",
+        "verdict": "ADMIT",
+        "row_id": "GBPUSD-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "EA source hash drift against package registry (see mt5_ea.note)"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "ea_source_and_sha256: MISSING",
+        "compiled_ex5_hash_matching_source: MISSING",
+        "tester_model_real_ticks: OWNER",
+        "dev_val_hold_windows_unexposed: OWNER",
+        "cost_model_labelled_MODEL: MISSING",
+        "money_per_r: OWNER",
+        "market_state_definition: MISSING",
+        "python_parity_reference: MISSING",
+        "owner_dev_authorization: OWNER",
+        "unit_in_mt5_backtest_registry: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "rule_text",
+          "state": "HAVE",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_LARGE_SMC_V1_1_1_3.yaml v1.1.3"
+        },
+        {
+          "item": "ea_source_and_sha256",
+          "state": "MISSING",
+          "source": "EA source drift: clone sha256 differs from engineering/backtest_package/registry.json; owner must name the EA build to test",
+          "sha256": "180b66adef5490dc0c284758c5168a4dee01e9c1dbd36967fcb780aabc8b2e73"
+        },
+        {
+          "item": "compiled_ex5_hash_matching_source",
+          "state": "MISSING",
+          "source": "no .ex5 built from the listed .mq5 is hashed in a frozen record in this repo"
+        },
+        {
+          "item": "inputs_set_values",
+          "state": "HAVE",
+          "source": "mt5-1144985:engineering/backtest_package (source_preset LSMC_GBPUSD_M5_Tester.set)"
+        },
+        {
+          "item": "symbol_and_broker_server",
+          "state": "HAVE",
+          "source": "VT Markets GBPUSD-VIP (data_admission.csv)"
+        },
+        {
+          "item": "timeframe",
+          "state": "HAVE",
+          "source": "M5"
+        },
+        {
+          "item": "tester_model_real_ticks",
+          "state": "OWNER",
+          "source": "run_matrix.csv model must be 4 (every tick based on real ticks); real-tick history must exist in the owner's terminal for the window; MT5 still synthesises fills between ticks"
+        },
+        {
+          "item": "d0_data_admission",
+          "state": "HAVE",
+          "source": "mt5-1144985:claude/data_admission/data_admission.csv row GBPUSD-VIP verdict ADMIT"
+        },
+        {
+          "item": "dev_val_hold_windows_unexposed",
+          "state": "OWNER",
+          "source": "DEV/VAL/HOLD dates not selected (data_admission.csv scope, owner L296); mt5/backtest/run_segments.csv has no rows for this candidate"
+        },
+        {
+          "item": "cost_model_labelled_MODEL",
+          "state": "MISSING",
+          "source": "commission OPEN in data_admission.csv (no written account-specific terms); no cost model version for VT symbols in this repo"
+        },
+        {
+          "item": "money_per_r",
+          "state": "OWNER",
+          "source": "owner-handled (risk management is the owner's); needed by mt5_backtest.to_edgelab_trades"
+        },
+        {
+          "item": "server_utc_offset",
+          "state": "HAVE",
+          "source": "data_admission.csv time_basis: server clock C2, UTC+2, UTC+3 in US DST"
+        },
+        {
+          "item": "market_state_definition",
+          "state": "MISSING",
+          "source": "no market-state (regime) definition for MT5 runs exists in this repo; to_edgelab_trades(regime_of=...) needs one"
+        },
+        {
+          "item": "python_parity_reference",
+          "state": "MISSING",
+          "source": "no Python reference implementation of this rule in this repo"
+        },
+        {
+          "item": "owner_dev_authorization",
+          "state": "OWNER",
+          "source": "D25: agents never launch the Tester; mt5/backtest/gate_status.json mt5_launch_allowed=false"
+        },
+        {
+          "item": "unit_in_mt5_backtest_registry",
+          "state": "MISSING",
+          "source": "mt5/backtest/registry.json has only unit B1"
+        }
+      ],
+      "requirements_doc": "mt5/strategies/requirements/S3_LSMC_GBPUSD-M5.md",
+      "registry_unit": null
+    },
+    {
+      "id": "S3_LSMC_USDJPY-M5",
+      "name": "LSMC Large SMC (engineering package unit)",
+      "family": "large_smc",
+      "version": "1.1.3",
+      "source_contract": {
+        "repo": "mt5-1144985",
+        "path": "Strategies/ObjectiveB/ag-contracts/ST_LARGE_SMC_V1_1_1_3.yaml",
+        "sha256": "e5f04912695967fdc95178e0f862d9c2af47f56529f8c97b1a8a104198f1aa7b"
+      },
+      "instruments": [
+        "USDJPY"
+      ],
+      "timeframe": "M5",
+      "mt5_ea": {
+        "repo": "mt5-1144985",
+        "path": "MQL5/Experts/P1144985/P1144985_LSMC.mq5",
+        "sha256": "180b66adef5490dc0c284758c5168a4dee01e9c1dbd36967fcb780aabc8b2e73",
+        "note": "DRIFT: engineering/backtest_package/registry.json records 4badb0db7e70...; v1.31 frozen binary is P1144985_LSMC_v131.ex5 ebfdf603fc52e56071f1246ae7b5c97f2234c744f5734c9bbae1c4778d279934"
+      },
+      "magic": {
+        "value": 114498533,
+        "source": "mt5-1144985:engineering/backtest_package/registry.json and mt5-1144985:AGENTS.md (Magic = 114498500 + strategy*10 + symbol; strategy 1=FX 2=CRYPTO 3=LSMC 4=EMA_PULLBACK 5=CHAT; symbol 1=EURUSD 2=GBPUSD 3=USDJPY 4=BTCUSD 5=ETHUSD 6=XAUUSD)"
+      },
+      "status": {
+        "contract_status": {
+          "value": "CANDIDATE_PENDING_OWNER_CONFIRM",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_LARGE_SMC_V1_1_1_3.yaml"
+        },
+        "edge_status": {
+          "value": "NOT_VERIFIED",
+          "reason": null,
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_LARGE_SMC_V1_1_1_3.yaml"
+        },
+        "mt5_gate_unit": {
+          "value": "BLOCKED_D0",
+          "unit": "S3_LSMC_USDJPY",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "no LSMC row in candidate_ledger.json",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "this_repo_verdict": {
+          "value": "BLOCKED",
+          "source": "docs/04-strategies/THREE_METHODS_DECISION.md (LSMC x USDJPY)"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2026-01-01",
+          "to": "2026-09-30",
+          "role": "EXPOSED_OR_DISPUTED_DO_NOT_TREAT_AS_HOLDOUT",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2026-11-01",
+          "to": "2028-10-31",
+          "role": "PROPOSED_PROTECTED_NO_ACCESS",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2025-01-02",
+          "to": "2025-09-29",
+          "role": "DEV_USED (LSMC v1.31 / LSMC-TD runs)",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 77"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "USDJPY-VIP",
+        "verdict": "ADMIT",
+        "row_id": "USDJPY-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "EA source hash drift against package registry (see mt5_ea.note)"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "ea_source_and_sha256: MISSING",
+        "compiled_ex5_hash_matching_source: MISSING",
+        "tester_model_real_ticks: OWNER",
+        "dev_val_hold_windows_unexposed: OWNER",
+        "cost_model_labelled_MODEL: MISSING",
+        "money_per_r: OWNER",
+        "market_state_definition: MISSING",
+        "python_parity_reference: MISSING",
+        "owner_dev_authorization: OWNER",
+        "unit_in_mt5_backtest_registry: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "rule_text",
+          "state": "HAVE",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_LARGE_SMC_V1_1_1_3.yaml v1.1.3"
+        },
+        {
+          "item": "ea_source_and_sha256",
+          "state": "MISSING",
+          "source": "EA source drift: clone sha256 differs from engineering/backtest_package/registry.json; owner must name the EA build to test",
+          "sha256": "180b66adef5490dc0c284758c5168a4dee01e9c1dbd36967fcb780aabc8b2e73"
+        },
+        {
+          "item": "compiled_ex5_hash_matching_source",
+          "state": "MISSING",
+          "source": "no .ex5 built from the listed .mq5 is hashed in a frozen record in this repo"
+        },
+        {
+          "item": "inputs_set_values",
+          "state": "HAVE",
+          "source": "mt5-1144985:engineering/backtest_package (source_preset LSMC_USDJPY_M5_Tester.set)"
+        },
+        {
+          "item": "symbol_and_broker_server",
+          "state": "HAVE",
+          "source": "VT Markets USDJPY-VIP (data_admission.csv)"
+        },
+        {
+          "item": "timeframe",
+          "state": "HAVE",
+          "source": "M5"
+        },
+        {
+          "item": "tester_model_real_ticks",
+          "state": "OWNER",
+          "source": "run_matrix.csv model must be 4 (every tick based on real ticks); real-tick history must exist in the owner's terminal for the window; MT5 still synthesises fills between ticks"
+        },
+        {
+          "item": "d0_data_admission",
+          "state": "HAVE",
+          "source": "mt5-1144985:claude/data_admission/data_admission.csv row USDJPY-VIP verdict ADMIT"
+        },
+        {
+          "item": "dev_val_hold_windows_unexposed",
+          "state": "OWNER",
+          "source": "DEV/VAL/HOLD dates not selected (data_admission.csv scope, owner L296); mt5/backtest/run_segments.csv has no rows for this candidate"
+        },
+        {
+          "item": "cost_model_labelled_MODEL",
+          "state": "MISSING",
+          "source": "commission OPEN in data_admission.csv (no written account-specific terms); no cost model version for VT symbols in this repo"
+        },
+        {
+          "item": "money_per_r",
+          "state": "OWNER",
+          "source": "owner-handled (risk management is the owner's); needed by mt5_backtest.to_edgelab_trades"
+        },
+        {
+          "item": "server_utc_offset",
+          "state": "HAVE",
+          "source": "data_admission.csv time_basis: server clock C2, UTC+2, UTC+3 in US DST"
+        },
+        {
+          "item": "market_state_definition",
+          "state": "MISSING",
+          "source": "no market-state (regime) definition for MT5 runs exists in this repo; to_edgelab_trades(regime_of=...) needs one"
+        },
+        {
+          "item": "python_parity_reference",
+          "state": "MISSING",
+          "source": "no Python reference implementation of this rule in this repo"
+        },
+        {
+          "item": "owner_dev_authorization",
+          "state": "OWNER",
+          "source": "D25: agents never launch the Tester; mt5/backtest/gate_status.json mt5_launch_allowed=false"
+        },
+        {
+          "item": "unit_in_mt5_backtest_registry",
+          "state": "MISSING",
+          "source": "mt5/backtest/registry.json has only unit B1"
+        }
+      ],
+      "requirements_doc": "mt5/strategies/requirements/S3_LSMC_USDJPY-M5.md",
+      "registry_unit": null
+    },
+    {
+      "id": "S3_LSMC_BTCUSD-M5",
+      "name": "LSMC Large SMC (engineering package unit)",
+      "family": "large_smc",
+      "version": "1.1.3",
+      "source_contract": {
+        "repo": "mt5-1144985",
+        "path": "Strategies/ObjectiveB/ag-contracts/ST_LARGE_SMC_V1_1_1_3.yaml",
+        "sha256": "e5f04912695967fdc95178e0f862d9c2af47f56529f8c97b1a8a104198f1aa7b"
+      },
+      "instruments": [
+        "BTCUSD"
+      ],
+      "timeframe": "M5",
+      "mt5_ea": {
+        "repo": "mt5-1144985",
+        "path": "MQL5/Experts/P1144985/P1144985_LSMC.mq5",
+        "sha256": "180b66adef5490dc0c284758c5168a4dee01e9c1dbd36967fcb780aabc8b2e73",
+        "note": "DRIFT: engineering/backtest_package/registry.json records 4badb0db7e70...; v1.31 frozen binary is P1144985_LSMC_v131.ex5 ebfdf603fc52e56071f1246ae7b5c97f2234c744f5734c9bbae1c4778d279934"
+      },
+      "magic": {
+        "value": 114498534,
+        "source": "mt5-1144985:engineering/backtest_package/registry.json and mt5-1144985:AGENTS.md (Magic = 114498500 + strategy*10 + symbol; strategy 1=FX 2=CRYPTO 3=LSMC 4=EMA_PULLBACK 5=CHAT; symbol 1=EURUSD 2=GBPUSD 3=USDJPY 4=BTCUSD 5=ETHUSD 6=XAUUSD)"
+      },
+      "status": {
+        "contract_status": {
+          "value": "CANDIDATE_PENDING_OWNER_CONFIRM",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_LARGE_SMC_V1_1_1_3.yaml"
+        },
+        "edge_status": {
+          "value": "NOT_VERIFIED",
+          "reason": null,
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_LARGE_SMC_V1_1_1_3.yaml"
+        },
+        "mt5_gate_unit": {
+          "value": "BLOCKED_D0",
+          "unit": "S3_LSMC_BTCUSD",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "no LSMC row in candidate_ledger.json",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "this_repo_verdict": {
+          "value": "SEMANTICS_UNRESOLVED",
+          "source": "docs/04-strategies/THREE_METHODS_DECISION.md (LSMC x BTCUSD)"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2026-01-01",
+          "to": "2026-09-30",
+          "role": "EXPOSED_OR_DISPUTED_DO_NOT_TREAT_AS_HOLDOUT",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2026-11-01",
+          "to": "2028-10-31",
+          "role": "PROPOSED_PROTECTED_NO_ACCESS",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "BTCUSD",
+        "verdict": "REJECT",
+        "row_id": "BTCUSD",
+        "scope": "D0 REJECT 2026-11-05 (DATA_FAIL, 2.6448% unexplained gaps; no ticks 2025-11-08/09); reopen only with written VT crypto schedule or a new export passing D0",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "EA source hash drift against package registry (see mt5_ea.note)",
+        "contract lists BTCUSDT/ETHUSDT; VT symbol is BTCUSD/ETHUSD (instrument mapping unresolved)"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "ea_source_and_sha256: MISSING",
+        "compiled_ex5_hash_matching_source: MISSING",
+        "tester_model_real_ticks: OWNER",
+        "d0_data_admission: MISSING",
+        "dev_val_hold_windows_unexposed: OWNER",
+        "cost_model_labelled_MODEL: MISSING",
+        "money_per_r: OWNER",
+        "market_state_definition: MISSING",
+        "python_parity_reference: MISSING",
+        "owner_dev_authorization: OWNER",
+        "unit_in_mt5_backtest_registry: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "rule_text",
+          "state": "HAVE",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_LARGE_SMC_V1_1_1_3.yaml v1.1.3"
+        },
+        {
+          "item": "ea_source_and_sha256",
+          "state": "MISSING",
+          "source": "EA source drift: clone sha256 differs from engineering/backtest_package/registry.json; owner must name the EA build to test",
+          "sha256": "180b66adef5490dc0c284758c5168a4dee01e9c1dbd36967fcb780aabc8b2e73"
+        },
+        {
+          "item": "compiled_ex5_hash_matching_source",
+          "state": "MISSING",
+          "source": "no .ex5 built from the listed .mq5 is hashed in a frozen record in this repo"
+        },
+        {
+          "item": "inputs_set_values",
+          "state": "HAVE",
+          "source": "mt5-1144985:engineering/backtest_package (source_preset LSMC_BTCUSD_M5_Tester.set)"
+        },
+        {
+          "item": "symbol_and_broker_server",
+          "state": "HAVE",
+          "source": "VT Markets BTCUSD (data_admission.csv)"
+        },
+        {
+          "item": "timeframe",
+          "state": "HAVE",
+          "source": "M5"
+        },
+        {
+          "item": "tester_model_real_ticks",
+          "state": "OWNER",
+          "source": "run_matrix.csv model must be 4 (every tick based on real ticks); real-tick history must exist in the owner's terminal for the window; MT5 still synthesises fills between ticks"
+        },
+        {
+          "item": "d0_data_admission",
+          "state": "MISSING",
+          "source": "mt5-1144985:claude/data_admission/data_admission.csv row BTCUSD verdict REJECT"
+        },
+        {
+          "item": "dev_val_hold_windows_unexposed",
+          "state": "OWNER",
+          "source": "DEV/VAL/HOLD dates not selected (data_admission.csv scope, owner L296); mt5/backtest/run_segments.csv has no rows for this candidate"
+        },
+        {
+          "item": "cost_model_labelled_MODEL",
+          "state": "MISSING",
+          "source": "commission OPEN in data_admission.csv (no written account-specific terms); no cost model version for VT symbols in this repo"
+        },
+        {
+          "item": "money_per_r",
+          "state": "OWNER",
+          "source": "owner-handled (risk management is the owner's); needed by mt5_backtest.to_edgelab_trades"
+        },
+        {
+          "item": "server_utc_offset",
+          "state": "HAVE",
+          "source": "data_admission.csv time_basis: server clock C2, UTC+2, UTC+3 in US DST"
+        },
+        {
+          "item": "market_state_definition",
+          "state": "MISSING",
+          "source": "no market-state (regime) definition for MT5 runs exists in this repo; to_edgelab_trades(regime_of=...) needs one"
+        },
+        {
+          "item": "python_parity_reference",
+          "state": "MISSING",
+          "source": "no Python reference implementation of this rule in this repo"
+        },
+        {
+          "item": "owner_dev_authorization",
+          "state": "OWNER",
+          "source": "D25: agents never launch the Tester; mt5/backtest/gate_status.json mt5_launch_allowed=false"
+        },
+        {
+          "item": "unit_in_mt5_backtest_registry",
+          "state": "MISSING",
+          "source": "mt5/backtest/registry.json has only unit B1"
+        }
+      ],
+      "requirements_doc": "mt5/strategies/requirements/S3_LSMC_BTCUSD-M5.md",
+      "registry_unit": null
+    },
+    {
+      "id": "S3_LSMC_ETHUSD-M5",
+      "name": "LSMC Large SMC (engineering package unit)",
+      "family": "large_smc",
+      "version": "1.1.3",
+      "source_contract": {
+        "repo": "mt5-1144985",
+        "path": "Strategies/ObjectiveB/ag-contracts/ST_LARGE_SMC_V1_1_1_3.yaml",
+        "sha256": "e5f04912695967fdc95178e0f862d9c2af47f56529f8c97b1a8a104198f1aa7b"
+      },
+      "instruments": [
+        "ETHUSD"
+      ],
+      "timeframe": "M5",
+      "mt5_ea": {
+        "repo": "mt5-1144985",
+        "path": "MQL5/Experts/P1144985/P1144985_LSMC.mq5",
+        "sha256": "180b66adef5490dc0c284758c5168a4dee01e9c1dbd36967fcb780aabc8b2e73",
+        "note": "DRIFT: engineering/backtest_package/registry.json records 4badb0db7e70...; v1.31 frozen binary is P1144985_LSMC_v131.ex5 ebfdf603fc52e56071f1246ae7b5c97f2234c744f5734c9bbae1c4778d279934"
+      },
+      "magic": {
+        "value": 114498535,
+        "source": "mt5-1144985:engineering/backtest_package/registry.json and mt5-1144985:AGENTS.md (Magic = 114498500 + strategy*10 + symbol; strategy 1=FX 2=CRYPTO 3=LSMC 4=EMA_PULLBACK 5=CHAT; symbol 1=EURUSD 2=GBPUSD 3=USDJPY 4=BTCUSD 5=ETHUSD 6=XAUUSD)"
+      },
+      "status": {
+        "contract_status": {
+          "value": "CANDIDATE_PENDING_OWNER_CONFIRM",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_LARGE_SMC_V1_1_1_3.yaml"
+        },
+        "edge_status": {
+          "value": "NOT_VERIFIED",
+          "reason": null,
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_LARGE_SMC_V1_1_1_3.yaml"
+        },
+        "mt5_gate_unit": {
+          "value": "BLOCKED_D0",
+          "unit": "S3_LSMC_ETHUSD",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "no LSMC row in candidate_ledger.json",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "this_repo_verdict": {
+          "value": "SEMANTICS_UNRESOLVED",
+          "source": "docs/04-strategies/THREE_METHODS_DECISION.md (LSMC x ETHUSD)"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2026-01-01",
+          "to": "2026-09-30",
+          "role": "EXPOSED_OR_DISPUTED_DO_NOT_TREAT_AS_HOLDOUT",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        },
+        {
+          "from": "2026-11-01",
+          "to": "2028-10-31",
+          "role": "PROPOSED_PROTECTED_NO_ACCESS",
+          "source": "mt5-1144985:engineering/backtest_package/registry.json"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "ETHUSD",
+        "verdict": "EXCLUDED",
+        "row_id": "ETHUSD",
+        "scope": "Header-only export; excluded by owner 2026-11-03 until re-export and qualification",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "EA source hash drift against package registry (see mt5_ea.note)",
+        "contract lists BTCUSDT/ETHUSDT; VT symbol is BTCUSD/ETHUSD (instrument mapping unresolved)"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "ea_source_and_sha256: MISSING",
+        "compiled_ex5_hash_matching_source: MISSING",
+        "tester_model_real_ticks: OWNER",
+        "d0_data_admission: MISSING",
+        "dev_val_hold_windows_unexposed: OWNER",
+        "cost_model_labelled_MODEL: MISSING",
+        "money_per_r: OWNER",
+        "market_state_definition: MISSING",
+        "python_parity_reference: MISSING",
+        "owner_dev_authorization: OWNER",
+        "unit_in_mt5_backtest_registry: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "rule_text",
+          "state": "HAVE",
+          "source": "Strategies/ObjectiveB/ag-contracts/ST_LARGE_SMC_V1_1_1_3.yaml v1.1.3"
+        },
+        {
+          "item": "ea_source_and_sha256",
+          "state": "MISSING",
+          "source": "EA source drift: clone sha256 differs from engineering/backtest_package/registry.json; owner must name the EA build to test",
+          "sha256": "180b66adef5490dc0c284758c5168a4dee01e9c1dbd36967fcb780aabc8b2e73"
+        },
+        {
+          "item": "compiled_ex5_hash_matching_source",
+          "state": "MISSING",
+          "source": "no .ex5 built from the listed .mq5 is hashed in a frozen record in this repo"
+        },
+        {
+          "item": "inputs_set_values",
+          "state": "HAVE",
+          "source": "mt5-1144985:engineering/backtest_package (source_preset LSMC_ETHUSD_M5_Tester.set)"
+        },
+        {
+          "item": "symbol_and_broker_server",
+          "state": "HAVE",
+          "source": "VT Markets ETHUSD (data_admission.csv)"
+        },
+        {
+          "item": "timeframe",
+          "state": "HAVE",
+          "source": "M5"
+        },
+        {
+          "item": "tester_model_real_ticks",
+          "state": "OWNER",
+          "source": "run_matrix.csv model must be 4 (every tick based on real ticks); real-tick history must exist in the owner's terminal for the window; MT5 still synthesises fills between ticks"
+        },
+        {
+          "item": "d0_data_admission",
+          "state": "MISSING",
+          "source": "mt5-1144985:claude/data_admission/data_admission.csv row ETHUSD verdict EXCLUDED"
+        },
+        {
+          "item": "dev_val_hold_windows_unexposed",
+          "state": "OWNER",
+          "source": "DEV/VAL/HOLD dates not selected (data_admission.csv scope, owner L296); mt5/backtest/run_segments.csv has no rows for this candidate"
+        },
+        {
+          "item": "cost_model_labelled_MODEL",
+          "state": "MISSING",
+          "source": "commission OPEN in data_admission.csv (no written account-specific terms); no cost model version for VT symbols in this repo"
+        },
+        {
+          "item": "money_per_r",
+          "state": "OWNER",
+          "source": "owner-handled (risk management is the owner's); needed by mt5_backtest.to_edgelab_trades"
+        },
+        {
+          "item": "server_utc_offset",
+          "state": "HAVE",
+          "source": "data_admission.csv time_basis: server clock C2, UTC+2, UTC+3 in US DST"
+        },
+        {
+          "item": "market_state_definition",
+          "state": "MISSING",
+          "source": "no market-state (regime) definition for MT5 runs exists in this repo; to_edgelab_trades(regime_of=...) needs one"
+        },
+        {
+          "item": "python_parity_reference",
+          "state": "MISSING",
+          "source": "no Python reference implementation of this rule in this repo"
+        },
+        {
+          "item": "owner_dev_authorization",
+          "state": "OWNER",
+          "source": "D25: agents never launch the Tester; mt5/backtest/gate_status.json mt5_launch_allowed=false"
+        },
+        {
+          "item": "unit_in_mt5_backtest_registry",
+          "state": "MISSING",
+          "source": "mt5/backtest/registry.json has only unit B1"
+        }
+      ],
+      "requirements_doc": "mt5/strategies/requirements/S3_LSMC_ETHUSD-M5.md",
+      "registry_unit": null
+    },
+    {
+      "id": "MTFCS-V1-EURUSD-M15",
+      "name": "EdgeLab MTF control shift V1",
+      "family": "mtf_structure",
+      "version": "1.0.0",
+      "source_contract": {
+        "repo": "ag-edgelab",
+        "path": "strategies/ST_MTF_CONTROL_SHIFT_V1.yaml",
+        "sha256": "41fdc4c142e6492c376c1dec1c5b9f4c7bfd6c3525543118598567ce6a48e215"
+      },
+      "instruments": [
+        "EURUSD"
+      ],
+      "timeframe": "M15 (entry; bias D1/H4, setup H1)",
+      "mt5_ea": null,
+      "magic": {
+        "value": null,
+        "reason": "no strategy code and no EA"
+      },
+      "status": {
+        "contract_status": {
+          "value": "RESEARCH_SHADOW",
+          "source": "strategies/ST_MTF_CONTROL_SHIFT_V1.yaml"
+        },
+        "edgelab_verdict": {
+          "value": "DEV_REJECTED / INSUFFICIENT_EVIDENCE (refused)",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "mt5_gate_unit": {
+          "value": null,
+          "reason": "no unit",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2017-01-01",
+          "to": "2017-09-01",
+          "role": "DEV_USED (V1/V2, HistData M1)",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 75"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "EURUSD-VIP",
+        "verdict": "ADMIT",
+        "row_id": "EURUSD-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [],
+      "closed": true,
+      "readiness": "CLOSED",
+      "blockers": [
+        "CLOSED: EdgeLab DEV_REJECTED (refused); do not retest"
+      ],
+      "requirements": [],
+      "requirements_doc": null,
+      "registry_unit": null
+    },
+    {
+      "id": "MTFCS-V1-GBPUSD-M15",
+      "name": "EdgeLab MTF control shift V1",
+      "family": "mtf_structure",
+      "version": "1.0.0",
+      "source_contract": {
+        "repo": "ag-edgelab",
+        "path": "strategies/ST_MTF_CONTROL_SHIFT_V1.yaml",
+        "sha256": "41fdc4c142e6492c376c1dec1c5b9f4c7bfd6c3525543118598567ce6a48e215"
+      },
+      "instruments": [
+        "GBPUSD"
+      ],
+      "timeframe": "M15 (entry; bias D1/H4, setup H1)",
+      "mt5_ea": null,
+      "magic": {
+        "value": null,
+        "reason": "no strategy code and no EA"
+      },
+      "status": {
+        "contract_status": {
+          "value": "RESEARCH_SHADOW",
+          "source": "strategies/ST_MTF_CONTROL_SHIFT_V1.yaml"
+        },
+        "edgelab_verdict": {
+          "value": "DEV_REJECTED / INSUFFICIENT_EVIDENCE (refused)",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "mt5_gate_unit": {
+          "value": null,
+          "reason": "no unit",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2017-01-01",
+          "to": "2017-09-01",
+          "role": "DEV_USED (V1/V2, HistData M1)",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 75"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "GBPUSD-VIP",
+        "verdict": "ADMIT",
+        "row_id": "GBPUSD-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [],
+      "closed": true,
+      "readiness": "CLOSED",
+      "blockers": [
+        "CLOSED: EdgeLab DEV_REJECTED (refused); do not retest"
+      ],
+      "requirements": [],
+      "requirements_doc": null,
+      "registry_unit": null
+    },
+    {
+      "id": "MTFCS-V1-USDJPY-M15",
+      "name": "EdgeLab MTF control shift V1",
+      "family": "mtf_structure",
+      "version": "1.0.0",
+      "source_contract": {
+        "repo": "ag-edgelab",
+        "path": "strategies/ST_MTF_CONTROL_SHIFT_V1.yaml",
+        "sha256": "41fdc4c142e6492c376c1dec1c5b9f4c7bfd6c3525543118598567ce6a48e215"
+      },
+      "instruments": [
+        "USDJPY"
+      ],
+      "timeframe": "M15 (entry; bias D1/H4, setup H1)",
+      "mt5_ea": null,
+      "magic": {
+        "value": null,
+        "reason": "no strategy code and no EA"
+      },
+      "status": {
+        "contract_status": {
+          "value": "RESEARCH_SHADOW",
+          "source": "strategies/ST_MTF_CONTROL_SHIFT_V1.yaml"
+        },
+        "edgelab_verdict": {
+          "value": "DEV_REJECTED / INSUFFICIENT_EVIDENCE (refused)",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "mt5_gate_unit": {
+          "value": null,
+          "reason": "no unit",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2017-01-01",
+          "to": "2017-09-01",
+          "role": "DEV_USED (V1/V2, HistData M1)",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 75"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "USDJPY-VIP",
+        "verdict": "ADMIT",
+        "row_id": "USDJPY-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [],
+      "closed": true,
+      "readiness": "CLOSED",
+      "blockers": [
+        "CLOSED: EdgeLab DEV_REJECTED (refused); do not retest"
+      ],
+      "requirements": [],
+      "requirements_doc": null,
+      "registry_unit": null
+    },
+    {
+      "id": "MTFCS-V1-XAUUSD-M15",
+      "name": "EdgeLab MTF control shift V1",
+      "family": "mtf_structure",
+      "version": "1.0.0",
+      "source_contract": {
+        "repo": "ag-edgelab",
+        "path": "strategies/ST_MTF_CONTROL_SHIFT_V1.yaml",
+        "sha256": "41fdc4c142e6492c376c1dec1c5b9f4c7bfd6c3525543118598567ce6a48e215"
+      },
+      "instruments": [
+        "XAUUSD"
+      ],
+      "timeframe": "M15 (entry; bias D1/H4, setup H1)",
+      "mt5_ea": null,
+      "magic": {
+        "value": null,
+        "reason": "no strategy code and no EA"
+      },
+      "status": {
+        "contract_status": {
+          "value": "RESEARCH_SHADOW",
+          "source": "strategies/ST_MTF_CONTROL_SHIFT_V1.yaml"
+        },
+        "edgelab_verdict": {
+          "value": "DEV_REJECTED / INSUFFICIENT_EVIDENCE (refused)",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "mt5_gate_unit": {
+          "value": null,
+          "reason": "no unit",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2017-01-01",
+          "to": "2017-09-01",
+          "role": "DEV_USED (V1/V2, HistData M1)",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 75"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "XAUUSD-VIP",
+        "verdict": "ADMIT",
+        "row_id": "XAUUSD-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [],
+      "closed": true,
+      "readiness": "CLOSED",
+      "blockers": [
+        "CLOSED: EdgeLab DEV_REJECTED (refused); do not retest"
+      ],
+      "requirements": [],
+      "requirements_doc": null,
+      "registry_unit": null
+    },
+    {
+      "id": "MTFCS-V2-EURUSD-M15",
+      "name": "EdgeLab MTF control shift V2",
+      "family": "mtf_structure",
+      "version": "2.0.0",
+      "source_contract": {
+        "repo": "ag-edgelab",
+        "path": "strategies/ST_MTF_CONTROL_SHIFT_V2.yaml",
+        "sha256": "f4910c4bf8a78b31a11b85956c471da77eed63e6530d7d841efb32273e93d768"
+      },
+      "instruments": [
+        "EURUSD"
+      ],
+      "timeframe": "M15 (entry; bias D1/H4, setup H1)",
+      "mt5_ea": null,
+      "magic": {
+        "value": null,
+        "reason": "no strategy code and no EA"
+      },
+      "status": {
+        "contract_status": {
+          "value": "RESEARCH_SHADOW",
+          "source": "strategies/ST_MTF_CONTROL_SHIFT_V2.yaml"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "no ST_MTF_CONTROL_SHIFT_V2 row in candidate_ledger.json",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "mt5_gate_unit": {
+          "value": null,
+          "reason": "no unit",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2017-01-01",
+          "to": "2017-09-01",
+          "role": "DEV_USED (V1/V2, HistData M1)",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 75"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "EURUSD-VIP",
+        "verdict": "ADMIT",
+        "row_id": "EURUSD-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "no MT5 EA; EdgeLab python implementation is the only executable form"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "ea_source_and_sha256: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "ea_source_and_sha256",
+          "state": "MISSING",
+          "source": "no EA in mt5-1144985"
+        }
+      ],
+      "requirements_doc": null,
+      "registry_unit": null
+    },
+    {
+      "id": "MTFCS-V2-GBPUSD-M15",
+      "name": "EdgeLab MTF control shift V2",
+      "family": "mtf_structure",
+      "version": "2.0.0",
+      "source_contract": {
+        "repo": "ag-edgelab",
+        "path": "strategies/ST_MTF_CONTROL_SHIFT_V2.yaml",
+        "sha256": "f4910c4bf8a78b31a11b85956c471da77eed63e6530d7d841efb32273e93d768"
+      },
+      "instruments": [
+        "GBPUSD"
+      ],
+      "timeframe": "M15 (entry; bias D1/H4, setup H1)",
+      "mt5_ea": null,
+      "magic": {
+        "value": null,
+        "reason": "no strategy code and no EA"
+      },
+      "status": {
+        "contract_status": {
+          "value": "RESEARCH_SHADOW",
+          "source": "strategies/ST_MTF_CONTROL_SHIFT_V2.yaml"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "no ST_MTF_CONTROL_SHIFT_V2 row in candidate_ledger.json",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "mt5_gate_unit": {
+          "value": null,
+          "reason": "no unit",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2017-01-01",
+          "to": "2017-09-01",
+          "role": "DEV_USED (V1/V2, HistData M1)",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 75"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "GBPUSD-VIP",
+        "verdict": "ADMIT",
+        "row_id": "GBPUSD-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "no MT5 EA; EdgeLab python implementation is the only executable form"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "ea_source_and_sha256: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "ea_source_and_sha256",
+          "state": "MISSING",
+          "source": "no EA in mt5-1144985"
+        }
+      ],
+      "requirements_doc": null,
+      "registry_unit": null
+    },
+    {
+      "id": "MTFCS-V2-USDJPY-M15",
+      "name": "EdgeLab MTF control shift V2",
+      "family": "mtf_structure",
+      "version": "2.0.0",
+      "source_contract": {
+        "repo": "ag-edgelab",
+        "path": "strategies/ST_MTF_CONTROL_SHIFT_V2.yaml",
+        "sha256": "f4910c4bf8a78b31a11b85956c471da77eed63e6530d7d841efb32273e93d768"
+      },
+      "instruments": [
+        "USDJPY"
+      ],
+      "timeframe": "M15 (entry; bias D1/H4, setup H1)",
+      "mt5_ea": null,
+      "magic": {
+        "value": null,
+        "reason": "no strategy code and no EA"
+      },
+      "status": {
+        "contract_status": {
+          "value": "RESEARCH_SHADOW",
+          "source": "strategies/ST_MTF_CONTROL_SHIFT_V2.yaml"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "no ST_MTF_CONTROL_SHIFT_V2 row in candidate_ledger.json",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "mt5_gate_unit": {
+          "value": null,
+          "reason": "no unit",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2017-01-01",
+          "to": "2017-09-01",
+          "role": "DEV_USED (V1/V2, HistData M1)",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 75"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "USDJPY-VIP",
+        "verdict": "ADMIT",
+        "row_id": "USDJPY-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "no MT5 EA; EdgeLab python implementation is the only executable form"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "ea_source_and_sha256: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "ea_source_and_sha256",
+          "state": "MISSING",
+          "source": "no EA in mt5-1144985"
+        }
+      ],
+      "requirements_doc": null,
+      "registry_unit": null
+    },
+    {
+      "id": "MTFCS-V2-XAUUSD-M15",
+      "name": "EdgeLab MTF control shift V2",
+      "family": "mtf_structure",
+      "version": "2.0.0",
+      "source_contract": {
+        "repo": "ag-edgelab",
+        "path": "strategies/ST_MTF_CONTROL_SHIFT_V2.yaml",
+        "sha256": "f4910c4bf8a78b31a11b85956c471da77eed63e6530d7d841efb32273e93d768"
+      },
+      "instruments": [
+        "XAUUSD"
+      ],
+      "timeframe": "M15 (entry; bias D1/H4, setup H1)",
+      "mt5_ea": null,
+      "magic": {
+        "value": null,
+        "reason": "no strategy code and no EA"
+      },
+      "status": {
+        "contract_status": {
+          "value": "RESEARCH_SHADOW",
+          "source": "strategies/ST_MTF_CONTROL_SHIFT_V2.yaml"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "no ST_MTF_CONTROL_SHIFT_V2 row in candidate_ledger.json",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "mt5_gate_unit": {
+          "value": null,
+          "reason": "no unit",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2017-01-01",
+          "to": "2017-09-01",
+          "role": "DEV_USED (V1/V2, HistData M1)",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 75"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "XAUUSD-VIP",
+        "verdict": "ADMIT",
+        "row_id": "XAUUSD-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "no MT5 EA; EdgeLab python implementation is the only executable form"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "ea_source_and_sha256: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "ea_source_and_sha256",
+          "state": "MISSING",
+          "source": "no EA in mt5-1144985"
+        }
+      ],
+      "requirements_doc": null,
+      "registry_unit": null
+    },
+    {
+      "id": "MTFCS-V3-EURUSD-M15",
+      "name": "EdgeLab MTF control shift V3",
+      "family": "mtf_structure",
+      "version": "3.0.0",
+      "source_contract": {
+        "repo": "ag-edgelab",
+        "path": "strategies/ST_MTF_CONTROL_SHIFT_V3.yaml",
+        "sha256": "b4f13fb28fcb935ae76b7634ad7a2f6b166472f08fabae560d3c2eeefa381047"
+      },
+      "instruments": [
+        "EURUSD"
+      ],
+      "timeframe": "M15 (entry; bias D1/H4, setup H1)",
+      "mt5_ea": null,
+      "magic": {
+        "value": null,
+        "reason": "no strategy code and no EA"
+      },
+      "status": {
+        "contract_status": {
+          "value": "RESEARCH_SHADOW",
+          "source": "strategies/ST_MTF_CONTROL_SHIFT_V3.yaml"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "no ST_MTF_CONTROL_SHIFT_V3 row in candidate_ledger.json",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "mt5_gate_unit": {
+          "value": null,
+          "reason": "no unit",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2017-01-01",
+          "to": "2017-09-01",
+          "role": "DEV_USED (V1/V2, HistData M1)",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 75"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "EURUSD-VIP",
+        "verdict": "ADMIT",
+        "row_id": "EURUSD-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "no MT5 EA; EdgeLab python implementation is the only executable form"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "ea_source_and_sha256: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "ea_source_and_sha256",
+          "state": "MISSING",
+          "source": "no EA in mt5-1144985"
+        }
+      ],
+      "requirements_doc": null,
+      "registry_unit": null
+    },
+    {
+      "id": "MTFCS-V3-GBPUSD-M15",
+      "name": "EdgeLab MTF control shift V3",
+      "family": "mtf_structure",
+      "version": "3.0.0",
+      "source_contract": {
+        "repo": "ag-edgelab",
+        "path": "strategies/ST_MTF_CONTROL_SHIFT_V3.yaml",
+        "sha256": "b4f13fb28fcb935ae76b7634ad7a2f6b166472f08fabae560d3c2eeefa381047"
+      },
+      "instruments": [
+        "GBPUSD"
+      ],
+      "timeframe": "M15 (entry; bias D1/H4, setup H1)",
+      "mt5_ea": null,
+      "magic": {
+        "value": null,
+        "reason": "no strategy code and no EA"
+      },
+      "status": {
+        "contract_status": {
+          "value": "RESEARCH_SHADOW",
+          "source": "strategies/ST_MTF_CONTROL_SHIFT_V3.yaml"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "no ST_MTF_CONTROL_SHIFT_V3 row in candidate_ledger.json",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "mt5_gate_unit": {
+          "value": null,
+          "reason": "no unit",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2017-01-01",
+          "to": "2017-09-01",
+          "role": "DEV_USED (V1/V2, HistData M1)",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 75"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "GBPUSD-VIP",
+        "verdict": "ADMIT",
+        "row_id": "GBPUSD-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "no MT5 EA; EdgeLab python implementation is the only executable form"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "ea_source_and_sha256: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "ea_source_and_sha256",
+          "state": "MISSING",
+          "source": "no EA in mt5-1144985"
+        }
+      ],
+      "requirements_doc": null,
+      "registry_unit": null
+    },
+    {
+      "id": "MTFCS-V3-USDJPY-M15",
+      "name": "EdgeLab MTF control shift V3",
+      "family": "mtf_structure",
+      "version": "3.0.0",
+      "source_contract": {
+        "repo": "ag-edgelab",
+        "path": "strategies/ST_MTF_CONTROL_SHIFT_V3.yaml",
+        "sha256": "b4f13fb28fcb935ae76b7634ad7a2f6b166472f08fabae560d3c2eeefa381047"
+      },
+      "instruments": [
+        "USDJPY"
+      ],
+      "timeframe": "M15 (entry; bias D1/H4, setup H1)",
+      "mt5_ea": null,
+      "magic": {
+        "value": null,
+        "reason": "no strategy code and no EA"
+      },
+      "status": {
+        "contract_status": {
+          "value": "RESEARCH_SHADOW",
+          "source": "strategies/ST_MTF_CONTROL_SHIFT_V3.yaml"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "no ST_MTF_CONTROL_SHIFT_V3 row in candidate_ledger.json",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "mt5_gate_unit": {
+          "value": null,
+          "reason": "no unit",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2017-01-01",
+          "to": "2017-09-01",
+          "role": "DEV_USED (V1/V2, HistData M1)",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 75"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "USDJPY-VIP",
+        "verdict": "ADMIT",
+        "row_id": "USDJPY-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "no MT5 EA; EdgeLab python implementation is the only executable form"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "ea_source_and_sha256: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "ea_source_and_sha256",
+          "state": "MISSING",
+          "source": "no EA in mt5-1144985"
+        }
+      ],
+      "requirements_doc": null,
+      "registry_unit": null
+    },
+    {
+      "id": "MTFCS-V3-XAUUSD-M15",
+      "name": "EdgeLab MTF control shift V3",
+      "family": "mtf_structure",
+      "version": "3.0.0",
+      "source_contract": {
+        "repo": "ag-edgelab",
+        "path": "strategies/ST_MTF_CONTROL_SHIFT_V3.yaml",
+        "sha256": "b4f13fb28fcb935ae76b7634ad7a2f6b166472f08fabae560d3c2eeefa381047"
+      },
+      "instruments": [
+        "XAUUSD"
+      ],
+      "timeframe": "M15 (entry; bias D1/H4, setup H1)",
+      "mt5_ea": null,
+      "magic": {
+        "value": null,
+        "reason": "no strategy code and no EA"
+      },
+      "status": {
+        "contract_status": {
+          "value": "RESEARCH_SHADOW",
+          "source": "strategies/ST_MTF_CONTROL_SHIFT_V3.yaml"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "no ST_MTF_CONTROL_SHIFT_V3 row in candidate_ledger.json",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        },
+        "mt5_gate_unit": {
+          "value": null,
+          "reason": "no unit",
+          "source": "mt5-1144985:engineering/backtest_package/gate_status.json"
+        }
+      },
+      "exposure": [
+        {
+          "from": "2017-01-01",
+          "to": "2017-09-01",
+          "role": "DEV_USED (V1/V2, HistData M1)",
+          "source": "docs/evidence/THREE_METHODS_FX_GOLD_EVIDENCE.md line 75"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "XAUUSD-VIP",
+        "verdict": "ADMIT",
+        "row_id": "XAUUSD-VIP",
+        "scope": "G2 counts and DEV research; DEV/VAL/HOLD dates not selected (owner L296); commission OPEN",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "no MT5 EA; EdgeLab python implementation is the only executable form"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "ea_source_and_sha256: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "ea_source_and_sha256",
+          "state": "MISSING",
+          "source": "no EA in mt5-1144985"
+        }
+      ],
+      "requirements_doc": null,
+      "registry_unit": null
+    },
+    {
+      "id": "EMAPULLBACK-EA-ONLY",
+      "name": "EMA pullback (EA only)",
+      "family": "trend_pullback",
+      "version": null,
+      "source_contract": null,
+      "instruments": [],
+      "timeframe": null,
+      "mt5_ea": {
+        "repo": "mt5-1144985",
+        "path": "MQL5/Experts/P1144985/P1144985_EMAPullback.mq5",
+        "sha256": "d3b1309b99cce2f6a35e3e78d583567ebd377954a513801af0e67b064d59d5ca"
+      },
+      "magic": {
+        "value": null,
+        "reason": "strategy code 4=EMA_PULLBACK exists but no instrument is named by a source"
+      },
+      "status": {
+        "contract_status": {
+          "value": null,
+          "reason": "no contract found in ag-contracts or ag-edgelab strategies"
+        }
+      },
+      "exposure": [],
+      "data_admission": null,
+      "unresolved_semantics": [
+        "no rule text, instruments or timeframe in the sources"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "rule_text: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "rule_text",
+          "state": "MISSING",
+          "source": "no contract"
+        }
+      ],
+      "requirements_doc": null,
+      "registry_unit": null
+    },
+    {
+      "id": "B1-BTC-H4",
+      "name": "B1 H4 trend following",
+      "family": "trend_following",
+      "version": "b1-btcusdt-h4-v1",
+      "source_contract": {
+        "repo": "this",
+        "path": "specs/b1-btcusdt-h4-v1.json",
+        "sha256": "b7078fb662b8240da62fc7b7ca6a5daac4ec8c5d279ee9dd9724ce140518e0d5"
+      },
+      "instruments": [
+        "BTCUSD"
+      ],
+      "timeframe": "H4",
+      "mt5_ea": null,
+      "magic": {
+        "value": null,
+        "reason": "no strategy code for B1 in the mt5-1144985 identity rule"
+      },
+      "status": {
+        "contract_status": {
+          "value": "PROPOSED (D14), freeze_utc PROVISIONAL",
+          "source": "specs/b1-btcusdt-h4-v1.json"
+        },
+        "mt5_gate_unit": {
+          "value": "BLOCKED",
+          "unit": "B1",
+          "source": "mt5/backtest/gate_status.json"
+        },
+        "edgelab_verdict": {
+          "value": null,
+          "reason": "not in candidate_ledger.json",
+          "source": "ag-edgelab:config/governance/candidate_ledger.json"
+        }
+      },
+      "exposure": [
+        {
+          "from": null,
+          "to": null,
+          "role": "see docs/evidence/HOLDOUT_EXPOSURE.md (Bybit data; not an MT5 window)",
+          "source": "docs/evidence/HOLDOUT_EXPOSURE.md"
+        }
+      ],
+      "data_admission": {
+        "vt_symbol": "BTCUSD",
+        "verdict": "REJECT",
+        "row_id": "BTCUSD",
+        "scope": "D0 REJECT 2026-11-05 (DATA_FAIL, 2.6448% unexplained gaps; no ticks 2025-11-08/09); reopen only with written VT crypto schedule or a new export passing D0",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [
+        "Bybit perpetual rule on a broker CFD: MT5 results are not Bybit claims (D25)"
+      ],
+      "closed": false,
+      "readiness": "BLOCKED",
+      "blockers": [
+        "no EA; parity with scripts/backtest_trend.py required",
+        "ea_source_and_sha256: MISSING",
+        "compiled_ex5_hash_matching_source: MISSING",
+        "inputs_set_values: MISSING",
+        "symbol_and_broker_server: OWNER",
+        "tester_model_real_ticks: OWNER",
+        "d0_data_admission: MISSING",
+        "dev_val_hold_windows_unexposed: OWNER",
+        "cost_model_labelled_MODEL: MISSING",
+        "money_per_r: OWNER",
+        "market_state_definition: MISSING",
+        "owner_dev_authorization: OWNER",
+        "unit_in_mt5_backtest_registry: MISSING"
+      ],
+      "requirements": [
+        {
+          "item": "rule_text",
+          "state": "HAVE",
+          "source": "specs/b1-btcusdt-h4-v1.json + docs/04-strategies/B1_TREND.md"
+        },
+        {
+          "item": "ea_source_and_sha256",
+          "state": "MISSING",
+          "source": "no EA in mt5-1144985 for this rule",
+          "sha256": null
+        },
+        {
+          "item": "compiled_ex5_hash_matching_source",
+          "state": "MISSING",
+          "source": "no .ex5 built from the listed .mq5 is hashed in a frozen record in this repo"
+        },
+        {
+          "item": "inputs_set_values",
+          "state": "MISSING",
+          "source": "no Tester .set preset for this unit in mt5-1144985 engineering/backtest_package"
+        },
+        {
+          "item": "symbol_and_broker_server",
+          "state": "OWNER",
+          "source": "spec is Bybit BTCUSDT; no MT5 broker symbol chosen; VT BTCUSD is D0 REJECT"
+        },
+        {
+          "item": "timeframe",
+          "state": "HAVE",
+          "source": "H4"
+        },
+        {
+          "item": "tester_model_real_ticks",
+          "state": "OWNER",
+          "source": "run_matrix.csv model must be 4 (every tick based on real ticks); real-tick history must exist in the owner's terminal for the window; MT5 still synthesises fills between ticks"
+        },
+        {
+          "item": "d0_data_admission",
+          "state": "MISSING",
+          "source": "mt5-1144985:claude/data_admission/data_admission.csv row BTCUSD verdict REJECT"
+        },
+        {
+          "item": "dev_val_hold_windows_unexposed",
+          "state": "OWNER",
+          "source": "DEV/VAL/HOLD dates not selected (data_admission.csv scope, owner L296); mt5/backtest/run_segments.csv has no rows for this candidate"
+        },
+        {
+          "item": "cost_model_labelled_MODEL",
+          "state": "MISSING",
+          "source": "commission OPEN in data_admission.csv (no written account-specific terms); no cost model version for VT symbols in this repo"
+        },
+        {
+          "item": "money_per_r",
+          "state": "OWNER",
+          "source": "owner-handled (risk management is the owner's); needed by mt5_backtest.to_edgelab_trades"
+        },
+        {
+          "item": "server_utc_offset",
+          "state": "HAVE",
+          "source": "data_admission.csv time_basis: server clock C2, UTC+2, UTC+3 in US DST"
+        },
+        {
+          "item": "market_state_definition",
+          "state": "MISSING",
+          "source": "no market-state (regime) definition for MT5 runs exists in this repo; to_edgelab_trades(regime_of=...) needs one"
+        },
+        {
+          "item": "python_parity_reference",
+          "state": "HAVE",
+          "source": "scripts/backtest_trend.py (trade-for-trade parity required)"
+        },
+        {
+          "item": "owner_dev_authorization",
+          "state": "OWNER",
+          "source": "D25: agents never launch the Tester; mt5/backtest/gate_status.json mt5_launch_allowed=false"
+        },
+        {
+          "item": "unit_in_mt5_backtest_registry",
+          "state": "MISSING",
+          "source": "mt5/backtest/registry.json has only unit B1"
+        }
+      ],
+      "requirements_doc": "mt5/strategies/requirements/B1-BTC-H4.md",
+      "registry_unit": "B1"
+    },
+    {
+      "id": "M1-LSMC-CRYPTO-BTC",
+      "name": "M1-LSMC-CRYPTO-BTC",
+      "family": "closed",
+      "version": null,
+      "source_contract": {
+        "repo": "this",
+        "path": "specs/m1-large-smc-crypto-v1.json",
+        "sha256": "5349af07763e3256e6cd7b0f5152271b20a7cbfdd30c1ce00102f6303cce0cfe"
+      },
+      "instruments": [
+        "BTCUSD"
+      ],
+      "timeframe": null,
+      "mt5_ea": null,
+      "magic": {
+        "value": null,
+        "reason": "closed"
+      },
+      "status": {
+        "this_repo_verdict": {
+          "value": "CLOSED_V0 (M1 x BTC, cost screen); do not re-tune",
+          "source": "specs/m1-large-smc-crypto-v1.json"
+        }
+      },
+      "exposure": [],
+      "data_admission": {
+        "vt_symbol": "BTCUSD",
+        "verdict": "REJECT",
+        "row_id": "BTCUSD",
+        "scope": "D0 REJECT 2026-11-05 (DATA_FAIL, 2.6448% unexplained gaps; no ticks 2025-11-08/09); reopen only with written VT crypto schedule or a new export passing D0",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [],
+      "closed": true,
+      "readiness": "CLOSED",
+      "blockers": [
+        "CLOSED_V0 (M1 x BTC, cost screen); do not re-tune"
+      ],
+      "requirements": [],
+      "requirements_doc": null,
+      "registry_unit": null
+    },
+    {
+      "id": "ORF-BTC-M15",
+      "name": "ORF-BTC-M15",
+      "family": "closed",
+      "version": null,
+      "source_contract": {
+        "repo": "this",
+        "path": "specs/orf-btcusdt-m15-v1.json",
+        "sha256": "54a5cd3d28dbcdfdad0655c2f8b929598d12f0872237de6188805cc484e12ae5"
+      },
+      "instruments": [
+        "BTCUSD"
+      ],
+      "timeframe": null,
+      "mt5_ea": null,
+      "magic": {
+        "value": null,
+        "reason": "closed"
+      },
+      "status": {
+        "this_repo_verdict": {
+          "value": "CLOSED: scalping family (docs/04-strategies/CLOSED_SCALPING.md)",
+          "source": "specs/orf-btcusdt-m15-v1.json"
+        }
+      },
+      "exposure": [],
+      "data_admission": {
+        "vt_symbol": "BTCUSD",
+        "verdict": "REJECT",
+        "row_id": "BTCUSD",
+        "scope": "D0 REJECT 2026-11-05 (DATA_FAIL, 2.6448% unexplained gaps; no ticks 2025-11-08/09); reopen only with written VT crypto schedule or a new export passing D0",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [],
+      "closed": true,
+      "readiness": "CLOSED",
+      "blockers": [
+        "CLOSED: scalping family (docs/04-strategies/CLOSED_SCALPING.md)"
+      ],
+      "requirements": [],
+      "requirements_doc": null,
+      "registry_unit": null
+    },
+    {
+      "id": "SCALPING-FEASIBILITY-BTC",
+      "name": "SCALPING-FEASIBILITY-BTC",
+      "family": "closed",
+      "version": null,
+      "source_contract": {
+        "repo": "this",
+        "path": "specs/scalping-feasibility-v1.json",
+        "sha256": "9cc0fe59d5e1aec54f2d5403f630aa961de7b8c87a76d087352edfeeeeaa153d"
+      },
+      "instruments": [
+        "BTCUSD"
+      ],
+      "timeframe": null,
+      "mt5_ea": null,
+      "magic": {
+        "value": null,
+        "reason": "closed"
+      },
+      "status": {
+        "this_repo_verdict": {
+          "value": "CLOSED: scalping family (docs/04-strategies/SCALPING_CLOSURE.md)",
+          "source": "specs/scalping-feasibility-v1.json"
+        }
+      },
+      "exposure": [],
+      "data_admission": {
+        "vt_symbol": "BTCUSD",
+        "verdict": "REJECT",
+        "row_id": "BTCUSD",
+        "scope": "D0 REJECT 2026-11-05 (DATA_FAIL, 2.6448% unexplained gaps; no ticks 2025-11-08/09); reopen only with written VT crypto schedule or a new export passing D0",
+        "source": "mt5-1144985:claude/data_admission/data_admission.csv"
+      },
+      "unresolved_semantics": [],
+      "closed": true,
+      "readiness": "CLOSED",
+      "blockers": [
+        "CLOSED: scalping family (docs/04-strategies/SCALPING_CLOSURE.md)"
+      ],
+      "requirements": [],
+      "requirements_doc": null,
+      "registry_unit": null
+    }
+  ]
+}

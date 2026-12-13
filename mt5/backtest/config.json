@@ -1,0 +1,5 @@
+{
+  "data_admission_csv": null,
+  "holdout_registry": "mt5/backtest/holdout_windows.jsonl",
+  "note": "data_admission_csv: absolute path to the owner's mt5-1144985 claude/data_admission/data_admission.csv, read-only. Unset until the owner names it; every non-BLOCKED unit is refused while unset."
+}

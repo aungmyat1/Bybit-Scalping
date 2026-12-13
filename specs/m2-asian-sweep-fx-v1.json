@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "spec_id": "m2-asian-sweep-fx-v1",
+  "record_type": "TRANSCRIPTION",
+  "transcription_note": "Contract fields (strategy, params, cost.spread_gate, commission, legs, expiry) are copied from the MT5 programme contract; no contract value was chosen, tuned or completed by this project. Where the contract states nothing the field is null and the key ends in _not_specified. The fields listed in project_added_fields are NOT from the contract; they were added by this project. Contract fields left out are listed in omitted_from_transcription.",
+  "edge_status": "NOT_VERIFIED",
+  "economic_status": "NOT_VERIFIED",
+  "demo_only": true,
+  "source": {
+    "contract_file": "Strategies/ObjectiveB/ag-contracts/ST_ASIAN_SWEEP_5R_V1_2_0.yaml",
+    "contract_sha256": "c96221e69ad10bd016d072688c3cf791caaac9afe4bdb74be289cc50f5b34770",
+    "repository": "mt5-1144985 (read-only clone, owner's MT5 programme)",
+    "strategy_id": "ST_ASIAN_SWEEP_5R_V1",
+    "version": "1.2.0",
+    "contract_status": "LOGIC_FREEZE",
+    "contract_authority": "PROPOSAL_ONLY_MANUAL_TICKET",
+    "contract_edge_status": "NOT_VERIFIED",
+    "contract_economic_status": "NOT_VERIFIED"
+  },
+  "strategy": "asian_sweep_reclaim_5r",
+  "category": "mt5_cfd_fx",
+  "category_note": "Not a Bybit category. spec.validate() accepts only linear, inverse or spot, so this file is deliberately not loadable by the Bybit runner.",
+  "symbol": "MULTI",
+  "instruments": [
+    "EURUSD",
+    "GBPUSD",
+    "USDJPY",
+    "XAUUSD"
+  ],
+  "excluded_instruments": [
+    "AUDUSD"
+  ],
+  "timeframe": "M15",
+  "params": {
+    "session_anchor": "FIXED_UTC",
+    "session_pair": "ASIAN_LONDON",
+    "reference_session": {
+      "start_utc": "00:00",
+      "end_utc": "06:00",
+      "interval": "HALF_OPEN",
+      "source": "CLOSED_BARS_ONLY",
+      "high": "MAX_HIGH",
+      "low": "MIN_LOW",
+      "immutable_after_close": true
+    },
+    "trade_session": {
+      "name": "London_Open",
+      "start_utc": "07:00",
+      "end_utc": "11:00",
+      "interval": "HALF_OPEN",
+      "max_entries_per_session": 1,
+      "invalidation_at": "SESSION_END"
+    },
+    "setup_type": "LIQUIDITY_SWEEP_RECLAIM",
+    "regime": "SWEEP_ONLY",
+    "first_qualifying_candle_only": true,
+    "ambiguous_dual_side_sweep": "REJECT (AMBIGUOUS_DUAL_SWEEP)",
+    "long": {
+      "sweep": "candle.low < reference.low",
+      "reclaim": "candle.close > reference.low",
+      "entry": "CONFIRMATION_CANDLE_CLOSE",
+      "stop": "entry - ((reference.high - reference.low) * 0.25)",
+      "wick_clear_required": "stop_loss <= candle.low"
+    },
+    "short": {
+      "sweep": "candle.high > reference.high",
+      "reclaim": "candle.close < reference.high",
+      "entry": "CONFIRMATION_CANDLE_CLOSE",
+      "stop": "entry + ((reference.high - reference.low) * 0.25)",
+      "wick_clear_required": "stop_loss >= candle.high"
+    },
+    "stop_loss_range_pct": "0.25",
+    "confirmation_candle_must_be_closed": true,
+    "no_future_data": true,
+    "legs": [
+      {
+        "leg_id": 1,
+        "volume_pct": "0.75",
+        "target": "OPPOSITE_REFERENCE_BOUNDARY",
+        "action_on_fill": "MOVE_REMAINING_STOP_TO_BREAKEVEN"
+      },
+      {
+        "leg_id": 2,
+        "volume_pct": "0.25",
+        "target": "FIXED_R_MULTIPLE",
+        "fixed_r_multiple": "5.0",
+        "action_on_fill": "EXIT_REMAINDER"
+      }
+    ],
+    "target_order": {
+      "long": "SL < ENTRY < TP1 <= TP2",
+      "short": "SL > ENTRY > TP1 >= TP2",
+      "invalid_action": "REJECT"
+    },
+    "expiry_minutes": 15,
+    "expiry_valid_interval": "decision_time <= now < expiry_time",
+    "rejection_reasons": [
+      "AWAITING_TRIGGER",
+      "AMBIGUOUS_DUAL_SWEEP",
+      "INVALID_REFERENCE_RANGE",
+      "SL_DOES_NOT_CLEAR_SWEEP_EXTREME",
+      "INVALID_TARGET_ORDER",
+      "SPREAD_ABSOLUTE_EXCEEDED",
+      "SPREAD_R_EXCEEDED"
+    ],
+    "authority_flags": {
+      "automatic_execution": false,
+      "demo_authorized": false,
+      "live_authorized": false
+    }
+  },
+  "cost": {
+    "min_stop_frac": null,
+    "min_stop_frac_not_specified": "The contract states the stop as 25% of the reference range, not as a fraction of price.",
+    "max_cost_r": "0.15",
+    "spread_gate": {
+      "max_pips": "2.0",
+      "max_R": "0.15",
+      "both_must_pass": true,
+      "pip_sizes": {
+        "EURUSD": "0.0001",
+        "GBPUSD": "0.0001",
+        "USDJPY": "0.01",
+        "XAUUSD": "0.1"
+      }
+    },
+    "commission": {
+      "value": "UNKNOWN",
+      "blocking": false,
+      "advisory": true
+    },
+    "entry_is_maker": null,
+    "exit_is_maker": null,
+    "maker_flags_not_specified": "The contract does not state order types for entry or exit legs.",
+    "max_cost_r_note": "PROJECT-ADDED: copy of the V0 gate threshold in docs/03-methodology/GATES.md; the contract has no field of this name (its max_R 0.15 sits in spread_gate)."
+  },
+  "windows": [
+    "asian_london_trade_07_11_utc"
+  ],
+  "omitted_from_transcription": {
+    "owner_risk_pct": "Risk sizing is owner-managed; not transcribed as a requirement.",
+    "sizing_metadata_required": "Sizing metadata is outside the signal rule.",
+    "strategy_name": "Contract descriptive name 'Asian Session Liquidity Sweep 5R'; no signal content.",
+    "strategy_family": "Contract value 'Liquidity_Sweep'; label only.",
+    "risk_and_cost.stop_loss_mode": "Contract value PERCENT_OF_REFERENCE_RANGE; the stop rule is carried in params.long/short.stop and params.stop_loss_range_pct.",
+    "risk_and_cost.signal_generation_independent_of_risk_pct": "Contract value true; sizing statement.",
+    "setup.confirmation.decision_time": "Contract value CONFIRMATION_CANDLE_CLOSE_TIME; defines the decision timestamp (signal-rule content, omitted; expiry_valid_interval refers to decision_time).",
+    "expiry.boundary_at_expiry": "Contract value EXPIRED; defines the state at the expiry boundary (signal-rule content, omitted).",
+    "risk_and_cost.missing_sizing_metadata": "Contract value RISK_METADATA_MISSING; sizing outcome.",
+    "lifecycle.reference_ready_session_active_no_trigger": "Contract value AWAITING_TRIGGER; lifecycle state (AWAITING_TRIGGER also appears in rejection_reasons).",
+    "lifecycle.watch_actionable": "Contract value false; lifecycle state.",
+    "lifecycle.automatic_execution_demo_live_flags": "Carried in params.authority_flags; same values (all false).",
+    "session_pairs[].pair_id": "Contract value ASIAN_LONDON; carried as params.session_pair.",
+    "session_pairs[].reference_session.name": "Contract value 'Asian'; label only.",
+    "rejection_reasons keys": "Contract keys (no_trigger, dual_sweep, ...) not carried; only the reason strings are, in params.rejection_reasons."
+  },
+  "kill_rule": "PROJECT-ADDED, NOT FROM THE CONTRACT. Per cell (symbol). Stop the cell at the first gate whose verdict is not pass. V0 cost is evaluated first. A cell that stops is closed, not re-tuned.",
+  "kill_criteria": [
+    "PROJECT-ADDED, NOT FROM THE CONTRACT: summary of the GATES.md V0 to V5 constants for this cell.",
+    "V0 cost: stop the cell if round-trip cost divided by the median stop is above 0.15 R, or if VT Markets cost terms for the cell are still OPEN and no measured value exists.",
+    "V1 sample: stop the cell if there are fewer than 100 trades or fewer than 3 years of data; undetermined counts as a stop.",
+    "V2 net expectancy: stop the cell if mean net R is not above 0, or the bootstrap lower bound is not above 0, or the deflated Sharpe is below 0.95.",
+    "V3 plateau: stop the cell if fewer than 70% of neighbouring parameter cells have positive expectancy.",
+    "V4 walk-forward: stop the cell if pooled out-of-sample mean R is not above 0 or fewer than 60% of folds are positive.",
+    "V5 concentration: stop the cell if mean R after removing the 3 best trades is not above 0."
+  ],
+  "project_added_fields": {
+    "note": "Not from the contract ST_ASIAN_SWEEP_5R_V1_2_0.yaml. Project-authored; subject to Checker review and owner decision.",
+    "fields": [
+      "kill_rule",
+      "kill_criteria",
+      "cost.max_cost_r",
+      "symbol",
+      "strategy",
+      "category",
+      "windows"
+    ]
+  },
+  "proposed_not_adopted": {
+    "note": "PROJECT-ADDED PROPOSAL. Not in the contract, THREE_METHODS_PLAN.md or GATES.md. Not a rule until the owner decides.",
+    "text": "A cell whose measured contract-rule result on exploratory data is negative before friction is not carried forward as a candidate without a new owner decision."
+  }
+}

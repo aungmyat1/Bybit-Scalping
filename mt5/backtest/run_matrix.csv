@@ -1,0 +1,2 @@
+unit_id,symbol,timeframe,model,deposit,currency,leverage,execution_delay_ms,status
+B1,TBD,H4,4,TBD,TBD,TBD,TBD,BLOCKED

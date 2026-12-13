@@ -1,0 +1,28 @@
+{
+  "candidate_id": "lsmc-crypto-v1",
+  "cost_model_version": "costs-v1",
+  "dataset_id": "bybit-linear-m5-btcusdt-ethusdt",
+  "grid": [
+    {
+      "gate": "V0",
+      "symbol": "BTCUSDT",
+      "timeframe": "M5"
+    },
+    {
+      "gate": "V0",
+      "symbol": "ETHUSDT",
+      "timeframe": "M5"
+    }
+  ],
+  "hypothesis": "The liquidity-sweep family has positive net expectancy after costs on Bybit BTCUSDT and ETHUSDT. NOT_VERIFIED and SEMANTICS_UNRESOLVED: the rule text is missing, so this cannot be tested yet.",
+  "kill_criteria": [
+    "stop at the first non-pass gate, V0 first: V0 fails when round-trip cost at the median stop exceeds 0.15R on the maker path (gates.v0_feasibility)",
+    "fewer than 50% of events clear the 0.533% maker floor: closed at V0, no later gate is run for that cell",
+    "a failed cell is closed, not re-tuned: any change to a rule, window or parameter is a new registration with its own trial count",
+    "no outcomes (P&L, hit rate) are computed at V0, so none can be used to pick or drop a cell"
+  ],
+  "rules": "STATUS SEMANTICS_UNRESOLVED. The liquidity-sweep (LSMC, MT5 strategy 3) rule text is not present in the files read: the protocol (lsmc-family-refinement-protocol-v1_3.md) defines process only, and e0_traceability.md lists rule ids E0-01..E0-18 as pointers into P1144985_LSMC.mq5 and an adopted-basis artifact that were not available. Facts that ARE stated there and are transcribed without interpretation: D1 closed-candle colour alignment required; H1 POIs enumerated first and H4 second; strict k=2 swings; M5 sweep and CHOCH window; one CHOCH handled; stop uses an adopted maximum buffer, directional validity and a broker minimum distance; external M5 target then a valid H1 fallback that must satisfy the required R; TP1 2R for 50% then breakeven after 3 closed M5 bars; session gate 07:00-16:00 UTC. Missing and therefore NOT guessed: the sweep lookback definition, the CHOCH definition, the numeric stop buffer, the required R, the POI model. Protocol rule F1: 'missing semantics = STOP, never guess'. Consequence: no detector exists for this method, no V0 stop distance can be computed, no trial is recorded, and the cell stays NOT_EVALUATED until the rule text is supplied and this registration is superseded by a new one. The sibling M1 contract (ST_LARGE_SMC_V1) is recorded in the protocol as a candidate reference whose lineage to the MQL5 LSMC is NOT confirmed, so M1 results must not be read as LSMC results. DEVIATIONS FOR BYBIT (named, not silent): D-A venue: the contracts were written for VT Markets MT5 CFDs (BTCUSD/ETHUSD); this registration reads Bybit linear USDT perpetual BTCUSDT/ETHUSDT M5 bars, so prices, session gaps and tick size differ. D-B costs: Bybit VIP0 maker/taker fees plus the modelled slippage in costs-v1 replace broker spread and commission (commission terms are OPEN in the MT5 programme). D-C spread: bars carry no bid/ask, so any live-spread term in a stop is 0. D-D funding and the CFD swap are not modelled at V0. D-E scope: the contracts forbid BTCUSDT/ETHUSDT identities for the CFD contract (M3) and forbid sizing; this is a research transcription for a cost screen only, not a claim that the CFD contract applies to the perpetual. TRIAL BUDGET (fixed before any run): 2 cells reserved (BTCUSDT, ETHUSDT), 0 executable, 0 recorded.",
+  "sha256": "2d04e96d35cd3b099279fe843cf141e72bb5d66bb63f79de99487299984e9bb4",
+  "spec_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "why_the_edge_should_exist": "Resting stops cluster beyond prior extremes; a sweep takes that liquidity and a structure shift marks where the move failed. This is the contract's stated rationale, not evidence: edge_status NOT_VERIFIED and the plan expects most M5 sweep cells to fail V0 by arithmetic."
+}

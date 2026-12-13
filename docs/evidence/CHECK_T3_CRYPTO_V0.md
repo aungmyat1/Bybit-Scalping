@@ -1,0 +1,50 @@
+VERDICT: PASS (K1-K6 all pass; 5 non-blocking observations listed at the end)
+
+# CHECK T3 crypto V0 (M1, M3, LSMC on BINANCE SPOT PROXY FOR BYBIT PERPETUAL)
+
+Checker: temporary CHECKER under role override D10; did not write the work. Verified from the repository and the admitted zips, not from summaries. No file other than this one was written (my scratch code lives in the session scratchpad). No git writes, no .env, no network, no orders.
+
+## K1 Cut-off and data hygiene: PASS
+- `data/BTCUSDT_BINANCE_5m_bars.csv`: 236448 rows, all unique, first 2024-01-01T00:00:00Z, last 2026-03-31T23:55:00Z, so nothing at or after 2026-04-01T00:00Z. File sha256 21396909...fe34c equals the manifest `csv_sha256`.
+- sha256 of all 27 used zips (2024-01..2026-03) recomputed independently and compared with the per-month hashes in the `BTCUSDT-BINANCE` admission row: 27 of 27 match. I opened no zip later than 2026-03.
+- Independent M5 rebuild from the 1m rows (own code, `python -I`) for 2024-07-17 and 2024-12-31 (ms timestamps), and 2025-01-01, 2025-09-10 and 2026-03-31 (us timestamps): 288 of 288 bars per day match the CSV on O/H/L/C/V, 0 mismatches each. The ms/us magnitude switch in `ts_to_dt` (threshold 1e14) is correct.
+- Code paths: `build_m5_from_binance.py` builds `MONTHS` only for (y,m) < (2026,4), opens only those zips, and re-asserts no row >= cutoff. `grep` of `three_methods_v0.py` and `sweep_events.py` finds no zip or tick-file access (the VT tick file is not referenced anywhere). The script does read the admission CSV, which holds hashes for later months, but it uses only the row's hash strings. Access logs cannot be seen, so "never opened" rests on code paths and my own non-use.
+- Fail-closed checks exist (hash mismatch, non-monotonic or duplicate timestamps, malformed row, one-member zip, mixed units). The manifest shows 0 missing 1m minutes, 0 incomplete buckets, 0 gaps.
+
+## K2 Lookahead: PASS
+- Reading `sweep_events.py`: swings are flagged over the whole series but used only at bar j+k (M1 `last_sh/last_sl` update with j=i-k; M3 `day_swing_*` likewise). The M1 sweep uses the swings known before bar i (conservative, since a swing confirmed at i cannot be pierced by bar i anyway). H1 and D1 bars are visible only through `bisect_right(close_times, bar_close)`, so only closed bars. `structure_states` is a forward pass, and state[idx] depends on bars <= idx. Aggregation emits a bucket only when complete. M3 levels depend only on the previous complete day. Events are decided at the retest or CHOCH bar after it closes. I found no path where a future bar changes an earlier event.
+- Adversarial test on the real 236448-bar series (my script, 16 cut points: 6 random, M3 event bars, one bar before an event, 3 after): (a) truncating the series at the cut, and (b) keeping the prefix but replacing the next 3000 bars with random wild prices (x0.5..1.5, wicks x1.2/x0.8). In both cases events with index <= cut were identical to the full run. Result 0 diffs in 16 cuts, for both M1 (4065 events) and M3 (21).
+- The repo's own prefix-invariance tests (cuts 20,21,22,30 for M3; 29..40 for M1) run on 40-60 bar synthetic series with `structure_states` monkeypatched to a constant. That is weak on its own, because it never exercises the H1/D1 path or real data. The real-data check above covers that gap. Judged adequate in combination.
+
+## K3 Contract fidelity: PASS (every deviation is named in spec or code; a few only in code)
+M1 (ST_LARGE_SMC_V1 v1.1.3):
+- Matches: swings k=2 strict fractal; sweep = wick beyond known swing, close back inside; CHOCH within 12 M5 bars, close beyond opposing swing; entry = CHOCH bar close; stop buffer = max(1.5*pip, 0.35*ATR14 M5 Wilder) through the CHOCH bar inclusive; ATR not ready = no event; LONG = anchor - buffer, SHORT = anchor + buffer (+ spread); pip = 10*point; near-POI band 0.5*ATR14(H1); minimum RR 2.0; H1 fallback target = nearest confirmed H1 k=2 swing strictly beyond.
+- Deviations, NAMED in spec: spread term = 0 (D-C); order blocks and AG_ENTRY_DISPLACEMENT not implemented; primary external-liquidity target not implemented; 5-point tie tolerance not applied; D1 context not applied; POI age 7 calendar days vs contract "5 trading dates, preserve seven-day crypto expiry" (read as 7 days); near-POI reduced to an FVG-only stratum; min RR 2.0 demoted from acceptance rule to a reported stratum (the primary V0 population includes events the contract would reject below 2R); point = Bybit tick 0.1 so pip = 1.0 (contract point is the VT capture 0.01 for BTCUSD); venue/cost/funding (D-A..D-E).
+- Deviations NOT in the M1 spec (stated only in the `detect_m1` docstring or silent): one open sequence at a time, with a new sweep ignored; the swing used for a sweep must be confirmed strictly before the sweep bar; H1 bias is read at the sweep bar and not re-read at CHOCH; contract `opportunity_expiry` (SESSION_END, crypto ticket window, 15 min stale) is not modelled at all. None change the stop-distance formula, and the first three are code-documented.
+
+M3 (ST_CRYPTO_CFD_SWEEP_RETEST_V1 v1.1.0):
+- Matches field by field: previous UTC day [D-1 00:00, D 00:00) levels with the exact-288 rule; valid only for the next day; strict pierce plus same-candle close back; dual-side skipped; H1 permission (swing_length 5, close break), unresolved = none, D1 confirmed opposing = none, D1 unresolved = H1 governs; BROKEN_M5_SWING = latest confirmed k=5 swing on the current day (low for a high sweep), confirmed by the sweep candle; MSS = later close beyond it; retest = first candle strictly after the MSS whose wick touches (zero tolerance), within 3 candles; entry = swing price; stop = sweep extreme with zero buffer; TP1 = mid; TP2 = opposing extreme >= 1.5R; both beyond entry; sequence dies at UTC midnight.
+- Deviations NAMED in spec: structure authority read as a close-break fractal (BOS and CHOCH not distinguished); new sweep after a sequence ends; new sweep while open ignored; D-A..D-E; zero-buffer tick-noise exposure.
+- Silent but minor: the swing's 5-bar neighbour window may reach into the previous day (only the swing bar's own date is checked); "forbidden_identities: BTCUSDT" is covered by D-E.
+
+## K4 Recompute V0: PASS
+Own code (`python -I`, Decimal, aggregation, swings, structure state, ATR, detectors written from the contract text; costs from `costs.py`: maker round trip 0.0008, taker 0.0031, floor 0.0008/0.15 = 0.5333%):
+- M1 BTC: 4065 events (same event indices and stop fractions as the Maker's detector, max diff 0), median stop 0.37548%, 27.60% clear the floor, maker 0.213R, taker 0.826R, V0 FAIL (0.213 > 0.15). Matches the doc (4065 / 0.375% / 27.6% / 0.21R / 0.83R / FAIL).
+- M3 BTC: my independent count is 21 events (with and without swing consumption in the structure state, same 21). Median stop 0.56722%, 61.9% clear, maker 0.141R, taker 0.547R, V0 PASS (0.141 <= 0.15). Same 21 bar indices as the Maker's detector. Matches the doc (21 / 0.567% / 61.9% / 0.14R / 0.55R / PASS). My funnel agrees with the doc's counts for the Maker detector (3951 candidates, 21 events).
+- Caveat on independence: my detectors necessarily use the same named interpretations (close-break fractal structure), so this confirms implementation fidelity, not that the interpretation is the contract's.
+
+## K5 Claims and labels: PASS
+- Doc carries "Data status: BINANCE SPOT PROXY FOR BYBIT PERPETUAL" and repeats it in Limits; states the DEV cut-off is agent-chosen and that the owner has not selected MT5 DEV/VAL/HOLD dates; ETH cells BLOCKED (not pass, not fail); LSMC SEMANTICS_UNRESOLVED, with M1 explicitly not a stand-in; no profit or edge claim ("a pass says nothing about edge"). M3 PASS is worded as "cost is not disqualifying; the count gate (V1) is next and no edge is shown", and the weak-count caveat for small N is present.
+- `git diff -- docs/evidence/trials.jsonl`: 2 insertions, 0 deletions; earlier rows unchanged. The 2 new rows: m1_sweep_v0 setups 4065, m3_sweep_v0 setups 21; `spec_sha256` equals the pins (221b6fad..., be6138a4...); dataset_id `binance-spot-btcusdt-m5-proxy`; the note on both says "expectancy_r is a placeholder, not a measurement"; `expectancy_r` "0", `sharpe_r` null. The doc also flags the placeholder.
+
+## K6 Hygiene: PASS
+- `python -m pytest tests -q`: 1124 passed.
+- `scripts/check_docs.py`: 0 broken links, 4 orphans (THREE_METHODS_CRYPTO_V0.md and THREE_METHODS_FX_GOLD_EVIDENCE.md, as expected, plus two older CHECK_T3E files).
+- Spec pins: under `python -I`, `preregistration.load(...).sha256()` equals each `.sha256` pin for m1 (221b6fad...), m3 (be6138a4...), lsmc (2d04e96d...), and `preregistration.verify` passes. Note: `bybit_ai_exec.spec.digest` is the StrategySpec canonicaliser and gives different values on these JSON files (m1 afc9c39f..., m3 1d48c08f..., lsmc 8adbae2f...). These files are PreRegistration documents, hashed by `preregistration.sha256`, so `spec.digest` is the wrong function for them rather than a mismatch. The brief's wording should be corrected.
+
+## Observations (not failures)
+1. The "maker path" is maker entry AND maker exit (costs-v1, the project convention in all other scripts). With a maker entry and taker exit (stop/target market-triggered, as the `costs.py` docstring says) the M3 median cost would be 0.00195/0.5672% = 0.34R, a V0 FAIL. The M3 spec names the maker-exit path, but the doc does not repeat it next to the PASS. A reader should know the M3 PASS depends on this assumption, on 21 events, and on a median that sits close to the floor.
+2. The ledger dataset_id differs from the spec's `dataset_id` (spec unchanged; named as D-F in the doc only, not in the specs).
+3. M1 population includes events the contract would reject on RR < 2; this is named, and the RR>=2 stratum also FAILs (0.28R, 15.7% clearing), so the verdict is robust.
+4. The in-repo prefix tests are synthetic and patch the structure reading; real-data prefix invariance was verified by this check only.
+5. Access to the later zips and the VT tick file cannot be confirmed from logs; only code paths and file hashes were examined.
